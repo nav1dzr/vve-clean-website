@@ -23,6 +23,21 @@ function operationalErrorCode(error, fallback = 'operation_failed') {
   return code || fallback;
 }
 
+// Only a checkout created by this website's own deposit form may become a
+// booking. The same Stripe account also takes payments that are not website
+// deposits — most importantly a Stripe Payment Link on a CRM invoice — and
+// those arrive here as the same `checkout.session.completed` event with no
+// booking details. The website checkout (api/create-checkout-session.js)
+// always attaches its booking details and a confirmation token, even when its
+// booking reference is empty, so their presence is what identifies it.
+export function isWebsiteDepositCheckout(session) {
+  if (!session || typeof session !== 'object' || session.payment_link) return false;
+  const meta = session.metadata && typeof session.metadata === 'object' ? session.metadata : {};
+  const has = (key) => typeof meta[key] === 'string' && meta[key].trim() !== '';
+  return has('booking_ref') || has('confirmation_token')
+    || (has('service') && (has('fullName') || has('email') || has('phone')));
+}
+
 export function stripeEventOccurredAt(created) {
   if (!Number.isSafeInteger(created) || created < 0) return null;
   const date = new Date(created * 1000);
@@ -606,6 +621,18 @@ export default async function handler(req, res) {
 
   const session = event.data.object;
   const meta    = session.metadata || {};
+
+  // ── Payments that are not website deposits never create a booking ──────────
+  // An invoice paid through a Stripe Payment Link (or any other checkout in the
+  // same Stripe account) is acknowledged and left alone: no booking row, no
+  // event claim, no email, Telegram or sheet entry. Returning 200 stops Stripe
+  // retrying; a repeat delivery takes this same path.
+  if (!isWebsiteDepositCheckout(session)) {
+    console.log('[webhook] ignoring checkout that is not a website booking deposit');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ received: true, ignored: 'not_a_website_booking' }));
+  }
+
   let bookingRef = meta.booking_ref || session.id;
 
   console.log('[webhook] payment completed — payment_status:', session.payment_status);
