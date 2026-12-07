@@ -122,7 +122,6 @@
 @media (min-width: 1001px) { .wbs-enquiry { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 56px; } }
 .wbs-note { background: var(--wb-mist); padding: 14px 16px; margin: 18px 0 0; font-size: 16px; line-height: 1.45; }
 .wbs-form { background: #fff; border-top: 4px solid var(--wb-gold); }
-.wbs-confirm-tag { display: inline-block; vertical-align: middle; font: 700 12px/1 var(--wb-sans); letter-spacing: .08em; text-transform: uppercase; border: 2px solid var(--wb-gold-d); color: var(--wb-ink); background: #fff6df; padding: 6px 8px; margin-left: 8px; transform: translateY(-6px); }
 .wb .wbs-included { margin-top: 20px; }
 .wbs-sizes { width: 100%; border-collapse: collapse; margin-top: 26px; font-variant-numeric: tabular-nums; border-top: 2px solid var(--wb-ink); }
 .wbs-sizes caption { text-align: left; caption-side: top; }

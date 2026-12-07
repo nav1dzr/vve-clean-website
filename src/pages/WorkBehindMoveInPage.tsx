@@ -39,10 +39,7 @@ const EXAMPLE_TOTAL = EXAMPLE.clean + EXAMPLE.carpets + EXAMPLE.sofa;
 // The same carpets booked as a carpet clean on their own, through the carpet engine.
 const CARPETS_ALONE_P = Math.round(computeCarpetPrice({ bedroom: 2, hallway: 1 }, 'normal').finalTotal * 100);
 
-// DRAFT scope for owner approval: no move-in inclusion list exists in the
-// catalogue yet. Built from the End of Tenancy inclusions, minus the appliance
-// interiors that move-in prices as extras. Shown with a "to confirm" marker.
-const DRAFT_INCLUDED = [
+const INCLUDED = [
   'Inside empty cupboards, drawers and wardrobes',
   'Kitchen and bathroom surfaces cleaned and descaled',
   'Accessible internal windows, frames and sills',
@@ -128,9 +125,9 @@ export default function WorkBehindMoveInPage() {
           <section className="wb-sec" id="included" aria-labelledby="wbs-mi-included">
             <div className="wb-w wbs-split">
               <div>
-                <h2 className="wb-h2" id="wbs-mi-included">What the clean covers <span className="wbs-confirm-tag">Wording to confirm</span></h2>
+                <h2 className="wb-h2" id="wbs-mi-included">What the clean covers</h2>
                 <p className="wb-sub">Priced for a normally maintained, vacant property with one bathroom. Extra bathroom +{gbp(MOVEIN_EXTRA_BATH_P)}, extra WC +{gbp(MOVEIN_EXTRA_WC_P)}. {VAT_NOTE}</p>
-                <ul className="wbo-ticks wbs-included">{DRAFT_INCLUDED.map(item => <li key={item}>{item}</li>)}</ul>
+                <ul className="wbo-ticks wbs-included">{INCLUDED.map(item => <li key={item}>{item}</li>)}</ul>
               </div>
               <div>
                 <h3 className="wbs-h3">Add in the calculator</h3>
