@@ -191,7 +191,19 @@ const routes: RouteDefinition[] = [
       'Plan your after-builders clean with a budget guide, room-by-room cleaning choices and clearly assessed extras. Agree your final written quote before booking.',
     changefreq: 'monthly',
     priority: '0.8',
-    sources: ['src/pages/AfterBuildersPage.tsx', 'src/components/AfterBuildersContent.tsx', 'src/data/afterBuildersContent.ts', 'src/pages/after-builders.css'],
+    sources: ['src/pages/WorkBehindAfterBuildersPage.tsx', 'src/data/afterBuildersContent.ts', 'src/pages/after-builders.css'],
+  },
+  {
+    path: '/move-in-cleaning-london',
+    title: 'Move-in Cleaning London | Prices | VVE Clean',
+    description:
+      `Move-in cleaning in East & North London. Studio from ${MOVE_IN_FROM}. Add carpet, sofa and appliance cleaning and see one total before you book.`,
+    ogTitle: 'Move-in Cleaning London | VVE Clean',
+    ogDescription:
+      `A deep clean before you move in, studio from ${MOVE_IN_FROM}. Choose the property, add carpets or a sofa, and request a time without paying.`,
+    changefreq: 'monthly',
+    priority: '0.8',
+    sources: ['src/pages/WorkBehindMoveInPage.tsx'],
   },
   // ── Process pages ───────────────────────────────────────────────────────────
   {

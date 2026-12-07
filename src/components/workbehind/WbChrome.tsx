@@ -91,6 +91,7 @@ export function WbFooter() {
             <li><Link to="/sofa-cleaning-london">Sofa cleaning</Link></li>
             <li><Link to="/end-of-tenancy-cleaning-london">End of tenancy</Link></li>
             <li><Link to="/after-builders-cleaning-london">After builders</Link></li>
+            <li><Link to="/move-in-cleaning-london">Move-in cleaning</Link></li>
             <li><Link to="/commercial">Commercial</Link></li>
           </ul>
         </div>
@@ -127,7 +128,11 @@ export function WbFooter() {
  * price. Hidden when the page's quote shows its own step bar, so two bars
  * never compete for the bottom of the screen.
  */
-export function WbDock({ quoteHref, label = 'Get my price', watch }: { quoteHref: string; label?: string; watch?: string }) {
+export function WbDock({ quoteHref, label = 'Get my price', watch, whatsappHref, whatsappTrack = 'sticky-footer-whatsapp' }: {
+  quoteHref: string; label?: string; watch?: string;
+  /** A page-specific WhatsApp message (After Builders photos, Commercial site visit). */
+  whatsappHref?: string; whatsappTrack?: string;
+}) {
   const { state, waLink, onBook } = useBookingCtx();
   // On a page whose quote owns a step bar (End of Tenancy), keep the dock until
   // the quote reaches the screen, then step aside for the quote's own bar.
@@ -148,13 +153,13 @@ export function WbDock({ quoteHref, label = 'Get my price', watch }: { quoteHref
     return () => { window.clearTimeout(timer); observer.disconnect(); };
   }, [watch]);
   if (watch ? quoteOnScreen : state === 'hidden') return null;
-  const whatsapp = state === 'manual' && waLink ? waLink : WB_WHATSAPP_HREF;
+  const whatsapp = state === 'manual' && waLink ? waLink : whatsappHref ?? WB_WHATSAPP_HREF;
   return (
     <div className="wb-dock" role="region" aria-label="Quick actions">
       {state === 'bookable' && !watch
         ? <button type="button" className="wb-btn" onClick={onBook}>Request a time</button>
         : <WbLink className="wb-btn" href={quoteHref}>{label}</WbLink>}
-      <a className="wb-btn wb-btn--line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location="sticky-footer-whatsapp">WhatsApp</a>
+      <a className="wb-btn wb-btn--line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location={whatsappTrack}>WhatsApp</a>
     </div>
   );
 }

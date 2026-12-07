@@ -15,7 +15,8 @@ const CONTACT_FAQS = [
 export default function ContactPage() {
   const [params] = useSearchParams();
   // Only a recognised service key can preselect the enquiry. Never render raw URL input.
-  const initialService = params.get('service') === 'after_builders' ? 'After builders cleaning' : undefined;
+  const requested = params.get('service');
+  const initialService = requested === 'after_builders' ? 'After builders cleaning' : requested === 'commercial' ? 'Commercial cleaning' : requested === 'move_in' ? 'Move-in deep clean' : undefined;
   return (
     <div className="mobile-page-bottom min-h-screen bg-white lg:pb-0">
       <FaqSchema items={CONTACT_FAQS} />

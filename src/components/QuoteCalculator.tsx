@@ -209,7 +209,8 @@ interface Props {
   // 'carpet'/'upholstery' lock the calculator onto the carpet_upholstery
   // deep-service branch (same pricing engine as 'all-services') and only
   // render the relevant CARPET_GROUPS item list — no separate calculator.
-  mode?:       'all-services' | 'eot' | 'carpet' | 'upholstery';
+  // 'move-in' locks the same property-clean branch onto the move-in deep clean.
+  mode?:       'all-services' | 'eot' | 'carpet' | 'upholstery' | 'move-in';
   // Homepage presentation only. The homepage leads with service cards
   // (HomeServiceSelector), so the calculator stays hidden until one is picked
   // and then renders on a light background instead of the dark gradient the
@@ -386,6 +387,7 @@ function QuoteCalculatorForm({
     const saved = normaliseMoveInCarpetBundle(getRestoreConfig(location.state));
     if (mode === 'eot' && saved?.deepService !== 'end_of_tenancy') return null;
     if ((mode === 'carpet' || mode === 'upholstery') && saved?.deepService !== 'carpet_upholstery') return null;
+    if (mode === 'move-in' && saved?.deepService !== 'move_in') return null;
     return saved;
   });
 
@@ -405,6 +407,7 @@ function QuoteCalculatorForm({
   const isEotFocused        = mode === 'eot';
   const isCarpetFocused     = mode === 'carpet';
   const isUpholsteryFocused = mode === 'upholstery';
+  const isMoveInFocused     = mode === 'move-in';
   // Any locked mode forces a single deep-service branch and hides the
   // Service Type switcher — only 'all-services' lets the visitor choose.
   const focusGroup: 'Carpets' | 'Sofas & Upholstery' | null =
@@ -416,6 +419,8 @@ function QuoteCalculatorForm({
   const [deepService,   setDeepService]   = useState<DeepServiceType>(
     () => isEotFocused
       ? 'end_of_tenancy'
+      : isMoveInFocused
+        ? 'move_in'
       : (isCarpetFocused || isUpholsteryFocused)
         ? 'carpet_upholstery'
         // Explicit homepage choices have no restore data. A normal return
@@ -1016,7 +1021,7 @@ function QuoteCalculatorForm({
               <div className="inline-flex items-center gap-2 border-2 border-white/40 rounded-full px-4 py-1.5 mb-4">
                 <Calculator size={14} className="text-white" />
                 <span className="text-white text-xs tracking-widest font-semibold uppercase">
-                  {isEotFocused ? 'Complete EOT Pricing' : isCarpetFocused ? 'Instant Carpet Pricing' : isUpholsteryFocused ? 'Instant Upholstery Pricing' : 'Instant Pricing'}
+                  {isEotFocused ? 'Complete EOT Pricing' : isCarpetFocused ? 'Instant Carpet Pricing' : isUpholsteryFocused ? 'Instant Upholstery Pricing' : isMoveInFocused ? 'Instant Move-in Pricing' : 'Instant Pricing'}
                 </span>
               </div>
               <h2 className="font-display text-4xl md:text-5xl font-bold text-white mb-3">
@@ -1026,6 +1031,8 @@ function QuoteCalculatorForm({
                   <>Build Your <span className="text-gradient-metallic">Carpet Quote</span></>
                 ) : isUpholsteryFocused ? (
                   <>Build Your <span className="text-gradient-metallic">Upholstery Quote</span></>
+                ) : isMoveInFocused ? (
+                  <>Build Your <span className="text-gradient-metallic">Move-in Clean</span></>
                 ) : (
                   <>Get Your <span className="text-gradient-metallic">Instant Quote</span></>
                 )}
@@ -1037,7 +1044,9 @@ function QuoteCalculatorForm({
                     ? 'Select your rooms, landings and flights of stairs to see your total.'
                     : isUpholsteryFocused
                       ? 'Select the furniture you want cleaned. For dining chairs or unlisted pieces, you can ask for a photo quote below.'
-                      : 'Choose your service and property details to see your estimate.'}
+                      : isMoveInFocused
+                        ? 'Choose the property size and bathrooms, then add carpets, a sofa or other extras.'
+                        : 'Choose your service and property details to see your estimate.'}
               </p>
             </>
           )}
@@ -1062,7 +1071,9 @@ function QuoteCalculatorForm({
                       ? 'Choose your furniture and see the price'
                       : isCarpetFocused
                       ? 'Add your rooms and get an instant price'
-                      : 'Select your service & get an instant price'}
+                      : isMoveInFocused
+                        ? 'Choose your property and get an instant price'
+                        : 'Select your service & get an instant price'}
                 </span>
               </div>
 

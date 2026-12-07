@@ -171,7 +171,7 @@ export default function WorkBehindHomePage() {
                   <h3>Moving in</h3>
                   <p className="wb-price"><b>Studio {gbp(MOVEIN_BASE_PRICES_P.studio)}</b></p>
                   <p className="wb-xs">A move-in deep clean before your boxes arrive. 1 bedroom {gbp(MOVEIN_BASE_PRICES_P.bed1)}. 2 bedrooms {gbp(MOVEIN_BASE_PRICES_P.bed2)}.</p>
-                  <Link className="wb-link" to="/booking" aria-label="Get my move-in cleaning price">Get my price</Link>
+                  <Link className="wb-link" to="/move-in-cleaning-london" aria-label="Get my move-in cleaning price">Get my price</Link>
                 </article>
               </div>
             </div>

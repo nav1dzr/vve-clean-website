@@ -12,8 +12,10 @@ const prerender = readFileSync('prerender.mjs', 'utf8');
 // Execute the real prerender head transformation with a controlled body. The
 // same definitions must yield the same metadata in initial HTML and the DOM.
 const rendererFunctions = prerender.slice(prerender.indexOf('function setMeta'), prerender.indexOf('// ── Prerender every real route'));
-const buildHtml = new Function('template', 'render', 'OG_IMAGE', 'OG_IMAGE_W', 'OG_IMAGE_H', 'buildersStyles',
-  `${rendererFunctions}; return buildHtml;`)(template, () => '<main><h1>Test page</h1></main>', 'https://www.vveclean.co.uk/og-image.jpg', '1200', '630', ['assets/builders-test.css']);
+// pageStyles stands in for the client-manifest lookup: one stylesheet for After Builders only.
+const buildHtml = new Function('template', 'render', 'OG_IMAGE', 'OG_IMAGE_W', 'OG_IMAGE_H', 'pageStyles',
+  `${rendererFunctions}; return buildHtml;`)(template, () => '<main><h1>Test page</h1></main>', 'https://www.vveclean.co.uk/og-image.jpg', '1200', '630',
+  (path: string) => (path === '/after-builders-cleaning-london' ? ['assets/builders-test.css'] : []));
 const content = (doc: Document, selector: string) => doc.head.querySelector(selector)?.getAttribute('content');
 beforeEach(() => { document.head.innerHTML = ''; });
 afterEach(() => { document.head.innerHTML = initialHead; });

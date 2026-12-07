@@ -36,7 +36,8 @@ describe('shared search metadata prices', () => {
 
 describe('complete route search descriptions', () => {
   it('gives every route and the missing-page state a usable title and description', () => {
-    expect(ROUTE_METADATA).toHaveLength(37);
+    // 38 since the Move-in Cleaning London page was added (December 2026).
+    expect(ROUTE_METADATA).toHaveLength(38);
     for (const route of [...ROUTE_METADATA, NOT_FOUND_METADATA]) {
       expect(route.title.length, route.path).toBeGreaterThan(10);
       expect(route.description.length, route.path).toBeGreaterThan(20);
@@ -48,7 +49,7 @@ describe('complete route search descriptions', () => {
   });
   it('keeps service and London terms in each service-page title', () => {
     const services = ROUTE_METADATA.filter((route) => route.path.endsWith('-london'));
-    expect(services).toHaveLength(5);
+    expect(services).toHaveLength(6);
     for (const route of services) expect(route.title).toMatch(/Cleaning London/);
   });
 });
