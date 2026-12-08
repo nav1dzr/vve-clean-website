@@ -2,6 +2,10 @@ import type { VerifiedGoogleRating } from '../data/googleRating';
 
 export type GoogleRating = VerifiedGoogleRating & { live?: boolean };
 
+export function googleReviewCountLabel(count: number) {
+  return `${count.toLocaleString('en-GB')} ${count === 1 ? 'review' : 'reviews'}`;
+}
+
 /** Only an explicit, dated provider response may replace the checked snapshot. */
 export function parseGoogleRating(value: unknown): GoogleRating | null {
   if (!value || typeof value !== 'object') return null;
