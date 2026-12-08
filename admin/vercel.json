@@ -64,7 +64,6 @@
   ],
   "functions": {
     "api/search.js": {
-      "includeFiles": "tests/fixtures/media-upload-test/vve-media-test-photo.jpg",
       "maxDuration": 60
     },
     "api/invoices/*.js": {

@@ -1,11 +1,14 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import { handleSamplePhoto } from '../api/_lib/samplePhotoPreview.js';
 import { generatePhotoWording } from '../api/_lib/photoCaptionDraft.js';
 vi.mock('../api/_lib/photoCaptionDraft.js', () => ({ generatePhotoWording: vi.fn() }));
 const host = 'test-deployment.vercel.app';
-const call = async (method = 'POST', headers = {}) => {
-  const req = { method, headers: { host, origin: 'https://' + host, 'x-vve-photo-sample': '1', ...headers } };
+const jpeg = readFileSync('tests/fixtures/media-upload-test/vve-media-test-photo.jpg');
+const call = async (method = 'POST', headers = {}, image = jpeg) => {
+  const req = Object.assign(Readable.from([image]), { method, headers: { host, origin: 'https://' + host, 'x-vve-photo-sample': '1', ...headers } });
   const res = { writeHead(status) { this.status = status; }, end(body) { this.body = JSON.parse(body); } };
   await handleSamplePhoto(req, res);
   return res;
@@ -39,5 +42,10 @@ describe('fixed image on the protected preview', () => {
     expect(a.body).toEqual({draft}); expect(b.status).toBe(200);
     expect(generatePhotoWording).toHaveBeenCalledTimes(1);
     expect([...generatePhotoWording.mock.calls[0][0].subarray(0,3)]).toEqual([255,216,255]);
+  });
+  it('rejects a different image even when its size matches the fixture', async () => {
+    expect((await call('POST',{},Buffer.alloc(jpeg.length))).status).toBe(400);
+    expect((await call('POST',{},Buffer.alloc(jpeg.length + 1))).status).toBe(400);
+    expect(generatePhotoWording).not.toHaveBeenCalled();
   });
 });

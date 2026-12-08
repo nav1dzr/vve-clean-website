@@ -1,14 +1,22 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { samplePhotoBuildEnabled } from '../../shared/samplePhotoPreview.js';
 import { generatePhotoWording } from './photoCaptionDraft.js';
 
-// Only a single checked-in synthetic image can be described. Website/CRM records
-// and uploaded bytes are never available through this sample route.
+// Pin this route to the exact checked-in preview JPEG. Never process other images.
+const sampleHash = '5820abb483e3835200da82bc346829201803d991843f0726e0c259bd2413ec6e';
+const sampleBytes = 81443;
 let pendingSample;
-async function generateSample() {
-  const jpeg = await readFile(join(process.cwd(), 'tests/fixtures/media-upload-test/vve-media-test-photo.jpg'));
-  return generatePhotoWording(jpeg, process.env.OPENAI_API_KEY, AbortSignal.timeout(16000));
+async function readSample(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > sampleBytes) return null;
+    chunks.push(chunk);
+  }
+  if (size !== sampleBytes) return null;
+  const jpeg = Buffer.concat(chunks);
+  return createHash('sha256').update(jpeg).digest('hex') === sampleHash ? jpeg : null;
 }
 
 export async function handleSamplePhoto(req, res) {
@@ -26,8 +34,10 @@ export async function handleSamplePhoto(req, res) {
   }
   if (!process.env.OPENAI_API_KEY) return reply(503, { error: 'The preview key is missing.' });
   try {
+    const jpeg = await readSample(req);
+    if (!jpeg) return reply(400, { error: 'Only the displayed sample photo can be used in this preview.' });
     // Every viewer uses the same image. Reuse one successful answer per warm instance.
-    pendingSample ??= generateSample();
+    pendingSample ??= generatePhotoWording(jpeg, process.env.OPENAI_API_KEY, AbortSignal.timeout(16000));
     const result = await pendingSample;
     if (result.status !== 200) pendingSample = undefined;
     return reply(result.status, result.body);

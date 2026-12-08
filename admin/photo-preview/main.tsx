@@ -7,8 +7,11 @@ import '../src/index.css';
 type Wording = { title: string; altText: string };
 
 async function requestDraft(): Promise<{ draft: Wording }> {
+  const image = await fetch(sampleImage);
+  if (!image.ok) throw new Error('Could not load the sample photo. Refresh the page and try again.');
   const response = await fetch('/api/search?resource=sample-photo-wording', {
-    method: 'POST', headers: { 'X-VVE-Photo-Sample': '1' }, signal: AbortSignal.timeout(25000),
+    method: 'POST', headers: { 'X-VVE-Photo-Sample': '1', 'Content-Type': 'image/jpeg' },
+    body: await image.blob(), signal: AbortSignal.timeout(25000),
   });
   const body = await response.json();
   if (!response.ok) throw new Error(body.error || 'Could not generate photo wording.');
