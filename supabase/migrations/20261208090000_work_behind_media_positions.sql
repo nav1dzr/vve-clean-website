@@ -28,7 +28,8 @@ INSERT INTO work_behind_positions VALUES
   (415, 'homepage-comparison-shower', 'BUILTIN_HOME_COMPARISON_SHOWER', 'end-of-tenancy', 'Homepage', 'Before and after · Shower screen'),
   (416, 'homepage-comparison-office', 'BUILTIN_HOME_COMPARISON_OFFICE', 'carpet', 'Homepage', 'Before and after · Office carpet'),
   (417, 'commercial-opening-comparison', 'BUILTIN_COMMERCIAL_OPENING_COMPARISON', 'carpet', 'Commercial cleaning', 'Opening before and after'),
-  (418, 'commercial-carpet-opening-comparison', 'BUILTIN_COMMERCIAL_CARPET_OPENING_COMPARISON', 'carpet', 'Commercial carpet', 'Opening before and after');
+  (418, 'commercial-carpet-opening-comparison', 'BUILTIN_COMMERCIAL_CARPET_OPENING_COMPARISON', 'carpet', 'Commercial carpet', 'Opening before and after'),
+  (419, 'homepage-work-behind-opening', 'homepage-work-behind-opening', NULL, 'Homepage', 'Opening photograph');
 
 INSERT INTO public.media_website_slots (slot_key, page_label, purpose_label, description, sort_order, media_kind)
 SELECT slot_key, page_label, section_label, 'Choose a photo for this position.', display_order, 'photo'

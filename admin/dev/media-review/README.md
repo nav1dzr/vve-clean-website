@@ -15,7 +15,7 @@ Run the candidate website on port 8992 first so the CRM shows its actual built-i
 
 Omit the origin setting to display built-in photos from the public website. In a Vercel CRM preview build the same option can point to its matching HTTPS website preview. Production builds always use the live website.
 
-The sample shows the registered targets as they will appear after the prepared media migration. Selecting a website original shows its actual candidate thumbnail. For a fresh fixture, remove the browser-local key `vve-synthetic-media-review-20261208-positions` and reload.
+The sample shows the registered targets as they will appear after the prepared media migration. The Homepage opening starts with the blue bedroom extraction photo. Selecting **Change photo** on this card changes only the redesigned opening. For a fresh fixture, remove the browser-local key `vve-synthetic-media-review-20261208-home-opening` and reload.
 
 For actual SQL transaction verification, from the repository root run:
 

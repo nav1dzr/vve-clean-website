@@ -52,7 +52,7 @@ const library = {
   references: [], nextPage: null,
 };
 type Version = { id: string; previous_assignments: MediaAssignment[]; published_assignments: MediaAssignment[]; created_at: string };
-const key = 'vve-synthetic-media-review-20261208-positions';
+const key = 'vve-synthetic-media-review-20261208-home-opening';
 const histories: Record<string, Version[]> = {};
 let state: MediaLibrary = structuredClone(library) as MediaLibrary;
 try {

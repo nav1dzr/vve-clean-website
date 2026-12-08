@@ -4,6 +4,7 @@ import { getAreaShowcaseVideos } from "../../../src/data/areaShowcase";
 import { WEBSITE_MEDIA_POSITIONS } from "../../shared/mediaWebsitePositions.js";
 import { AREAS } from "../../../src/data/areas";
 import { buildWebsiteMediaInventory, inventorySlotMedia } from "./websiteMediaInventory";
+import { matchesMediaFilter, mediaStatusSummary } from "./mediaStatus";
 import type { GallerySlot, MediaAsset, MediaLibrary } from "../types/media";
 
 const empty = (): MediaLibrary => ({ assets: [], topics: [], gallerySlots: [], websiteSlots: [], references: [] });
@@ -11,6 +12,30 @@ const asset = (id: string, extra: Partial<MediaAsset> = {}): MediaAsset => ({ id
 const slot = (id: string, assetId: string, extra: Partial<GallerySlot> = {}): GallerySlot => ({ id, topicKey: "carpet", code: id, kind: "photo", label: id, sortOrder: 1, assignments: [{ role: "primary", assetId }], usages: [{ key: id, pageKey: "carpet-main-results", pageLabel: "Carpet", componentLabel: "Results" }], ...extra });
 
 describe("website photograph inventory", () => {
+  it("keeps the old homepage assignment out of the new opening and lets staff reuse or remove the very same photo", () => {
+    const previousKeys = ["homepage-hero", "homepage-hero-image"];
+    const newKey = "homepage-work-behind-opening";
+    const usage = (key: string) => ({ key, pageKey: key, pageLabel: "Homepage", componentLabel: "Opening photograph" });
+    const saved = asset("staff-photo", { usages: previousKeys.map(usage) });
+    const assets = new Map([[saved.id, saved]]);
+    const choices = [{ assetId: saved.id, role: "primary" as const }];
+    const oldSlot = { id: "old", key: "homepage-hero", pageLabel: "Homepage", purposeLabel: "Hero", description: "", sortOrder: 0, assignments: choices, usages: saved.usages };
+    const newSlot = { ...oldSlot, id: "new", key: newKey, assignments: [] as typeof choices, usages: [usage(newKey)] };
+    const library = { ...empty(), websiteSlots: [oldSlot, newSlot] };
+    const opening = () => buildWebsiteMediaInventory(library, assets).filter(row => row.page === "Homepage" && row.href === "/#cleaning-photos");
+    expect(opening()).toMatchObject([{ source: "built-in", websiteSlot: { id: "new" }, media: { src: "/images/work-behind/hero-action.webp" } }]);
+    expect(mediaStatusSummary(saved).label).toBe("Not on website");
+    expect(matchesMediaFilter(saved, "live")).toBe(false);
+    expect(matchesMediaFilter(saved, "unassigned")).toBe(true);
+    newSlot.assignments = choices;
+    saved.usages = [...oldSlot.usages, ...newSlot.usages];
+    expect(opening()).toMatchObject([{ source: "crm", media: { src: saved.imageUrl } }]);
+    expect(mediaStatusSummary(saved).label).toBe("Live on website");
+    newSlot.assignments = [];
+    expect(opening()).toMatchObject([{ source: "built-in" }]);
+    expect(oldSlot.assignments).toEqual(choices);
+  });
+
   it("includes every original gallery item and keeps approved pairs intact", () => {
     const positions = buildWebsiteMediaInventory(empty(), new Map());
     for (const items of Object.values(GALLERY_MEDIA)) for (const item of items) {
@@ -25,7 +50,7 @@ describe("website photograph inventory", () => {
     library.gallerySlots = [slot("work-photo", "new")];
     const positions = buildWebsiteMediaInventory(library, new Map([["new", asset("new")]]));
     expect(positions.find(position => position.id.startsWith("service-carpet-hero|"))).toMatchObject({ source: "crm", media: { src: "https://images.example/new.jpg" } });
-    expect(positions.find(position => position.id.startsWith("homepage-hero-image|"))).toMatchObject({ source: "built-in", media: { src: "/images/work-behind/hero-action.webp" } });
+    expect(positions.find(position => position.id.startsWith("homepage-work-behind-opening|"))).toMatchObject({ source: "built-in", media: { src: "/images/work-behind/hero-action.webp" } });
     expect(positions.find(position => position.id.startsWith("homepage-service-carpet|"))).toMatchObject({ source: "built-in" });
     expect(positions.filter(position => position.page === "Gallery" && position.source === "built-in")).toHaveLength(Object.values(GALLERY_MEDIA).flat().length);
   });
@@ -55,7 +80,7 @@ describe("website photograph inventory", () => {
     library.websiteSlots = [card];
     const positions = buildWebsiteMediaInventory(library, new Map());
     expect(positions.find(position => position.id.startsWith("homepage-service-carpet|"))).toMatchObject({ websiteSlot: card, source: "built-in" });
-    expect(positions.find(position => position.id.startsWith("homepage-hero-image|"))?.websiteSlot).toBeUndefined();
+    expect(positions.find(position => position.id.startsWith("homepage-work-behind-opening|"))?.websiteSlot).toBeUndefined();
   });
 
   it("shows the published replacement, records its real fallback, and restores the default after clearing", () => {

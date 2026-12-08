@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import WebsitePhotoInventory from "./WebsitePhotoInventory";
 import type { MediaLibrary } from "../../types/media";
 
-const library: MediaLibrary = { assets: [], topics: [], gallerySlots: [], websiteSlots: [{ id: "hero", key: "homepage-hero", pageLabel: "Homepage", purposeLabel: "Hero", description: "", sortOrder: 1, assignments: [], usages: [{ key: "home-hero", pageKey: "homepage-hero-image", pageLabel: "Homepage", componentLabel: "Hero" }] }], references: [] };
+const library: MediaLibrary = { assets: [], topics: [], gallerySlots: [], websiteSlots: [{ id: "hero", key: "homepage-work-behind-opening", pageLabel: "Homepage", purposeLabel: "Hero", description: "", sortOrder: 1, assignments: [], usages: [{ key: "home-hero", pageKey: "homepage-work-behind-opening", pageLabel: "Homepage", componentLabel: "Hero" }] }], references: [] };
 
 describe("website media page browser", () => {
   it("shows built-in photos and opens the exact supported position without pretending static cards are editable", () => {

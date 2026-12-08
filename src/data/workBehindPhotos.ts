@@ -15,7 +15,7 @@ export const SOFA_OPENING_PHOTO = {
 } satisfies WbStill;
 /** The concept's own job photographs, used until a CRM selection replaces them. */
 export const WB_PHOTO = {
-  heroWide: { src: `${BASE}/hero-action.webp`, alt: 'A VVE Clean technician in uniform pushing an extraction tool across a blue bedroom carpet, leaving clean stripes' },
+  heroWide: { src: `${BASE}/hero-action.webp`, alt: 'A VVE Clean technician in uniform pushing an extraction tool across a blue bedroom carpet, leaving clean stripes', caption: 'Our team deep-cleaning a bedroom carpet.' },
   heroPhone: `${BASE}/hero-action-phone.webp`,
   blueBefore: { src: `${BASE}/blue-before.webp`, alt: 'The blue bedroom carpet before cleaning, dull and patchy with debris and dark soiling' },
   blueDuring: { src: `${BASE}/blue-during.webp`, alt: 'Close-up of the extraction tool on the blue carpet, spraying and lifting water' },

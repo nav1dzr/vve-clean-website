@@ -80,7 +80,9 @@ function PostcodeCheck() {
 }
 
 export default function WorkBehindHomePage() {
-  const hero = useHomeHeroPhoto();
+  const publishedHero = useHomeHeroPhoto();
+  const [failedHeroSrc, setFailedHeroSrc] = useState('');
+  const hero = publishedHero?.src === failedHeroSrc ? null : publishedHero;
   const beforePhoto = usePositionStill('homepage-carpet-before', WB_PHOTO.blueBefore);
   const duringPhoto = usePositionStill('homepage-carpet-during', WB_PHOTO.blueDuring);
   const afterPhoto = usePositionStill('homepage-carpet-after', WB_PHOTO.blueAfter);
@@ -104,21 +106,25 @@ export default function WorkBehindHomePage() {
           <section id="cleaning-photos" className="wb-hero" aria-labelledby="wb-hero-title">
             <div className="wb-hero__stage">
               <h1 id="wb-hero-title">See the work <span className="wb-br">before you book.</span></h1>
-              {hero
-                ? <img className="wb-hero__img" src={hero.src} srcSet={hero.srcSet} alt={hero.alt} {...HIGH_PRIORITY} />
-                : <picture>
-                    <source media="(max-width: 1000px)" srcSet={WB_PHOTO.heroPhone} />
-                    <img className="wb-hero__img" src={WB_PHOTO.heroWide.src} alt={WB_PHOTO.heroWide.alt} {...HIGH_PRIORITY} width={1280} height={720} />
-                  </picture>}
+              <figure className="wb-hero__figure">
+                <picture className="wb-hero__photo">
+                  {!hero && <source media="(max-width: 1000px)" srcSet={WB_PHOTO.heroPhone} />}
+                  <img className={hero ? 'wb-hero__img' : 'wb-hero__img wb-hero__img--original'}
+                    src={hero?.src ?? WB_PHOTO.heroWide.src} srcSet={hero?.srcSet}
+                    sizes="(max-width: 1000px) 100vw, (max-width: 1600px) 56vw, 896px"
+                    alt={hero?.alt ?? WB_PHOTO.heroWide.alt} {...HIGH_PRIORITY} width={1280} height={720}
+                    onError={hero ? () => setFailedHeroSrc(hero.src) : undefined} />
+                </picture>
+                <figcaption>{hero ? hero.caption || hero.alt : WB_PHOTO.heroWide.caption}</figcaption>
+              </figure>
               <div className="wb-hero__pitch">
-                <p>Carpet, sofa and end of tenancy cleaning across East and North London. These are our own jobs, with the price listed beside each one.</p>
+                <p>Carpet, sofa and end of tenancy cleaning across East and North London.</p>
                 <div className="wb-acts">
                   <WbLink className="wb-btn" href="#services">Get my price</WbLink>
                   <GoogleBadge variant="inline" />
                 </div>
               </div>
             </div>
-            <div className="wb-under"><div className="wb-w">{hero?.caption || 'Our photo. Hot-water extraction on a bedroom carpet. Each pass of the tool leaves a cleaned stripe.'}</div></div>
           </section>
 
           <section className="wb-sec wb-sec--strip" id="work" aria-labelledby="wb-work-title">

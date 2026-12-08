@@ -49,8 +49,10 @@ export function createWebsiteMediaPositions(): WebsiteMediaPosition[] {
     named(cardKey, 'Homepage', `Service card · ${service.label}`, '/#services', service.category, still(cardKey, cardPhoto.src, cardPhoto.alt, cardPhoto.caption),
       service.topic === 'carpet' ? {} : { fallbackKey: oldKey, fallbackService: service.category });
     if (service.topic === 'carpet') {
-      named('homepage-hero-image', 'Homepage', 'Opening photograph', '/#cleaning-photos', service.category,
-        still('home-opening', WB_PHOTO.heroWide.src, WB_PHOTO.heroWide.alt), { slotKey: 'homepage-hero' });
+      // The previous carousel keeps its saved selection. The redesign starts with
+      // the original responsive opening photo until staff choose its replacement.
+      named('homepage-work-behind-opening', 'Homepage', 'Opening photograph', '/#cleaning-photos', service.category,
+        still('home-opening', WB_PHOTO.heroWide.src, WB_PHOTO.heroWide.alt, WB_PHOTO.heroWide.caption));
     } else {
       // Keep existing published slideshow selections as a lower-priority source
       // for their service card. The inventory has one editable card per image.

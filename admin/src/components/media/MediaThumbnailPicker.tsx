@@ -1,5 +1,5 @@
 import type { MediaAsset } from "../../types/media";
-import { formatMediaDate } from "../../lib/mediaStatus";
+import { formatMediaDate, isCurrentMediaUsage } from "../../lib/mediaStatus";
 
 const thumbnail = (asset: MediaAsset) =>
   asset.imageUrl ||
@@ -64,7 +64,7 @@ export default function MediaThumbnailPicker({
               <span className="block text-xs text-navy-700">Uploaded {formatMediaDate(asset.createdAt)}</span>
               {asset.id === currentId ? (
                 <span className="mt-1 block text-xs font-semibold text-emerald-800">In this position now</span>
-              ) : asset.usages.length > 0 ? (
+              ) : asset.usages.some(isCurrentMediaUsage) ? (
                 <span className="mt-1 block text-xs font-semibold text-emerald-800">Also live elsewhere</span>
               ) : null}
             </span>

@@ -74,12 +74,17 @@
   .wb-top__menu, .wb-top__panel { display: none; }
 }
 
-/* Hero: headline on the wall, pitch on the carpet */
-.wb-hero { background: var(--wb-wall); }
-.wb-hero__stage { position: relative; max-width: 1600px; margin: 0 auto; container-type: inline-size; }
-.wb-hero__img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
-.wb-hero h1 { font: 800 clamp(44px, 13vw, 104px)/.9 var(--wb-disp); text-transform: uppercase; color: var(--wb-ink); letter-spacing: -.005em; margin: 0; padding: 22px max(16px, env(safe-area-inset-left, 0px)) 16px; }
-.wb-hero__pitch { background: var(--wb-carpet); color: #fff; padding: 20px max(16px, env(safe-area-inset-left, 0px)) 24px; }
+/* Text has its own surface even when staff publish a different photograph. */
+.wb-hero { background: var(--wb-ink); }
+#root:has(.wb-hero) > a[href="#main-content"] { max-inline-size: calc(100% - 1.5rem); }
+.wb-hero__stage { display: grid; grid-template-areas: "title" "photo" "pitch"; max-width: 1600px; margin: 0 auto; color: #fff; }
+.wb-hero__figure { grid-area: photo; min-width: 0; margin: 0; display: flex; flex-direction: column; }
+.wb-hero__photo { display: block; position: relative; aspect-ratio: 4 / 3; }
+.wb-hero__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.wb-hero__img--original { object-position: left center; }
+.wb-hero__figure figcaption { padding: 8px 16px; background: var(--wb-tee); color: #e1e8f1; font-size: .875rem; line-height: 1.45; overflow-wrap: anywhere; }
+.wb-hero h1 { grid-area: title; font: 800 clamp(2.75rem, 11.5vw, 5rem)/.95 var(--wb-disp); text-transform: uppercase; color: var(--wb-ink); background: var(--wb-wall); letter-spacing: -.01em; margin: 0; padding: 20px max(16px, env(safe-area-inset-left, 0px)); }
+.wb-hero__pitch { grid-area: pitch; min-width: 0; padding: 20px max(16px, env(safe-area-inset-left, 0px)) 24px; }
 .wb-hero__pitch p { margin: 0; font-size: 18px; line-height: 1.42; max-width: 31em; }
 .wb-hero__price { font: 700 22px/1.1 var(--wb-disp); text-transform: uppercase; letter-spacing: .02em; color: var(--wb-gold); margin: 0 0 10px !important; }
 .wb-acts { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 18px; }
@@ -93,11 +98,14 @@
 .wb-under { background: var(--wb-ink); color: #c8d0de; font-size: 14.5px; }
 .wb-under .wb-w { padding-top: 10px; padding-bottom: 10px; }
 @media (min-width: 1001px) {
-  .wb-hero__img { aspect-ratio: 16 / 9; }
-  .wb-hero h1 { position: absolute; left: 33.5cqw; top: 4.6cqw; font-size: 7cqw; padding: 0; }
-  .wb-hero h1 .wb-br { display: block; }
-  .wb-hero__pitch { position: absolute; left: 52cqw; right: 4cqw; bottom: 4.4cqw; background: none; padding: 0; }
-  .wb-hero__pitch p { font-size: max(17.5px, 1.5cqw); text-shadow: 0 1px 12px rgba(11, 70, 135, .55); }
+  .wb-hero__stage { grid-template: "photo title" auto "photo pitch" auto / minmax(0, 56fr) minmax(0, 44fr); min-height: clamp(460px, 38vw, 600px); }
+  .wb-hero__photo { flex: 1; aspect-ratio: auto; }
+  .wb-hero__figure figcaption { padding-inline: clamp(18px, 2.5vw, 40px); }
+  .wb-hero h1, .wb-hero__pitch { padding-inline: clamp(28px, 3.75vw, 60px); }
+  .wb-hero h1 { align-self: end; padding-block: 42px 0; font-size: clamp(3.125rem, 5vw, 5rem); color: #fff; background: transparent; }
+  .wb-hero h1 .wb-br { display: block; color: #b9cafa; }
+  .wb-hero__pitch { align-self: start; padding-block: 20px 44px; }
+  .wb-hero__pitch p { font-size: clamp(1.125rem, 1.45vw, 1.4rem); max-width: 35ch; text-wrap: balance; }
   .wb-acts .wb-btn { flex: 0 0 auto; }
 }
 
@@ -192,7 +200,7 @@
 .wb-trade .wb-list { border-top-color: #fff; }
 .wb-trade .wb-cap { color: #aeb8c8; }
 @media (min-width: 1001px) { .wb-trade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; } }
-.wb-areas { display: grid; gap: 28px; align-items: start; }
+.wb-areas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
 @media (min-width: 1001px) { .wb-areas { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 64px; } }
 
 /* Postcode check */
@@ -211,6 +219,7 @@
 .wb-table caption { text-align: left; color: var(--wb-mute); font-size: 15px; caption-side: bottom; padding-top: 10px; }
 
 /* FAQ */
+.wb-hero ~ .wb-legacy #faq .btn-whatsapp { max-inline-size: 100%; padding-inline: clamp(12px, 5vw, 28px); }
 .wb-faq { margin-top: 20px; border-top: 2px solid var(--wb-ink); }
 .wb-faq details { border-bottom: 1px solid var(--wb-rule); }
 .wb-faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; align-items: center; min-height: 56px; padding: 10px 0; font: 700 20px/1.15 var(--wb-disp); text-transform: uppercase; letter-spacing: .02em; }

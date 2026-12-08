@@ -197,7 +197,7 @@ describe("media position guidance", () => {
     let resolvePreview!: (value: unknown) => void;
     const pending = new Promise((resolve) => { resolvePreview = resolve; });
     const otherPhoto = { ...readyAsset, id: "33333333-2222-3333-4444-555555555555", title: "New choice", altText: "New photo" };
-    const slot = { ...websiteSlot, key: "homepage-hero", usages: [{ key: "hero", pageKey: "homepage-hero-image", pageLabel: "Homepage", componentLabel: "Hero photograph" }] };
+    const slot = { ...websiteSlot, key: "homepage-work-behind-opening", usages: [{ key: "hero", pageKey: "homepage-work-behind-opening", pageLabel: "Homepage", componentLabel: "Hero photograph" }] };
     mocks.fetch.mockImplementation(async (_url, init) => !init
       ? { ...library, assets: [{ ...readyAsset, title: "Saved photo", altText: "Saved description" }, otherPhoto], websiteSlots: [slot] }
       : JSON.parse(init.body).action === "assign" ? pending : { history: [] });
@@ -329,7 +329,7 @@ describe("media position guidance", () => {
   });
 
   it("keeps a connected photo position usable and excludes gallery videos from its choices", async () => {
-    const slot = { ...websiteSlot, key: "homepage-hero", pageLabel: "Homepage", purposeLabel: "Hero photograph", usages: [{ key: "completion-homepage-hero-image", pageKey: "homepage-hero-image", pageLabel: "Homepage", componentLabel: "Hero photograph" }] };
+    const slot = { ...websiteSlot, key: "homepage-work-behind-opening", pageLabel: "Homepage", purposeLabel: "Hero photograph", usages: [{ key: "work-behind-homepage-work-behind-opening", pageKey: "homepage-work-behind-opening", pageLabel: "Homepage", componentLabel: "Hero photograph" }] };
     const photo = { ...readyAsset, title: "Current photo", altText: "Current description" };
     const video = { ...readyAsset, id: "33333333-2222-3333-4444-555555555555", mediaType: "video", title: "Gallery video", muxPlaybackId: "synthetic-video" };
     mocks.fetch.mockImplementation(async (_url, init) => init ? { history: [] } : { ...library, assets: [photo, video], websiteSlots: [slot] });
@@ -491,7 +491,7 @@ describe("visual publication guidance", () => {
     expect(screen.getByRole("link", { name: "View on website" })).toHaveAttribute("href", "https://www.vveclean.co.uk/carpet-cleaning-london#results");
   });
   it("shows the built-in homepage image until a managed image is assigned", async () => {
-    mocks.fetch.mockResolvedValue({ ...library, websiteSlots: [{ id:"home-slot",key:"homepage-hero",pageLabel:"Homepage",purposeLabel:"First carousel photo",description:"",sortOrder:1, assignments: [], usages: [{key:"home", pageKey:"homepage-hero-image",pageLabel:"Homepage",componentLabel:"First carousel photo"}] }] });
+    mocks.fetch.mockResolvedValue({ ...library, websiteSlots: [{ id:"home-slot",key:"homepage-work-behind-opening",pageLabel:"Homepage",purposeLabel:"First carousel photo",description:"",sortOrder:1, assignments: [], usages: [{key:"home", pageKey:"homepage-work-behind-opening",pageLabel:"Homepage",componentLabel:"First carousel photo"}] }] });
     renderLibrary();
     await screen.findByRole("heading", { name: "Upload to Carpet" });
     openMediaTool("Other website positions");

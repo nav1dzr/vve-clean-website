@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
+import { fireEvent, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { CookieConsentProvider } from '../../context/CookieConsentContext';
 import WorkBehindHomePage from '../../pages/WorkBehindHomePage';
 import WorkBehindMoveInPage from '../../pages/WorkBehindMoveInPage';
 import { usePublishedReferences, type PublishedReference } from '../../lib/managedGalleryMedia';
+import { WB_PHOTO } from '../../data/workBehindPhotos';
 
 vi.mock('../../lib/managedGalleryMedia', async original => ({
   ...await original<typeof import('../../lib/managedGalleryMedia')>(), usePublishedReferences: vi.fn(),
@@ -23,6 +25,28 @@ function page(component: React.ReactElement, rows: PublishedReference[]) {
   container.innerHTML = renderToStaticMarkup(<StaticRouter location="/"><CookieConsentProvider>{component}</CookieConsentProvider></StaticRouter>);
   return container;
 }
+
+it('starts with the responsive concept opening and accepts the same photo only when published to the new position', () => {
+  const old = photo('homepage-hero-image');
+  const selection = { ...photo('homepage-work-behind-opening'), delivery_url: old.delivery_url };
+  const selector = '#cleaning-photos figure';
+  const defaultFigure = page(<WorkBehindHomePage />, [old]).querySelector(selector)!;
+  expect(defaultFigure.querySelector('img')).toHaveAttribute('src', WB_PHOTO.heroWide.src);
+  expect(defaultFigure.querySelector('source')).toHaveAttribute('srcset', WB_PHOTO.heroPhone);
+  const defaultCaption = defaultFigure.querySelector('figcaption')!.textContent;
+  vi.mocked(usePublishedReferences).mockReturnValue([old, selection]);
+  const view = render(<StaticRouter location="/"><CookieConsentProvider><WorkBehindHomePage /></CookieConsentProvider></StaticRouter>);
+  const figure = view.container.querySelector(selector)!;
+  const img = figure.querySelector('img')!;
+  expect(img).toHaveAttribute('src', selection.delivery_url);
+  expect(img).toHaveAttribute('alt', selection.alt_text);
+  expect(figure.querySelector('source')).toBeNull();
+  expect(figure.querySelector('figcaption')).toHaveTextContent(selection.title);
+  fireEvent.error(img);
+  expect(img).toHaveAttribute('src', WB_PHOTO.heroWide.src);
+  expect(figure.querySelector('source')).toHaveAttribute('srcset', WB_PHOTO.heroPhone);
+  expect(figure.querySelector('figcaption')!.textContent).toBe(defaultCaption);
+});
 
 it('uses the card-only caption and published homepage comparison before the shared result', () => {
   const local = 'homepage-comparison-office';

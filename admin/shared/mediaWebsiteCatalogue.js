@@ -51,8 +51,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     ]
   },
   {
-    "key": "homepage-hero-image",
-    "slotKey": "homepage-hero",
+    "key": "homepage-work-behind-opening",
+    "slotKey": "homepage-work-behind-opening",
     "targetType": "website",
     "kind": "photo",
     "category": "carpet",
@@ -64,7 +64,7 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       "id": "home-opening",
       "src": "/images/work-behind/hero-action.webp",
       "alt": "A VVE Clean technician in uniform pushing an extraction tool across a blue bedroom carpet, leaving clean stripes",
-      "label": "A VVE Clean technician in uniform pushing an extraction tool across a blue bedroom carpet, leaving clean stripes"
+      "label": "Our team deep-cleaning a bedroom carpet."
     },
     "pages": [
       {

@@ -27,6 +27,8 @@ try {
   const publish = (kind, slot, assignments) => db.query("SELECT publish_media_position($1,$2,$3::jsonb,'[]'::jsonb,$4)", [kind, slot, JSON.stringify(assignments), owner]);
   const openingSlot = (await rows("SELECT id FROM media_website_slots WHERE slot_key='service-end-of-tenancy-hero'"))[0].id;
   await publish('website', openingSlot, [{ assetId: lead, role: 'primary' }]);
+  const previousHomeSlot = (await rows("SELECT id FROM media_website_slots WHERE slot_key='homepage-hero'"))[0].id;
+  await publish('website', previousHomeSlot, [{ assetId: lead, role: 'primary' }]);
   const original = await anonymousView();
   const previousRefs = new Set((await refs()).map(row => row.reference_key));
   const setup = await migration('20261208090000_work_behind_media_positions');
@@ -35,6 +37,7 @@ try {
   const referenced = await refs();
   const added = referenced.filter(row => !previousRefs.has(row.reference_key));
   assert.ok(added.length > 0);
+  assert.ok(added.some(row => row.reference_key === 'work-behind-homepage-work-behind-opening'));
   for (const { reference_key } of added) {
     const [target] = await rows(`SELECT r.*, w.slot_key, g.slot_code FROM media_page_references r
       LEFT JOIN media_website_slots w ON w.id=r.website_slot_id LEFT JOIN media_gallery_slots g ON g.id=r.gallery_slot_id WHERE reference_key=$1`, [reference_key]);

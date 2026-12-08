@@ -1,6 +1,6 @@
 import type { GalleryBeforeAfterItem, GalleryItem } from '../../data/galleryMedia';
 import { SOFA_BEFORE_AFTER } from '../../data/sofaMedia';
-import { useManagedServiceHeroMedia, useManagedWebsiteMedia } from '../../lib/managedGalleryMedia';
+import { useManagedServiceHeroMedia } from '../../lib/managedGalleryMedia';
 import { useWebsiteMediaPosition } from '../../lib/websiteMediaPositions';
 
 import { SOFA_OPENING_PHOTO, type WbStill } from '../../data/workBehindPhotos';
@@ -14,10 +14,8 @@ function toStill(item: GalleryItem | null | undefined): WbStill | null {
   return null;
 }
 
-// A photo published from CRM Media for the same position still takes over, so
-// "replace this photo" keeps working on the redesigned pages.
 export function useHomeHeroPhoto(): WbStill | null {
-  return toStill(useManagedWebsiteMedia('homepage-hero-image'));
+  return toStill(useWebsiteMediaPosition('homepage-work-behind-opening', null));
 }
 
 export function useHomeServicePhoto(topic: 'end-of-tenancy' | 'sofa', fallback: WbStill): WbStill {

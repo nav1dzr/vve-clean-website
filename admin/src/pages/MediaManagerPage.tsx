@@ -15,7 +15,7 @@ import { clearMediaDetailsDraft, readMediaDetailsDraft, saveMediaDetailsDraft, t
 
 import { uploadMediaFile } from "../lib/mediaUpload";
 import { checkMediaFile, formatFileSize, MEDIA_ACCEPT } from "../lib/mediaFileCheck";
-import { formatMediaDate, matchesMediaFilter, MEDIA_FILTERS, mediaStatusSummary } from "../lib/mediaStatus";
+import { formatMediaDate, isCurrentMediaUsage, matchesMediaFilter, MEDIA_FILTERS, mediaStatusSummary } from "../lib/mediaStatus";
 import { MediaPreview as Preview, MediaStatusBadge } from "../components/media/MediaPreview";
 import MediaThumbnailPicker from "../components/media/MediaThumbnailPicker";
 import ReplacementComparison from "../components/media/ReplacementComparison";
@@ -37,7 +37,7 @@ import type {
 } from "../types/media";
 
 const PAGE_PATHS: Record<string, string> = {
-  "homepage-hero-image": "/", "homepage-equipment-image": "/",
+  "homepage-equipment-image": "/",
   "carpet-main-results": "/carpet-cleaning-london#results",
   "carpet-process-results": "/how-we-clean-carpets#results",
   "sofa-main-results": "/sofa-cleaning-london",
@@ -1290,7 +1290,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                         </p>
                         <p className="mt-2"><MediaStatusBadge asset={asset} /></p>
                         <p className="mt-1 text-sm text-navy-700">{mediaStatusSummary(asset).help}</p>
-                        {asset.usages.length > 0 && <UsageList library={library} assets={byId} usages={asset.usages} heading="Shown on" />}
+                        {asset.usages.some(isCurrentMediaUsage) && <UsageList library={library} assets={byId} usages={asset.usages} heading="Shown on" />}
                         {asset.processingError && (
                           <p className="mt-2 text-sm text-red-800">
                             {asset.processingError}
@@ -1433,7 +1433,7 @@ function DefaultPhoto({ usages, library, assets }: { usages: MediaUsage[]; libra
 }
 
 function UsageList({ usages, heading = "Used on", library, assets }: { usages: MediaUsage[]; heading?: string; library?: MediaLibrary; assets?: Map<string, MediaAsset> }) {
-  const destinations = usages.flatMap(usage => {
+  const destinations = usages.filter(isCurrentMediaUsage).flatMap(usage => {
     const entry = findWebsiteMediaPosition(usage.pageKey);
     return entry ? entry.pages.filter(page => !(page.overriddenBy && library && assets && positionAssignment(page.overriddenBy, library, assets))) : [{ path: PAGE_PATHS[usage.pageKey], label: positionPageLabel(usage), section: usage.componentLabel }];
   });
@@ -1528,7 +1528,7 @@ function WebsiteCard({
       {asset ? <Preview asset={asset} label="Current selection" /> : <DefaultPhoto usages={slot.usages} library={library} assets={assets} />}
       <div className="p-4">
         <UsageList usages={slot.usages} heading={connectedWebsite(slot.usages) ? "Used on" : "Planned placement"} />
-        {!connectedWebsite(slot.usages) && <p className="mt-3 text-sm font-medium text-amber-900">Not connected to a website page yet. You can view the saved selection, but publishing is unavailable.</p>}
+        {!connectedWebsite(slot.usages) && <p className="mt-3 text-sm font-medium text-amber-900">{slot.key === "homepage-hero" ? "This selection belongs to the previous homepage. To change the current photo, open Homepage · Opening photograph in Website media." : "Not connected to a website page yet. You can view the saved selection, but publishing is unavailable."}</p>}
         {connectedWebsite(slot.usages) && <p className="mt-3 text-sm text-navy-700">{registeredPosition(slot.usages)?.kind === "video" ? "Choose a video for this position." : "This position displays photographs only."}</p>}
         <button className={`${button} mt-4`} onClick={onChoose}>
           {connectedWebsite(slot.usages) ? "Choose / replace media" : "View position"}
