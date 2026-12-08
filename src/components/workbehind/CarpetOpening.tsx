@@ -1,7 +1,7 @@
 import { WbLink } from './WbChrome';
-import { HIGH_PRIORITY, useCarpetHeroPhoto, type WbStill } from './wbMedia';
-import { GOOGLE_RATING_ARIA_LABEL, GOOGLE_RATING_LABEL, HAS_VERIFIED_RATING } from '../../data/googleRating';
-import { GOOGLE_READ_REVIEWS_LINK } from '../GoogleBrand';
+import { HIGH_PRIORITY, useCarpetHeroPhoto } from './wbMedia';
+import { CARPET_OPENING_PHOTO } from '../../data/workBehindPhotos';
+import GoogleBadge from '../GoogleBadge';
 import { CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, STAIRS_FIRST_P, penceToDisplay as gbp } from '../../data/pricing';
 import '../../styles/wb-openings.css';
 
@@ -13,13 +13,6 @@ import '../../styles/wb-openings.css';
 // room prices and the visit minimum sit together, and "Get my price" lands on
 // the calculator's first step, where rooms are chosen.
 
-const LANE = '/images/work-behind/carpet-lane';
-const LANE_PHOTO: WbStill = {
-  src: `${LANE}-1080.webp`,
-  srcSet: `${LANE}-480.webp 480w, ${LANE}-720.webp 720w, ${LANE}-1080.webp 1080w`,
-  alt: 'An extraction tool part-way across a patterned carpet: the lane behind it is clean green, the carpet either side still dull grey with soil',
-  caption: 'One pass of hot-water extraction. The green lane is cleaned; the grey either side is still waiting.',
-};
 const ROOMS = [
   ['Bedroom', gbp(CARPET_ITEM_PRICES_P.bedroom)],
   ['Living or dining room', gbp(CARPET_ITEM_PRICES_P.living_room)],
@@ -28,14 +21,8 @@ const ROOMS = [
 ] as const;
 const MINIMUM = gbp(CARPET_MIN_BOOKING_P);
 
-function Rating() {
-  return HAS_VERIFIED_RATING
-    ? <a className="wb-rating" href={GOOGLE_READ_REVIEWS_LINK} target="_blank" rel="noopener noreferrer" aria-label={GOOGLE_RATING_ARIA_LABEL}>{GOOGLE_RATING_LABEL}</a>
-    : null;
-}
-
 export function CarpetOpening() {
-  const photo = useCarpetHeroPhoto(LANE_PHOTO);
+  const photo = useCarpetHeroPhoto(CARPET_OPENING_PHOTO);
   return (
     <section className="wbo-carpet" aria-labelledby="wbo-carpet-title">
       <div className="wbo-carpet__in">
@@ -58,7 +45,7 @@ export function CarpetOpening() {
             </tbody>
           </table>
           <p className="wbo-fine">One bedroom on its own costs the {MINIMUM} minimum. Carpets, sofas and mattresses all count towards it. Every price is in the calculator.</p>
-          <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><Rating /></div>
+          <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><GoogleBadge variant="inline" /></div>
         </div>
       </div>
     </section>

@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { LayoutImg, WbLink } from './WbChrome';
-import { HIGH_PRIORITY, WB_PHOTO, useEotHeroPhoto, type WbStill } from './wbMedia';
-import { GOOGLE_RATING_ARIA_LABEL, GOOGLE_RATING_LABEL, HAS_VERIFIED_RATING } from '../../data/googleRating';
-import { GOOGLE_READ_REVIEWS_LINK } from '../GoogleBrand';
+import { HIGH_PRIORITY } from './wbMedia';
+import type { GalleryPhotoItem } from '../../data/galleryMedia';
+import { EOT_OPENING_PHOTO, EOT_ROOM_DETAILS } from '../../data/eotOpeningPhotos';
+import { selectServiceHeroMedia, usePublishedReferences } from '../../lib/managedGalleryMedia';
+import { resolveWebsiteMediaPosition } from '../../lib/websiteMediaPositions';
+import GoogleBadge from '../GoogleBadge';
 import { EOT_BASE_PRICES_P, EOT_EXTRA_BATH_P, EOT_EXTRA_WC_P, EOT_GUARANTEE_HOURS, penceToDisplay as gbp } from '../../data/pricing';
 import { VAT_SHORT_NOTE } from '../../data/businessPolicy';
 import { EOT_SIZES } from '../../data/endOfTenancyContent';
@@ -13,10 +17,7 @@ import '../../styles/wb-openings.css';
 // three supporting photos, each a different part of the clean).
 //
 // One lead photo serves both layouts. It reads the CRM position
-// "End of tenancy · Opening photograph" (service-end-of-tenancy-hero); until
-// the owner's wide photo of a finished, empty room is published there, a
-// labelled preview placeholder shows the crop. The placeholder must be
-// replaced before release.
+// "End of tenancy · Opening photograph" (service-end-of-tenancy-hero).
 //
 // The three supporting photos appear on desktop only and are never downloaded
 // by phones (see LayoutImg).
@@ -25,25 +26,26 @@ const DAYS = EOT_GUARANTEE_HOURS / 24;
 const HEADLINE_PRICE = `Studio ${gbp(EOT_BASE_PRICES_P.studio)} · 2 bedrooms ${gbp(EOT_BASE_PRICES_P.bed2)}`;
 const GUARANTEE = `Tell us within ${DAYS} days if we missed agreed work and we come back once to re-clean it.`;
 
-const LEAD_PLACEHOLDER: WbStill = {
-  src: '/images/work-behind/placeholder-eot-room.svg',
-  alt: 'Placeholder for a wide photo of a finished, empty kitchen or living room',
-  caption: 'Placeholder: your wide photo of a finished, empty room goes here.',
-};
-const SUPPORT: WbStill[] = [
-  { ...WB_PHOTO.jobOven, caption: 'Oven, racks and glass' },
-  { src: '/images/work-behind/eot-cupboard.webp', alt: 'The cupboard under a kitchen sink before and after cleaning, side by side', caption: 'Inside the cupboards' },
-  { src: '/images/work-behind/eot-shower.webp', alt: 'A curved shower screen and fittings over a bath after cleaning', caption: 'Bathroom, descaled' },
-];
-
-function Rating() {
-  return HAS_VERIFIED_RATING
-    ? <a className="wb-rating" href={GOOGLE_READ_REVIEWS_LINK} target="_blank" rel="noopener noreferrer" aria-label={GOOGLE_RATING_ARIA_LABEL}>{GOOGLE_RATING_LABEL}</a>
-    : null;
+function RoomPhoto({ photo, original, lead = false }: { photo: GalleryPhotoItem; original: GalleryPhotoItem; lead?: boolean }) {
+  const [failed, setFailed] = useState('');
+  const shown = failed === photo.src ? original : photo;
+  const image = { src: shown.src, alt: shown.alt, srcSet: shown.srcSet, onError: () => setFailed(photo.src) };
+  return (
+    <figure className={lead ? 'wbo-eot__lead' : 'wbo-eot__tile wbo-wide'}>
+      {lead ? <img {...image} sizes="(max-width: 1000px) 100vw, (max-width: 1600px) 59vw, 944px" {...HIGH_PRIORITY} />
+        : <LayoutImg {...image} only="wide" sizes="(max-width: 1600px) 20vw, 315px" loading="lazy" decoding="async" />}
+      {lead && <span className="wbo-tag wbo-narrow">{HEADLINE_PRICE}</span>}
+      <figcaption>{shown.label}</figcaption>
+    </figure>
+  );
 }
 
 export function EotOpening({ included }: { included: readonly string[] }) {
-  const lead = useEotHeroPhoto(LEAD_PLACEHOLDER);
+  const references = usePublishedReferences();
+  const selected = resolveWebsiteMediaPosition<GalleryPhotoItem>(EOT_OPENING_PHOTO.id, null, references) ?? selectServiceHeroMedia(references, 'end-of-tenancy');
+  const lead = selected?.type === 'before-after'
+    ? { ...EOT_OPENING_PHOTO, src: selected.after, alt: selected.afterAlt, label: selected.label }
+    : selected?.type === 'photo' ? selected : EOT_OPENING_PHOTO;
   return (
     <section className="wbo-eot" aria-labelledby="wbo-eot-title">
       <div className="wbo-eot__in">
@@ -55,18 +57,12 @@ export function EotOpening({ included }: { included: readonly string[] }) {
           </h1>
         </div>
 
-        <div className="wbo-eot__media">
-          <figure className="wbo-eot__lead">
-            <img src={lead.src} srcSet={lead.srcSet} sizes={lead.srcSet ? '(max-width: 1000px) 100vw, (max-width: 1600px) 59vw, 944px' : undefined} alt={lead.alt} {...HIGH_PRIORITY} />
-            <span className="wbo-tag wbo-narrow">{HEADLINE_PRICE}</span>
-            <figcaption>{lead.caption}</figcaption>
-          </figure>
-          {SUPPORT.map(tile => (
-            <figure key={tile.src} className="wbo-eot__tile wbo-wide">
-              <LayoutImg only="wide" src={tile.src} alt={tile.alt} loading="lazy" decoding="async" />
-              <figcaption>{tile.caption}</figcaption>
-            </figure>
-          ))}
+        <div id="room-details" className="wbo-eot__media">
+          <RoomPhoto lead photo={lead} original={EOT_OPENING_PHOTO} />
+          {EOT_ROOM_DETAILS.map(({ photo }) => {
+            const tile = resolveWebsiteMediaPosition(photo.id, photo, references) ?? photo;
+            return <RoomPhoto key={photo.id} photo={tile} original={photo} />;
+          })}
         </div>
 
         <div className="wbo-eot__sheet wbo-narrow">
@@ -86,7 +82,7 @@ export function EotOpening({ included }: { included: readonly string[] }) {
         <div className="wbo-eot__pitch">
           <p className="wbo-price wbo-wide">{HEADLINE_PRICE}</p>
           <p className="wbo-wide">Complete clean of a vacant flat: oven, fridge and the inside of every cupboard included. {GUARANTEE}</p>
-          <div className="wb-acts"><WbLink className="wb-btn" href="#quote">Get my price</WbLink><Rating /></div>
+          <div className="wb-acts"><WbLink className="wb-btn" href="#quote">Get my price</WbLink><GoogleBadge variant="inline" /></div>
         </div>
       </div>
     </section>

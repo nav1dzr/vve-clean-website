@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { BookingProvider } from '../context/BookingContext';
 import FAQ from '../components/FAQ';
+import { HOME_COMPARISONS, WB_PAIRS } from '../data/workBehindPhotos';
+import { usePositionPair, usePositionStill } from '../components/workbehind/usePositionStill';
 import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_HREF, WB_WHATSAPP_HREF } from '../components/workbehind/WbChrome';
-import { HIGH_PRIORITY, WB_PAIRS, WB_PHOTO, useHomeHeroPhoto, useHomeServicePhoto, type WbStill } from '../components/workbehind/wbMedia';
+import { HIGH_PRIORITY, WB_PHOTO, useHomeHeroPhoto, useHomeServicePhoto, type WbStill } from '../components/workbehind/wbMedia';
 import {
   CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, STAIRS_FIRST_P, EOT_BASE_PRICES_P, EOT_GUARANTEE_HOURS,
   MOVEIN_BASE_PRICES_P, COMMERCIAL_REGULAR_MIN_CHARGE_P, COMMERCIAL_COMMUNAL_FROM_P, COMMERCIAL_ONCEOFF_MIN_CHARGE_P,
@@ -12,8 +14,7 @@ import {
 import { BUILDERS_BUDGET_GUIDE } from '../../shared/afterBuildersGuide.js';
 import { CONDITIONAL_DEPOSIT_NOTE, RESCHEDULING_NOTICE, VAT_NOTE } from '../data/businessPolicy';
 import { REVIEWS } from '../data/reviews';
-import { GOOGLE_RATING_ARIA_LABEL, GOOGLE_RATING_LABEL, HAS_VERIFIED_RATING, VERIFIED_GOOGLE_RATING } from '../data/googleRating';
-import { GOOGLE_READ_REVIEWS_LINK } from '../components/GoogleBrand';
+import GoogleBadge from '../components/GoogleBadge';
 
 // Homepage in "The Work Behind" design, following the owner's concept ZIP
 // section by section. Every price is read from the live catalogue and every
@@ -27,14 +28,20 @@ function Photo({ still }: { still: WbStill }) {
   return <img src={still.src} srcSet={still.srcSet} alt={still.alt} loading="lazy" decoding="async" />;
 }
 
-function Pair({ pair, tag: Tag = 'figure' }: { pair: (typeof WB_PAIRS)[keyof typeof WB_PAIRS]; tag?: 'figure' | 'div' }) {
+function Pair({ name, tag: Tag = 'figure' }: { name: keyof typeof HOME_COMPARISONS; tag?: 'figure' | 'div' }) {
+  const selected = usePositionPair(`homepage-comparison-${name}`, HOME_COMPARISONS[name].sharedKey);
+  const original = WB_PAIRS[name];
+  const before = selected ? { src: selected.before, alt: selected.beforeAlt } : original.before;
+  const after = selected ? { src: selected.after, alt: selected.afterAlt } : original.after;
   return (
     <Tag className="wb-fig wb-pair">
       <div className="wb-two">
-        <div className="wb-fig"><Photo still={pair.before} /><span className="wb-tape">Before</span></div>
-        <div className="wb-fig"><Photo still={pair.after} /><span className="wb-tape">After</span></div>
+        <div className="wb-fig"><Photo still={before} /><span className="wb-tape">Before</span></div>
+        <div className="wb-fig"><Photo still={after} /><span className="wb-tape">After</span></div>
       </div>
-      {Tag === 'figure' && <figcaption><p><b>{pair.title}</b>{pair.body}</p></figcaption>}
+      {Tag === 'figure'
+        ? <figcaption><p><b>{selected?.label || original.title}</b>{selected ? null : original.body}</p></figcaption>
+        : selected && <p className="wb-cap">{selected.label}</p>}
     </Tag>
   );
 }
@@ -74,6 +81,15 @@ function PostcodeCheck() {
 
 export default function WorkBehindHomePage() {
   const hero = useHomeHeroPhoto();
+  const beforePhoto = usePositionStill('homepage-carpet-before', WB_PHOTO.blueBefore);
+  const duringPhoto = usePositionStill('homepage-carpet-during', WB_PHOTO.blueDuring);
+  const afterPhoto = usePositionStill('homepage-carpet-after', WB_PHOTO.blueAfter);
+  const originalSequence = !hero && beforePhoto === WB_PHOTO.blueBefore && duringPhoto === WB_PHOTO.blueDuring && afterPhoto === WB_PHOTO.blueAfter;
+  const tank = usePositionStill('homepage-extraction-tank', WB_PHOTO.wasteWater);
+  const stairs = usePositionStill('homepage-service-carpet', WB_PHOTO.jobStairs);
+  const office = usePositionStill('homepage-service-office', WB_PHOTO.jobOffice);
+  const equipment = usePositionStill('homepage-equipment-image', WB_PHOTO.van);
+  const builders = usePositionStill('homepage-service-after-builders', null);
   const eotPhoto = useHomeServicePhoto('end-of-tenancy', WB_PHOTO.jobOven);
   const sofaPhoto = useHomeServicePhoto('sofa', WB_PHOTO.jobSofa);
   const quotes = QUOTED.map(name => REVIEWS.find(review => review.name === name)).filter(Boolean);
@@ -85,7 +101,7 @@ export default function WorkBehindHomePage() {
       <WbPage>
         <WbHeader ctaHref="#services" />
         <main id="main-content">
-          <section className="wb-hero" aria-labelledby="wb-hero-title">
+          <section id="cleaning-photos" className="wb-hero" aria-labelledby="wb-hero-title">
             <div className="wb-hero__stage">
               <h1 id="wb-hero-title">See the work <span className="wb-br">before you book.</span></h1>
               {hero
@@ -98,32 +114,32 @@ export default function WorkBehindHomePage() {
                 <p>Carpet, sofa and end of tenancy cleaning across East and North London. These are our own jobs, with the price listed beside each one.</p>
                 <div className="wb-acts">
                   <WbLink className="wb-btn" href="#services">Get my price</WbLink>
-                  {HAS_VERIFIED_RATING && <a className="wb-rating" href={GOOGLE_READ_REVIEWS_LINK} target="_blank" rel="noopener noreferrer" aria-label={GOOGLE_RATING_ARIA_LABEL}>{GOOGLE_RATING_LABEL}</a>}
+                  <GoogleBadge variant="inline" />
                 </div>
               </div>
             </div>
-            <div className="wb-under"><div className="wb-w">Our photo. Hot-water extraction on a bedroom carpet. Each pass of the tool leaves a cleaned stripe.</div></div>
+            <div className="wb-under"><div className="wb-w">{hero?.caption || 'Our photo. Hot-water extraction on a bedroom carpet. Each pass of the tool leaves a cleaned stripe.'}</div></div>
           </section>
 
           <section className="wb-sec wb-sec--strip" id="work" aria-labelledby="wb-work-title">
             <div className="wb-w">
-              <h2 className="wb-h2" id="wb-work-title">One carpet, start to finish</h2>
-              <p className="wb-sub">The same bedroom carpet as the photograph above, at three moments.</p>
+              <h2 className="wb-h2" id="wb-work-title">{originalSequence ? 'One carpet, start to finish' : 'Carpet cleaning in progress'}</h2>
+              <p className="wb-sub">{originalSequence ? 'The same bedroom carpet as the photograph above, at three moments.' : 'Before, during and after cleaning.'}</p>
               <div className="wb-frames">
-                <figure className="wb-fig wb-f1"><Photo still={WB_PHOTO.blueBefore} /><span className="wb-tape">Before</span><figcaption><b>Before</b>Dull and patchy, with debris and dark soiling across the room.</figcaption></figure>
-                <figure className="wb-fig wb-f2"><Photo still={WB_PHOTO.blueDuring} /><span className="wb-tape">During</span><figcaption><b>During</b>Hot water goes into the pile and is pulled straight back out with the soil.</figcaption></figure>
-                <figure className="wb-fig wb-f3"><Photo still={WB_PHOTO.blueAfter} /><span className="wb-tape">After</span><figcaption><b>After</b>The colour is back and even. Typical drying is 2 to 4 hours.</figcaption></figure>
+                <figure className="wb-fig wb-f1"><Photo still={beforePhoto} /><span className="wb-tape">Before</span><figcaption><b>Before</b>{beforePhoto.caption || 'Dull and patchy, with debris and dark soiling across the room.'}</figcaption></figure>
+                <figure className="wb-fig wb-f2"><Photo still={duringPhoto} /><span className="wb-tape">During</span><figcaption><b>During</b>{duringPhoto.caption || 'Hot water goes into the pile and is pulled straight back out with the soil.'}</figcaption></figure>
+                <figure className="wb-fig wb-f3"><Photo still={afterPhoto} /><span className="wb-tape">After</span><figcaption><b>After</b>{afterPhoto.caption || 'The colour is back and even. Typical drying is 2 to 4 hours.'}</figcaption></figure>
               </div>
             </div>
           </section>
 
-          <section className="wb-sec wb-sec--mist wb-out" aria-labelledby="wb-out-title">
+          <section id="extraction-tank" className="wb-sec wb-sec--mist wb-out" aria-labelledby="wb-out-title">
             <div className="wb-w wb-split">
-              <figure className="wb-fig wb-split__img"><Photo still={WB_PHOTO.wasteWater} /><span className="wb-tape">What came out</span></figure>
+              <figure className="wb-fig wb-split__img"><Photo still={tank} /><span className="wb-tape">What came out</span></figure>
               <div>
                 <h2 className="wb-h2" id="wb-out-title">This is what the machine takes out</h2>
                 <p className="wb-big">Extraction puts cleaning solution through the fabric, then pulls the loosened soil and the water back out. It ends up in the tank, not in your sofa.</p>
-                <p className="wb-cap">Our photo. Waste water during a sofa clean.</p>
+                <p className="wb-cap">{tank.caption || 'Our photo. Waste water during a sofa clean.'}</p>
               </div>
             </div>
           </section>
@@ -134,7 +150,7 @@ export default function WorkBehindHomePage() {
               <p className="wb-sub">Each price is the first one on our list. Pick a job and build yours from there.</p>
               <div className="wb-grid">
                 <article className="wb-job">
-                  <JobPhoto still={WB_PHOTO.jobStairs} />
+                  <JobPhoto still={stairs} />
                   <h3>Carpets</h3>
                   <p className="wb-price"><b>Bedroom {gbp(CARPET_ITEM_PRICES_P.bedroom)}</b><span>{gbp(CARPET_MIN_BOOKING_P)} minimum visit</span></p>
                   <p className="wb-xs">Living room {gbp(CARPET_ITEM_PRICES_P.living_room)}. Hallway {gbp(CARPET_ITEM_PRICES_P.hallway)}. Stairs {gbp(STAIRS_FIRST_P)} a flight.</p>
@@ -155,13 +171,14 @@ export default function WorkBehindHomePage() {
                   <Link className="wb-link" to="/end-of-tenancy-cleaning-london" aria-label="Get my end of tenancy price">Get my price</Link>
                 </article>
                 <article className="wb-job">
-                  <JobPhoto still={WB_PHOTO.jobOffice} after />
+                  <JobPhoto still={office} after={office === WB_PHOTO.jobOffice} />
                   <h3>Offices and communal areas</h3>
                   <p className="wb-price"><b>From {gbp(COMMERCIAL_REGULAR_MIN_CHARGE_P)} a visit</b></p>
                   <p className="wb-xs">We visit first, free of charge, then send a fixed written quote.</p>
                   <Link className="wb-link" to="/commercial" aria-label="Request a tailored commercial quote">Request a tailored quote</Link>
                 </article>
                 <article className="wb-job wb-job--type wb-job--carpet">
+                  {builders && <JobPhoto still={builders} />}
                   <h3>After builders</h3>
                   <p className="wb-price"><b>Written quote</b></p>
                   <p className="wb-xs">Guide: {gbp(BUILDERS_FLAT.standard.minP)} to {gbp(BUILDERS_FLAT.standard.maxP)} for a one or two bedroom flat. Tell us which rooms the builders worked in and what they left behind.</p>
@@ -177,22 +194,22 @@ export default function WorkBehindHomePage() {
             </div>
           </section>
 
-          <section className="wb-sec wb-sec--mist" aria-labelledby="wb-pairs-title">
+          <section id="gallery" className="wb-sec wb-sec--mist" aria-labelledby="wb-pairs-title">
             <div className="wb-w">
               <h2 className="wb-h2" id="wb-pairs-title">More before and after</h2>
               <p className="wb-sub">Every pair is one job. Results depend on the material and the marks, so we tell you what will lift before we start.</p>
               <div className="wb-pairs">
-                <Pair pair={WB_PAIRS.carpet} />
-                <Pair pair={WB_PAIRS.sofa} />
-                <Pair pair={WB_PAIRS.oven} />
-                <Pair pair={WB_PAIRS.shower} />
+                <Pair name="carpet" />
+                <Pair name="sofa" />
+                <Pair name="oven" />
+                <Pair name="shower" />
               </div>
             </div>
           </section>
 
-          <section className="wb-sec" aria-labelledby="wb-crew-title">
+          <section id="equipment" className="wb-sec" aria-labelledby="wb-crew-title">
             <div className="wb-w wb-split wb-split--wide">
-              <figure className="wb-fig wb-crew__img"><Photo still={WB_PHOTO.van} /><figcaption className="wb-cap">Our van and the equipment that comes to your door.</figcaption></figure>
+              <figure className="wb-fig wb-crew__img"><Photo still={equipment} /><figcaption className="wb-cap">{equipment.caption || 'Our van and the equipment that comes to your door.'}</figcaption></figure>
               <div>
                 <h2 className="wb-h2" id="wb-crew-title">Who turns up, and what they bring</h2>
                 <p className="wb-sub">VVE Clean began with three friends who had been working for different companies. When you contact us, you speak directly with the team about the work your property needs.</p>
@@ -233,11 +250,7 @@ export default function WorkBehindHomePage() {
             <div className="wb-w">
               <div className="wb-said-top">
                 <h2 className="wb-h2" id="wb-said-title">What customers wrote</h2>
-                {HAS_VERIFIED_RATING && VERIFIED_GOOGLE_RATING && (
-                  <a className="wb-score" href={GOOGLE_READ_REVIEWS_LINK} target="_blank" rel="noopener noreferrer" aria-label={GOOGLE_RATING_ARIA_LABEL}>
-                    {VERIFIED_GOOGLE_RATING.value}<small>on Google</small>
-                  </a>
-                )}
+                <GoogleBadge variant="score" />
               </div>
               <div className="wb-quotes">
                 {quotes.map(review => review && (
@@ -264,8 +277,8 @@ export default function WorkBehindHomePage() {
                 </div>
               </div>
               <figure className="wb-fig">
-                <Pair pair={WB_PAIRS.office} tag="div" />
-                <figcaption className="wb-cap">An office carpet we cleaned. Out-of-hours visits can be arranged, with risk assessments and method statements for your site.</figcaption>
+                <Pair name="office" tag="div" />
+                <figcaption className="wb-cap">Out-of-hours visits can be arranged, with risk assessments and method statements for your site.</figcaption>
               </figure>
             </div>
           </section>

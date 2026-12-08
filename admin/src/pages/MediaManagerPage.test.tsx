@@ -495,7 +495,7 @@ describe("visual publication guidance", () => {
     renderLibrary();
     await screen.findByRole("heading", { name: "Upload to Carpet" });
     openMediaTool("Other website positions");
-    expect(screen.getByRole("img", { name: "Extraction equipment cleaning a blue carpet" })).toHaveAttribute("src", "https://www.vveclean.co.uk/images/carpet-cleaning-hero.webp");
+    expect(screen.getByRole("img", { name: /technician in uniform pushing an extraction tool across a blue bedroom carpet/i })).toHaveAttribute("src", "https://www.vveclean.co.uk/images/work-behind/hero-action.webp");
     expect(screen.getByRole("link", { name: "View on website" })).toHaveAttribute("href", "https://www.vveclean.co.uk/#cleaning-photos");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Choose / replace media" })));
     expect(screen.getByRole("heading", { name: "Current published selection" })).toBeInTheDocument();

@@ -9,8 +9,8 @@ describe("website media page browser", () => {
   it("shows built-in photos and opens the exact supported position without pretending static cards are editable", () => {
     const onReplaceWebsite = vi.fn();
     render(<WebsitePhotoInventory library={library} assets={new Map()} onReplaceGallery={vi.fn()} onReplaceWebsite={onReplaceWebsite} />);
-    const hero = within(screen.getByRole("article", { name: /Homepage · Opening slideshow · Carpet cleaning/ }));
-    expect(hero.getByRole("img")).toHaveAttribute("src", "https://www.vveclean.co.uk/images/carpet-cleaning-hero.webp");
+    const hero = within(screen.getByRole("article", { name: /Homepage · Opening photograph/ }));
+    expect(hero.getByRole("img")).toHaveAttribute("src", "https://www.vveclean.co.uk/images/work-behind/hero-action.webp");
     fireEvent.click(hero.getByRole("button", { name: /Change photo: Homepage/ }));
     expect(onReplaceWebsite).toHaveBeenCalledTimes(1);
     expect(onReplaceWebsite).toHaveBeenCalledWith(library.websiteSlots[0]);

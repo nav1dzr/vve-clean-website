@@ -6,6 +6,7 @@ import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_
 import { EotOpening } from '../components/workbehind/EotOpenings';
 import { EOT_SIZES, FAQS, SCHEMA } from '../data/endOfTenancyContent';
 import { EOT_FEATURED_BEFORE_AFTER } from '../data/galleryMedia';
+import ManagedServiceMedia from '../components/media/ManagedServiceMedia';
 import { useResolvedWebsiteMedia } from '../lib/websiteMediaPositions';
 import { BOOKING_REQUEST_NOTE, CONDITIONAL_DEPOSIT_NOTE, VAT_NOTE } from '../data/businessPolicy';
 import { REVIEWS } from '../data/reviews';
@@ -67,6 +68,7 @@ export default function WorkBehindEndOfTenancyPage() {
                   </figure>
                 ))}
               </div>
+              <div className="wb-legacy"><ManagedServiceMedia pageKey="end-of-tenancy-main-results" /></div>
               <Link className="wb-link" to="/gallery" style={{ marginTop: 16 }}>See more of our work</Link>
             </div>
           </section>

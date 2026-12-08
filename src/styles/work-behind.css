@@ -84,7 +84,12 @@
 .wb-hero__price { font: 700 22px/1.1 var(--wb-disp); text-transform: uppercase; letter-spacing: .02em; color: var(--wb-gold); margin: 0 0 10px !important; }
 .wb-acts { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-top: 18px; }
 .wb-acts .wb-btn { flex: 1 1 auto; }
-.wb-rating { color: #fff; font-weight: 600; text-underline-offset: 4px; display: inline-flex; align-items: center; min-height: 44px; }
+.wb-rating { display: inline-flex; flex-direction: column; justify-content: center; min-height: 44px; max-width: 100%; color: #fff; text-decoration: none; }
+.wb-rating__summary, .wb-rating__value { display: inline-flex; align-items: center; }
+.wb-rating__summary { flex-wrap: wrap; gap: 0 8px; font: 600 16px/1.4 var(--wb-sans); }
+.wb-rating__value { gap: 3px; font-variant-numeric: tabular-nums; }
+.wb-rating__count { text-decoration: underline; text-underline-offset: 3px; }
+.wb-rating__source { font: 400 13px/1.5 var(--wb-sans); }
 .wb-under { background: var(--wb-ink); color: #c8d0de; font-size: 14.5px; }
 .wb-under .wb-w { padding-top: 10px; padding-bottom: 10px; }
 @media (min-width: 1001px) {
@@ -178,9 +183,8 @@
 .wb-quotes p { font-size: 21px; line-height: 1.4; font-weight: 500; margin: 0; }
 .wb-quotes cite { display: block; font-style: normal; font-weight: 600; font-size: 15px; color: var(--wb-mute); margin-top: 12px; }
 .wb-said-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
-.wb-score { font: 800 64px/.8 var(--wb-disp); margin: 0; color: inherit; text-decoration: none; display: inline-flex; align-items: baseline; min-height: 48px; }
-@media (min-width: 1001px) { .wb-score { font-size: 76px; } }
-.wb-score small { font: 600 17px/1 var(--wb-sans); margin-left: 8px; }
+.wb-rating--score { color: inherit; }
+.wb-rating--score .wb-rating__value { font: 800 clamp(56px, 6vw, 76px)/1 var(--wb-disp); }
 @media (min-width: 1001px) { .wb-quotes { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wb-quotes blockquote { border-bottom: 0; padding-right: 28px; } .wb-quotes blockquote + blockquote { padding-left: 28px; border-left: 1px solid var(--wb-rule); } }
 
 /* Commercial: prices and actions beside the office before and after */

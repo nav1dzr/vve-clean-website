@@ -1,9 +1,10 @@
 import { BookingProvider } from '../context/BookingContext';
 import QuoteCalculator from '../components/QuoteCalculator';
 import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_HREF } from '../components/workbehind/WbChrome';
+import { MOVE_IN_PHOTOS } from '../data/workBehindPhotos';
+import { usePositionStill } from '../components/workbehind/usePositionStill';
 import { HIGH_PRIORITY } from '../components/workbehind/wbMedia';
-import { GOOGLE_RATING_ARIA_LABEL, GOOGLE_RATING_LABEL, HAS_VERIFIED_RATING } from '../data/googleRating';
-import { GOOGLE_READ_REVIEWS_LINK } from '../components/GoogleBrand';
+import GoogleBadge from '../components/GoogleBadge';
 import { BOOKING_REQUEST_NOTE, CONDITIONAL_DEPOSIT_NOTE, VAT_NOTE } from '../data/businessPolicy';
 import { MOVE_IN_CARPETS_ALONE_P as CARPETS_ALONE_P, MOVE_IN_EXAMPLE as EXAMPLE, MOVE_IN_EXAMPLE_TOTAL_P as EXAMPLE_TOTAL, MOVE_IN_INCLUDED as INCLUDED } from '../data/moveInContent';
 import {
@@ -37,11 +38,11 @@ const EXTRAS = [
   ['Wall marks and scuffs', `${gbp(ADDON_PRICES_P.wall_marks)} a wall`],
   ['Key collection or return', gbp(ADDON_PRICES_P.key_collect)],
 ] as const;
-const PHOTOS = [
-  { src: '/images/work-behind/movein-kitchen-640.webp', alt: 'A black kitchen sink and drainer after cleaning', caption: 'Kitchen' },
-  { src: '/images/work-behind/eot-shower.webp', alt: 'A curved shower screen and fittings over a bath after cleaning', caption: 'Bathroom' },
-  { src: '/images/work-behind/carpet-lane-480.webp', alt: 'An extraction tool leaving a clean lane across a soiled carpet', caption: 'Carpets, if you add them' },
-];
+function RoomPhoto({ original, first }: { original: typeof MOVE_IN_PHOTOS[number]; first: boolean }) {
+  const photo = usePositionStill(original.key, original);
+  return <li><img src={photo.src} srcSet={photo.srcSet} sizes={photo.srcSet ? '(max-width: 700px) 33vw, 240px' : undefined} alt={photo.alt} {...(first ? HIGH_PRIORITY : {})} decoding="async" /><span>{photo.caption}</span></li>;
+}
+
 const SCHEMA = JSON.stringify({
   '@context': 'https://schema.org',
   '@graph': [
@@ -64,12 +65,6 @@ const SCHEMA = JSON.stringify({
   ],
 });
 
-function Rating() {
-  return HAS_VERIFIED_RATING
-    ? <a className="wb-rating" href={GOOGLE_READ_REVIEWS_LINK} target="_blank" rel="noopener noreferrer" aria-label={GOOGLE_RATING_ARIA_LABEL}>{GOOGLE_RATING_LABEL}</a>
-    : null;
-}
-
 export default function WorkBehindMoveInPage() {
   return (
     <BookingProvider>
@@ -83,7 +78,7 @@ export default function WorkBehindMoveInPage() {
                 <h1 id="wbs-mi-title" className="wbo-h1"><span className="wbo-kick">Move-in cleaning London</span> Clean before the boxes arrive.</h1>
                 <p className="wbo-price wbs-ink-price">Studio {gbp(MOVEIN_BASE_PRICES_P.studio)} · 2 bedrooms {gbp(MOVEIN_BASE_PRICES_P.bed2)}</p>
                 <ul className="wbs-strip" aria-label="Rooms from our property cleans">
-                  {PHOTOS.map((photo, index) => <li key={photo.src}><img src={photo.src} alt={photo.alt} {...(index === 0 ? HIGH_PRIORITY : {})} decoding="async" /><span>{photo.caption}</span></li>)}
+                  {MOVE_IN_PHOTOS.map((original, index) => <RoomPhoto key={original.key} original={original} first={index === 0} />)}
                 </ul>
                 <div className="wbs-receipt" role="group" aria-labelledby="wbs-mi-example">
                   <p className="wbs-receipt__h" id="wbs-mi-example">Example: a 2-bedroom flat</p>
@@ -97,7 +92,7 @@ export default function WorkBehindMoveInPage() {
                   </table>
                   <p className="wbs-receipt__note">Carpets added to a move-in clean use property-clean rates: {gbp(EOT_CARPET_ADDON_PRICES_P.bedroom)} a bedroom and {gbp(EOT_CARPET_ADDON_PRICES_P.hallway)} the hallway. Booked as a carpet clean on its own, the same rooms come to {gbp(CARPETS_ALONE_P)}. A sofa keeps its usual price, and the {gbp(CARPET_MIN_BOOKING_P)} carpet and sofa minimum does not apply.</p>
                 </div>
-                <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><Rating /></div>
+                <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><GoogleBadge variant="inline" /></div>
               </div>
             </div>
           </section>

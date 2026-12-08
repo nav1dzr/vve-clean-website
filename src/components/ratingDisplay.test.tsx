@@ -141,13 +141,23 @@ describe('the Google trust card source', () => {
     }
   });
 
-  it('keeps review counts out of badges, trust cards and review sections, including accessible names', () => {
+  it('pairs each displayed score with its checked review count', () => {
     const { container } = render(<><GoogleBadge /><TrustBadges /><Reviews /></>);
-    expect(container.textContent).not.toMatch(/\d+\s+(?:Google\s+)?reviews/i);
-    expect(ariaText(container)).not.toMatch(/\d+\s+(?:Google\s+)?reviews/i);
     if (VERIFIED_GOOGLE_RATING) {
+      const { count } = VERIFIED_GOOGLE_RATING;
+      const countLabel = `${count.toLocaleString('en-GB')} ${count === 1 ? 'review' : 'reviews'}`;
+      const badgeLinks = screen.getAllByRole('link', { name: /VVE Clean is rated/ });
+      expect(badgeLinks).toHaveLength(2);
+      for (const badge of badgeLinks) {
+        expect(within(badge).getByText(countLabel)).toBeVisible();
+        expect(badge).toHaveAccessibleName(expect.stringContaining(countLabel));
+      }
+      expect(screen.getByText(/out of 5 on Google from/)).toHaveTextContent(countLabel);
       expect(screen.getAllByText(VERIFIED_GOOGLE_RATING.value.toFixed(1))).toHaveLength(2);
       expect(screen.getAllByText(/^Checked /)).toHaveLength(3);
+    } else {
+      expect(container.textContent).not.toMatch(/\d+\s+reviews?/i);
+      expect(ariaText(container)).not.toMatch(/\d+\s+reviews?/i);
     }
   });
 });
@@ -170,8 +180,9 @@ describe('compact Google badge', () => {
     if (VERIFIED_GOOGLE_RATING) {
       expect(screen.getByText(/^Checked /)).toBeVisible();
       expect(link).toHaveAccessibleName(expect.stringContaining('out of 5 on Google'));
-      expect(link).not.toHaveAccessibleName(expect.stringMatching(/\d+\s+(?:Google\s+)?reviews/i));
-      expect(link.textContent).not.toMatch(/\d+\s+(?:Google\s+)?reviews/i);
+      const count = within(link).getByText(/^[\d,]+ reviews?$/);
+      expect(count).toBeVisible();
+      expect(link).toHaveAccessibleName(expect.stringContaining(count.textContent!));
       expect(screen.getByText('Google Maps')).toHaveAttribute('translate', 'no');
     }
   });

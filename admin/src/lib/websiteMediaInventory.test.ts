@@ -25,7 +25,7 @@ describe("website photograph inventory", () => {
     library.gallerySlots = [slot("work-photo", "new")];
     const positions = buildWebsiteMediaInventory(library, new Map([["new", asset("new")]]));
     expect(positions.find(position => position.id.startsWith("service-carpet-hero|"))).toMatchObject({ source: "crm", media: { src: "https://images.example/new.jpg" } });
-    expect(positions.find(position => position.id.startsWith("homepage-hero-image|"))).toMatchObject({ source: "built-in", media: { src: "/images/carpet-cleaning-hero.webp" } });
+    expect(positions.find(position => position.id.startsWith("homepage-hero-image|"))).toMatchObject({ source: "built-in", media: { src: "/images/work-behind/hero-action.webp" } });
     expect(positions.find(position => position.id.startsWith("homepage-service-carpet|"))).toMatchObject({ source: "built-in" });
     expect(positions.filter(position => position.page === "Gallery" && position.source === "built-in")).toHaveLength(Object.values(GALLERY_MEDIA).flat().length);
   });
@@ -38,7 +38,7 @@ describe("website photograph inventory", () => {
       { id: "r2", key: "later", pageKey: "carpet-main-results", pageLabel: "Carpet", componentLabel: "Results", gallerySlotId: "later-photo", websiteSlotId: null, sortOrder: 2 },
     ];
     const positions = buildWebsiteMediaInventory(library, new Map([["new", asset("new")], ["clip", asset("clip", { mediaType: "video", imageUrl: null, muxPlaybackId: "test-playback" })]]));
-    expect(positions.find(position => position.id.startsWith("service-carpet-hero|"))).toMatchObject({ source: "built-in", media: { src: "/images/carpet-cleaning-hero.webp" } });
+    expect(positions.find(position => position.id.startsWith("service-carpet-hero|"))).toMatchObject({ source: "built-in", media: { src: "/images/work-behind/carpet-lane-1080.webp" } });
     expect(positions.find(position => position.id === "carpet-main-results-first-video")?.media?.type).toBe("video");
   });
 
@@ -59,7 +59,7 @@ describe("website photograph inventory", () => {
   });
 
   it("shows the published replacement, records its real fallback, and restores the default after clearing", () => {
-    const entry = WEBSITE_MEDIA_POSITIONS.find(position => position.kind === "before_after" && position.category === "carpet")!;
+    const entry = WEBSITE_MEDIA_POSITIONS.find(position => position.key === "builtin-carpet-carpet-office")!;
     const library = empty();
     const pair = slot("pair", "before", { code: entry.slotKey, kind: "before_after", usages: [{ key: "pair", pageKey: entry.key, pageLabel: "Carpet", componentLabel: "Results" }], assignments: [{ role: "before", assetId: "before" }, { role: "after", assetId: "after" }] });
     library.gallerySlots = [pair];
@@ -72,29 +72,54 @@ describe("website photograph inventory", () => {
     expect(restored.every(position => position.source === "built-in" && position.media === entry.defaultMedia)).toBe(true);
   });
 
-  it("shows the after image for a complete leading pair on both sofa hero and homepage slideshow", () => {
+  it("shows the after image for a complete leading pair on the sofa opening and the independently editable homepage card", () => {
     const library = empty();
     library.gallerySlots = [slot("pair", "before", { topicKey: "sofa", kind: "before_after", assignments: [{ role: "before", assetId: "before" }, { role: "after", assetId: "after" }], usages: [{ key: "sofa-pair", pageKey: "gallery-sofa", pageLabel: "Gallery", componentLabel: "Pair" }] })];
     const positions = buildWebsiteMediaInventory(library, new Map([["before", asset("before")], ["after", asset("after")]]));
-    for (const id of ["service-sofa-hero", "homepage-sofa-image"]) expect(positions.find(position => position.id.startsWith(id + "|"))).toMatchObject({ source: "crm", media: { type: "photo", src: "https://images.example/after.jpg" }, fallback: { src: "/sofa_upholstery/web/gallery/sofa-gallery-01.webp" } });
+    for (const id of ["service-sofa-hero", "homepage-service-sofa"]) {
+      const entry = WEBSITE_MEDIA_POSITIONS.find(position => position.key === id)!;
+      expect(positions.find(position => position.id.startsWith(id + "|"))).toMatchObject({ source: "crm", media: { type: "photo", src: "https://images.example/after.jpg" }, fallback: entry.defaultMedia });
+    }
+  });
+
+  it("shows the shared office comparison until a complete homepage-only pair is published", () => {
+    const library = empty();
+    function officeSlot(key: string, prefix: string) {
+      const entry = WEBSITE_MEDIA_POSITIONS.find(position => position.key === key)!;
+      return slot(prefix, prefix + "before", { code: entry.slotKey, kind: "before_after",
+        usages: [{ key, pageKey: key, pageLabel: entry.pageLabel, componentLabel: entry.purposeLabel }],
+        assignments: [{ role: "before", assetId: prefix + "before" }, { role: "after", assetId: prefix + "after" }],
+      });
+    }
+    const shared = officeSlot("builtin-carpet-carpet-office", "shared");
+    const home = officeSlot("homepage-comparison-office", "home");
+    library.gallerySlots = [shared, home];
+    const assets = new Map(["sharedbefore", "sharedafter", "homebefore", "homeafter"].map(id => [id, asset(id)]));
+    const positionIn = (page: string) => buildWebsiteMediaInventory(library, assets).find(position => position.page === page && position.href.endsWith(page === "Homepage" ? "#commercial" : "#main-content"));
+    expect(positionIn("Homepage")).toMatchObject({ media: { after: "https://images.example/homeafter.jpg" }, fallback: { after: "https://images.example/sharedafter.jpg" } });
+    expect(positionIn("Commercial carpet")).toMatchObject({ media: { after: "https://images.example/sharedafter.jpg" } });
+    home.assignments = [];
+    expect(positionIn("Homepage")).toMatchObject({ media: { after: "https://images.example/sharedafter.jpg" } });
   });
 
   it("maps the commercial pair and area-specific video selection without inventing local job claims", () => {
     const positions = buildWebsiteMediaInventory(empty(), new Map());
     expect(positions.find(position => position.page === "Commercial carpet")?.media?.id).toBe("carpet-office");
     for (const area of AREAS) {
-      const actual = positions.filter(position => position.href === `/cleaning-${area.slug}#area-services`);
+      const actual = positions.filter(position => position.href === `/cleaning-${area.slug}#wba-videos`);
       expect(actual.map(position => position.media?.id).sort()).toEqual(area.coverageConfirmed === false ? [] : getAreaShowcaseVideos(area.slug).map(video => video.id).sort());
       expect(actual.every(position => position.note?.includes("across London"))).toBe(true);
     }
     expect(positions.find(position => position.page === "Carpet cleaning" && position.media?.id === "carpet-process")?.href).toBe("/carpet-cleaning-london#process");
-    expect(positions.find(position => position.page === "Sofa & upholstery" && position.media?.id === "sofa-extraction-feature")?.href).toBe("/sofa-cleaning-london#extraction");
+    expect(positions.find(position => position.page === "Sofa & upholstery" && position.media?.id === "sofa-extraction-feature")).toBeUndefined();
   });
 
-  it("lists only current daily comparisons and marks upcoming builders positions as empty", () => {
-    const first = buildWebsiteMediaInventory(empty(), new Map(), new Date("2026-11-17T12:00:00Z"));
-    const second = buildWebsiteMediaInventory(empty(), new Map(), new Date("2026-11-17T20:00:00Z"));
-    expect(first.filter(position => position.href === "/#gallery")).toEqual(second.filter(position => position.href === "/#gallery"));
+  it("shows the four homepage result pairs and the Move-in room strip in their actual page positions", () => {
+    const first = buildWebsiteMediaInventory(empty(), new Map());
+    expect(first.filter(position => position.href === "/#gallery").map(position => position.media?.label))
+      .toEqual(["Bedroom carpet", "Corner sofa", "Oven", "Shower screen"]);
+    expect(first.filter(position => position.page === "Move-in cleaning").map(position => position.media?.label))
+      .toEqual(["Kitchen", "Bathroom", "Carpets, if you add them"]);
     const builders = first.filter(position => position.page === "After builders");
     expect(builders).toHaveLength(2);
     expect(builders.every(position => position.source === "empty" && position.media === null)).toBe(true);

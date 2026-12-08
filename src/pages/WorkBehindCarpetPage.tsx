@@ -73,7 +73,8 @@ export default function WorkBehindCarpetPage() {
               <p className="wb-sub">Our own photos from recent jobs.</p>
               <div className="wbc-results">
                 {pairs.map(pair => {
-                  const clip = CARPET_RESULT_VIDEOS.find(video => video.pairedWith === pair.id);
+                  const isOriginalJob = CARPET_FEATURED_BEFORE_AFTER.includes(pair);
+                  const clip = isOriginalJob && CARPET_RESULT_VIDEOS.find(video => video.pairedWith === pair.id);
                   return (
                     <figure className="wb-fig wb-pair" key={pair.id}>
                       <div className="wb-two">
@@ -81,7 +82,7 @@ export default function WorkBehindCarpetPage() {
                         <div className="wb-fig"><img src={pair.after} srcSet={webCopy(pair.after)} sizes={PAIR_SIZES} alt={pair.afterAlt} loading="lazy" decoding="async" /><span className="wb-tape">{pair.afterLabel ?? 'After'}</span></div>
                       </div>
                       <figcaption>
-                        <p><b>{pair.label}</b>{PAIR_NOTES[pair.id] ?? ''}</p>
+                        <p><b>{pair.label}</b>{isOriginalJob && PAIR_NOTES[pair.id]}</p>
                         {clip && (
                           <details className="wbc-clip">
                             <summary>Watch: {clip.label}</summary>

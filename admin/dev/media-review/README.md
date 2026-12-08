@@ -3,6 +3,7 @@
 Run from `admin/`:
 
 ```powershell
+$env:VITE_MEDIA_PREVIEW_WEBSITE_ORIGIN = 'http://127.0.0.1:8992'
 node node_modules/vite/bin/vite.js --config dev/media-review/vite.config.mjs
 ```
 
@@ -10,7 +11,11 @@ Open `http://127.0.0.1:8963/`. This renders the actual branch's media manager an
 
 The sample supports metadata edits, old/new comparison, publication, unpublication, publication history, restoration and unused-asset archiving. These operations update only local browser storage. They support visual interaction review and refresh persistence; they do not prove the cloud API/provider chain. Built-in website photographs may load read-only from the public website.
 
-For a fresh fixture, remove the browser-local key `vve-synthetic-media-review-20261117` and reload. This affects only sample data.
+Run the candidate website on port 8992 first so the CRM shows its actual built-in photos. On **Website media**, select **End of tenancy**, then **Opening photograph → Change photo**. Select **Sample finished room** and preview the change. **Cupboard detail · desktop** has a separate control for **Sample clean cupboard**. The sample publish button updates the local inventory only.
+
+Omit the origin setting to display built-in photos from the public website. In a Vercel CRM preview build the same option can point to its matching HTTPS website preview. Production builds always use the live website.
+
+The sample shows the registered targets as they will appear after the prepared media migration. Selecting a website original shows its actual candidate thumbnail. For a fresh fixture, remove the browser-local key `vve-synthetic-media-review-20261208-positions` and reload.
 
 For actual SQL transaction verification, from the repository root run:
 

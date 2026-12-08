@@ -3,7 +3,7 @@
 export interface VerifiedGoogleRating {
   /** The star rating shown on the live Google Business Profile. */
   value: number;
-  /** The number of reviews behind that rating, retained for source validation only. */
+  /** The number of reviews behind the rating at the same check date. */
   count: number;
   /** ISO date the two numbers above were last checked against the profile. */
   verifiedOn: string;

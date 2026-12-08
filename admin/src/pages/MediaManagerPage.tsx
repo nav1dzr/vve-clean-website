@@ -22,7 +22,7 @@ import ReplacementComparison from "../components/media/ReplacementComparison";
 import LiveNowPanel from "../components/media/LiveNowPanel";
 import { mediaCaptionPresets, type MediaCaptionPreset } from "../lib/mediaCaptionPresets";
 import { InventoryMedia } from "../components/media/WebsitePhotoInventory";
-import { serviceOpeningPhoto } from "../lib/websiteMediaInventory";
+import { inheritedPositionMedia, positionAssignment, WEBSITE_ORIGIN } from "../lib/websiteMediaInventory";
 import { findWebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
 
 import type {
@@ -36,7 +36,6 @@ import type {
   WebsiteSlot,
 } from "../types/media";
 
-const PUBLIC_SITE = "https://www.vveclean.co.uk";
 const PAGE_PATHS: Record<string, string> = {
   "homepage-hero-image": "/", "homepage-equipment-image": "/",
   "carpet-main-results": "/carpet-cleaning-london#results",
@@ -765,7 +764,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
               library={library}
               assets={byId}
               isConnected={connectedWebsite}
-              renderUsages={(usages) => <UsageList usages={usages} heading="Shown on" />}
+              renderUsages={(usages) => <UsageList library={library} assets={byId} usages={usages} heading="Shown on" />}
               onReplaceGallery={(slot, serviceLabel) =>
                 chooseTarget({
                   type: "gallery",
@@ -892,7 +891,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                       ? "Choose both photographs from the same job. Both change together after publication."
                       : "Choose one ready item, then preview where it will appear."}
                   </p>
-                  <details className="mt-3 text-sm text-navy-700"><summary className="w-fit cursor-pointer py-1 font-semibold">Where this is shown</summary><UsageList usages={target.usages} heading={targetUnavailable ? "Planned placement" : "Used on"} /></details>
+                  <details className="mt-3 text-sm text-navy-700"><summary className="w-fit cursor-pointer py-1 font-semibold">Where this is shown</summary><UsageList library={library} assets={byId} usages={target.usages} heading={targetUnavailable ? "Planned placement" : "Used on"} /></details>
                   {targetUnavailable && (
                     <div className="mt-4 rounded-xl border border-amber-300 bg-white p-4 text-sm text-navy-800">
                       <p className="font-semibold">This position is not connected to a website page yet.</p>
@@ -915,7 +914,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                   </div>
                   {removal && <section aria-label="Remove published position" className="mt-4 rounded-xl border border-amber-300 bg-white p-4">
                     <h3 className="font-semibold">Review removal</h3>
-                    <UsageList usages={removal.impact} heading="Affected pages" />
+                    <UsageList library={library} assets={byId} usages={removal.impact} heading="Affected pages" />
                     <p className="mt-2 text-sm leading-6">This CRM position will stop appearing. Pages may use another published result or a built-in photo. Gallery photos supplied with the website remain visible. The files stay in your library, and you can restore the previous selection from history.</p>
                     <div className="mt-3 flex flex-wrap gap-3">
                       <button className={button} disabled={busy} onClick={() => setRemoval(null)}>Keep published</button>
@@ -1002,7 +1001,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                             : "No library media here yet. The built-in gallery photos stay as they are; this is added ahead of them."}
                         />
                       </div>
-                      <UsageList usages={review.impact} heading="Pages that will change" />
+                      <UsageList library={library} assets={byId} usages={review.impact} heading="Pages that will change" />
                       <p className="my-3 text-sm text-navy-700">
                         Previous media stays in your library. Other staff
                         changes are checked before this version is saved.
@@ -1291,7 +1290,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                         </p>
                         <p className="mt-2"><MediaStatusBadge asset={asset} /></p>
                         <p className="mt-1 text-sm text-navy-700">{mediaStatusSummary(asset).help}</p>
-                        {asset.usages.length > 0 && <UsageList usages={asset.usages} heading="Shown on" />}
+                        {asset.usages.length > 0 && <UsageList library={library} assets={byId} usages={asset.usages} heading="Shown on" />}
                         {asset.processingError && (
                           <p className="mt-2 text-sm text-red-800">
                             {asset.processingError}
@@ -1427,27 +1426,27 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
 
 function DefaultPhoto({ usages, library, assets }: { usages: MediaUsage[]; library?: MediaLibrary; assets?: Map<string, MediaAsset> }) {
   const position = registeredPosition(usages);
-  const inherited = position?.fallbackService && library && assets ? serviceOpeningPhoto(library, assets, position.fallbackService) : null;
+  const inherited = position && library && assets ? inheritedPositionMedia(position, library, assets) : null;
   const item = inherited || position?.defaultMedia;
   if (!item) return <p className="p-4 text-sm text-navy-700">{position ? "This position is waiting for its first upload." : "No CRM media assigned."}</p>;
-  return <div className="max-w-sm overflow-hidden rounded-lg bg-silver-100 p-3"><InventoryMedia item={item} /><p className="mt-2 text-sm text-navy-700">{inherited ? "From the first published service result." : "Original website media."}</p></div>;
+  return <div className="max-w-sm overflow-hidden rounded-lg bg-silver-100 p-3"><InventoryMedia item={item} /><p className="mt-2 text-sm text-navy-700">{inherited ? "From a shared published selection." : "Original website media."}</p></div>;
 }
 
-function UsageList({ usages, heading = "Used on" }: { usages: MediaUsage[]; heading?: string }) {
+function UsageList({ usages, heading = "Used on", library, assets }: { usages: MediaUsage[]; heading?: string; library?: MediaLibrary; assets?: Map<string, MediaAsset> }) {
   const destinations = usages.flatMap(usage => {
     const entry = findWebsiteMediaPosition(usage.pageKey);
-    return entry ? entry.pages : [{ path: PAGE_PATHS[usage.pageKey], label: positionPageLabel(usage), section: usage.componentLabel }];
+    return entry ? entry.pages.filter(page => !(page.overriddenBy && library && assets && positionAssignment(page.overriddenBy, library, assets))) : [{ path: PAGE_PATHS[usage.pageKey], label: positionPageLabel(usage), section: usage.componentLabel }];
   });
   const visibleUsages = [...new Map(destinations.map(page => [JSON.stringify(page), page])).values()];
   return (
     <div className="mt-3">
       <h3 className="text-sm font-semibold text-navy-950">{heading}</h3>
-      {usages.length ? (
+      {visibleUsages.length ? (
         <ul className="mt-1 list-disc pl-5 text-sm text-navy-700">
           {visibleUsages.map((page) => (
             <li key={JSON.stringify(page)}>
               {page.label} · {page.section}
-              {page.path && <a className="ml-2 inline-block underline" href={`${PUBLIC_SITE}${page.path}`} target="_blank" rel="noopener noreferrer">View on website</a>}
+              {page.path && <a className="ml-2 inline-block underline" href={`${WEBSITE_ORIGIN}${page.path}`} target="_blank" rel="noopener noreferrer">View on website</a>}
             </li>
           ))}
         </ul>

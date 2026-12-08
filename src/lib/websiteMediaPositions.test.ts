@@ -32,14 +32,16 @@ describe('complete website media contract', () => {
   });
 
   it('keeps named placements independent when their original photo is reused', () => {
-    const sameSource = WEBSITE_MEDIA_POSITIONS.filter(position => position.defaultMedia?.type === 'photo' && position.defaultMedia.src === '/images/carpet-cleaning-hero.webp');
-    expect(sameSource.map(position => position.key)).toEqual(expect.arrayContaining(['service-carpet-hero', 'homepage-service-carpet', 'homepage-hero-image']));
+    // These two room strips share the built-in shot; their publishing targets stay independent.
+    const sameSource = WEBSITE_MEDIA_POSITIONS.filter(position => position.defaultMedia?.type === 'photo' && position.defaultMedia.src === '/images/work-behind/eot-shower.webp');
+    expect(sameSource.some(position => position.key === 'movein-bathroom-photo')).toBe(true);
+    expect(sameSource.length).toBeGreaterThanOrEqual(2);
     expect(new Set(sameSource.map(position => position.slotKey)).size).toBe(sameSource.length);
   });
 
   it('uses real service-page subsets and the correct video section anchors', () => {
     const feature = WEBSITE_MEDIA_POSITIONS.find(position => position.key === 'builtin-sofa-upholstery-sofa-extraction-feature')!;
-    expect(feature.pages).toContainEqual({ path: '/sofa-cleaning-london#extraction', label: 'Sofa & upholstery', section: 'Cleaning videos' });
+    expect(feature.pages).not.toContainEqual({ path: '/sofa-cleaning-london#extraction', label: 'Sofa & upholstery', section: 'Cleaning videos' });
     expect(feature.pages).toContainEqual({ path: '/how-we-clean-sofas-upholstery#extraction', label: 'How we clean sofas', section: 'Cleaning videos' });
     const office = WEBSITE_MEDIA_POSITIONS.find(position => position.key === 'builtin-carpet-carpet-office')!;
     expect(office.pages.some(page => page.path === '/commercial-carpet-cleaning-london#main-content')).toBe(true);

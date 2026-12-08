@@ -3,7 +3,7 @@ import { BookingProvider } from '../context/BookingContext';
 import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_HREF } from '../components/workbehind/WbChrome';
 import { carpetResultSrcSet } from '../components/workbehind/wbMedia';
 import { GALLERY_MEDIA, type GalleryBeforeAfterItem } from '../data/galleryMedia';
-import { useResolvedWebsiteMedia } from '../lib/websiteMediaPositions';
+import { usePositionPair } from '../components/workbehind/usePositionStill';
 import { COMMERCIAL_CARPET_ENQUIRY, COMMERCIAL_CARPET_NEEDS, FAQS, SCHEMA } from '../data/commercialCarpetContent';
 import { VAT_NOTE } from '../data/businessPolicy';
 import '../styles/wb-services.css';
@@ -35,7 +35,8 @@ const QUOTE_COVERS = [
 ];
 
 export default function WorkBehindCommercialCarpetPage() {
-  const [pair] = useResolvedWebsiteMedia(officeResult ? [officeResult] : []);
+  const selected = usePositionPair('commercial-carpet-opening-comparison', 'builtin-carpet-carpet-office');
+  const pair = selected ?? officeResult;
 
   return (
     <BookingProvider>
@@ -59,7 +60,7 @@ export default function WorkBehindCommercialCarpetPage() {
                     <div className="wb-fig"><img src={pair.before} srcSet={carpetResultSrcSet(pair.before)} sizes="(max-width: 1000px) 50vw, 24vw" alt={pair.beforeAlt} decoding="async" /><span className="wb-tape">Before</span></div>
                     <div className="wb-fig"><img src={pair.after} srcSet={carpetResultSrcSet(pair.after)} sizes="(max-width: 1000px) 50vw, 24vw" alt={pair.afterAlt} decoding="async" /><span className="wb-tape">After</span></div>
                   </div>
-                  <figcaption>{pair.id === 'carpet-office' ? 'An office carpet we cleaned: traffic marks and spills between the desks, then the same floor after hot-water extraction.' : pair.label}</figcaption>
+                  <figcaption>{selected?.label ?? 'Traffic marks and spills between the desks, then the same office carpet after hot-water extraction.'}</figcaption>
                 </figure>
               )}
             </div>

@@ -6,6 +6,7 @@ import { LayoutImg, WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY
 import { SofaOpening } from '../components/workbehind/SofaOpenings';
 import { FAQS, SCHEMA } from '../data/sofaContent';
 import { SOFA_BEFORE_AFTER } from '../data/sofaMedia';
+import ManagedServiceMedia from '../components/media/ManagedServiceMedia';
 import { useResolvedWebsiteMedia } from '../lib/websiteMediaPositions';
 import { BOOKING_REQUEST_NOTE } from '../data/businessPolicy';
 
@@ -57,6 +58,7 @@ export default function WorkBehindSofaPage() {
                   );
                 })}
               </div>
+              <div className="wb-legacy"><ManagedServiceMedia pageKey="sofa-main-results" /></div>
               <Link className="wb-link" to="/gallery" style={{ marginTop: 16 }}>See more of our work</Link>
             </div>
           </section>
