@@ -39,6 +39,10 @@ export async function handleSamplePhoto(req, res) {
     // Every viewer uses the same image. Reuse one successful answer per warm instance.
     pendingSample ??= generatePhotoWording(jpeg, process.env.OPENAI_API_KEY, AbortSignal.timeout(16000));
     const result = await pendingSample;
+    if (result.status === 200 && result.kind !== 'graphic') {
+      pendingSample = undefined;
+      return reply(422, { error: 'The suggested wording did not match the sample graphic. Try again or write your own.' });
+    }
     if (result.status !== 200) pendingSample = undefined;
     return reply(result.status, result.body);
   } catch {

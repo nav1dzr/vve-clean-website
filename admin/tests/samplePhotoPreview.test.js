@@ -35,9 +35,15 @@ describe('fixed image on the protected preview', () => {
     expect((await call('POST',{'x-vve-photo-sample':''})).status).toBe(403);
     expect(generatePhotoWording).not.toHaveBeenCalled();
   });
+  it('discards a scene description for the known graphic', async () => {
+    generatePhotoWording.mockResolvedValueOnce({status:200,kind:'photograph',body:{draft:{title:'Tools',altText:'A bucket.'}}});
+    const response = await call();
+    expect(response.status).toBe(422);
+    expect(response.body.draft).toBeUndefined();
+  });
   it('uses only the checked-in JPEG and reuses a successful response', async () => {
     const draft = { title: 'Test pattern', altText: 'A sample graphic.' };
-    generatePhotoWording.mockResolvedValue({status:200,body:{draft}});
+    generatePhotoWording.mockResolvedValue({status:200,kind:'graphic',body:{draft}});
     const [a,b] = await Promise.all([call(),call()]);
     expect(a.body).toEqual({draft}); expect(b.status).toBe(200);
     expect(generatePhotoWording).toHaveBeenCalledTimes(1);

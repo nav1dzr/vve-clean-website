@@ -14,7 +14,7 @@ const ready = { id, status: 'ready', media_type: 'image', delivery_url: template
 const words = { title: 'A grey sofa', altText: 'A grey sofa stands beside a window.' };
 const jpeg = () => new Response(Uint8Array.of(255,216,255,217), { headers: { 'content-type': 'image/jpeg' } });
 const provider = (value = words) => Response.json({ status: 'completed', output: [
-  { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify(value) }] },
+  { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: JSON.stringify({kind:'photograph', ...value}) }] },
 ] });
 const request = vi.fn();
 async function run(asset = ready, extra = {}) {
@@ -40,6 +40,12 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe('draft from a managed photo', () => {
+  it('offers manual wording for an unclear image', async () => {
+    request.mockResolvedValueOnce(jpeg()).mockResolvedValueOnce(provider({kind:'unclear',title:'',altText:''}));
+    const response = await run();
+    expect(response.status).toBe(422);
+    expect(response.data.draft).toBeUndefined();
+  });
   it('sends only the resized photo and returns editable text', async () => {
     request.mockResolvedValueOnce(jpeg()).mockResolvedValueOnce(provider());
     const asset = { ...ready };
