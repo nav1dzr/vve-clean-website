@@ -1,4 +1,4 @@
-import type { MediaAsset } from "../types/media";
+import type { MediaAsset, MediaUsage } from "../types/media";
 
 export type MediaStatusTone = "live" | "ready" | "waiting" | "problem" | "muted";
 
@@ -8,12 +8,17 @@ export interface MediaStatusSummary {
   help: string;
 }
 
+// Both historical references point to the retired homepage carousel slot.
+// Keep its assignment in history while counting only images a visitor can see.
+export const isCurrentMediaUsage = (usage: MediaUsage) =>
+  usage.pageKey !== "homepage-hero" && usage.pageKey !== "homepage-hero-image";
+
 /** One plain-English answer to "is this on the website?" for a library item. */
 export function mediaStatusSummary(
   asset: Pick<MediaAsset, "status" | "usages" | "mediaType" | "title" | "altText">,
 ): MediaStatusSummary {
   const noun = asset.mediaType === "video" ? "video" : "photo";
-  if (asset.status === "ready" && asset.usages.length)
+  if (asset.status === "ready" && asset.usages.some(isCurrentMediaUsage))
     return {
       label: "Live on website",
       tone: "live",
@@ -68,8 +73,8 @@ export const MEDIA_FILTERS: { value: string; label: string }[] = [
 
 export function matchesMediaFilter(asset: MediaAsset, filter: string) {
   if (filter === "all") return true;
-  if (filter === "live") return asset.status === "ready" && asset.usages.length > 0;
-  if (filter === "unassigned") return !asset.usages.length && asset.status !== "archived";
+  if (filter === "live") return asset.status === "ready" && asset.usages.some(isCurrentMediaUsage);
+  if (filter === "unassigned") return !asset.usages.some(isCurrentMediaUsage) && asset.status !== "archived";
   if (filter === "failed") return asset.status === "failed" || asset.status === "uploading";
   return asset.status === filter;
 }

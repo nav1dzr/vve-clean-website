@@ -45,11 +45,42 @@ function lastModified(sources) {
 
 const { render, ROUTE_METADATA: routes, NOT_FOUND_METADATA: notFoundRoute } = await import('./dist/server/entry-server.js');
 const template = readFileSync(resolve(distDir, 'index.html'), 'utf-8');
-// The first HTML response includes the price table, so it needs the same responsive
-// styles as the hydrated page, including when JavaScript is slow or disabled.
 const clientManifest = JSON.parse(readFileSync(resolve(distDir, '.vite/manifest.json'), 'utf-8'));
-const buildersStyles = clientManifest['src/pages/AfterBuildersPage.tsx']?.css;
-if (!buildersStyles?.length) throw new Error('Missing After Builders page stylesheet in client build');
+// Pages whose stylesheets live in their own lazily loaded chunk. Without these
+// links the prerendered HTML would paint unstyled until the page's JavaScript
+// arrives, which on a slow phone is a visible flash of the bare layout.
+const PAGE_MODULES = {
+  '/': 'src/pages/WorkBehindHomePage.tsx',
+  '/end-of-tenancy-cleaning-london': 'src/pages/WorkBehindEndOfTenancyPage.tsx',
+  '/sofa-cleaning-london': 'src/pages/WorkBehindSofaPage.tsx',
+  '/carpet-cleaning-london': 'src/pages/WorkBehindCarpetPage.tsx',
+  '/after-builders-cleaning-london': 'src/pages/WorkBehindAfterBuildersPage.tsx',
+  '/move-in-cleaning-london': 'src/pages/WorkBehindMoveInPage.tsx',
+  '/commercial': 'src/pages/WorkBehindCommercialPage.tsx',
+  '/booking': 'src/pages/BookingPage.tsx',
+  '/pricing': 'src/pages/WorkBehindPricingPage.tsx',
+  '/commercial-carpet-cleaning-london': 'src/pages/WorkBehindCommercialCarpetPage.tsx',
+  '/contact': 'src/pages/WorkBehindContactPage.tsx',
+};
+const AREA_MODULE = 'src/pages/WorkBehindAreaPage.tsx';
+/** A page chunk's stylesheets, including those of the shared chunks it imports. */
+function pageStyles(path) {
+  const seen = new Set();
+  const css = new Set();
+  const visit = (key) => {
+    if (!key || seen.has(key) || key === 'index.html') return;
+    seen.add(key);
+    const entry = clientManifest[key];
+    if (!entry) return;
+    for (const file of entry.css ?? []) css.add(file);
+    for (const child of entry.imports ?? []) visit(child);
+  };
+  visit(PAGE_MODULES[path] ?? (path.startsWith('/cleaning-') ? AREA_MODULE : undefined));
+  return [...css];
+}
+// The first HTML response includes the after-builders price table, so its
+// responsive styles must be present even when JavaScript is slow or disabled.
+if (!pageStyles('/after-builders-cleaning-london').length) throw new Error('Missing After Builders page stylesheet in client build');
 
 /** Replaces a meta tag's content, or inserts the tag if the template lacks it. */
 function setMeta(html, matcher, replacement, insertAfter) {
@@ -65,8 +96,9 @@ function buildHtml(route, canonical) {
   const app = render(route.path);
   let output = template.replace('<div id="root"></div>', `<div id="root">${app}</div>`);
 
-  if (route.path === '/after-builders-cleaning-london') {
-    const links = buildersStyles.map(file => `<link rel="stylesheet" crossorigin href="/${file}">`).join('\n');
+  const styles = pageStyles(route.path);
+  if (styles.length) {
+    const links = styles.map(file => `<link rel="stylesheet" crossorigin href="/${file}">`).join('\n');
     output = output.replace('</head>', `${links}\n</head>`);
   }
 

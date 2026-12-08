@@ -3,39 +3,10 @@ import ServiceLandingLayout, { type ServiceLandingData } from '../components/Ser
 import AfterBuildersContent, { AfterBuildersQuoteCard } from '../components/AfterBuildersContent';
 import AfterBuildersPhoto from '../components/AfterBuildersPhoto';
 import AfterBuildersEnquiry from '../components/AfterBuildersEnquiry';
-import { BUILDERS_FAQS, buildersWhatsAppLink } from '../data/afterBuildersContent';
+import { BUILDERS_FAQS, BUILDERS_SCHEMA as SCHEMA, buildersWhatsAppLink } from '../data/afterBuildersContent';
 import { afterBuildersPhotoMessage, createAfterBuildersEnquiry } from '../lib/afterBuildersEnquiry';
 import './after-builders.css';
 import { WhatsAppActionIcon } from '../components/MobileActionBar';
-
-const PAGE_URL = 'https://www.vveclean.co.uk/after-builders-cleaning-london';
-const SCHEMA = JSON.stringify({
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.vveclean.co.uk' },
-        { '@type': 'ListItem', position: 2, name: 'After Builders Cleaning London', item: PAGE_URL },
-      ],
-    },
-    {
-      '@type': 'Service',
-      name: 'After Builders Cleaning London',
-      description: 'After-builders cleaning in East and North London. Indicative budget ranges, with a fixed written quote after assessment of rooms, dust, residue, finishes and access.',
-      provider: { '@type': 'LocalBusiness', name: 'VVE Clean', url: 'https://www.vveclean.co.uk', telephone: '+442080502233' },
-      areaServed: ['East London', 'North London'],
-      url: PAGE_URL,
-    },
-    {
-      '@type': 'FAQPage',
-      mainEntity: BUILDERS_FAQS.map((faq) => ({
-        '@type': 'Question', name: faq.q,
-        acceptedAnswer: { '@type': 'Answer', text: faq.a },
-      })),
-    },
-  ],
-});
 
 const DATA: Omit<ServiceLandingData, 'secondaryHref'> = {
   schema: SCHEMA,

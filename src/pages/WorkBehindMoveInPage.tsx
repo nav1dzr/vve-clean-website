@@ -1,0 +1,140 @@
+import { BookingProvider } from '../context/BookingContext';
+import QuoteCalculator from '../components/QuoteCalculator';
+import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_HREF } from '../components/workbehind/WbChrome';
+import { MOVE_IN_PHOTOS } from '../data/workBehindPhotos';
+import { usePositionStill } from '../components/workbehind/usePositionStill';
+import { HIGH_PRIORITY } from '../components/workbehind/wbMedia';
+import GoogleBadge from '../components/GoogleBadge';
+import { BOOKING_REQUEST_NOTE, CONDITIONAL_DEPOSIT_NOTE, VAT_NOTE } from '../data/businessPolicy';
+import { MOVE_IN_CARPETS_ALONE_P as CARPETS_ALONE_P, MOVE_IN_EXAMPLE as EXAMPLE, MOVE_IN_EXAMPLE_TOTAL_P as EXAMPLE_TOTAL, MOVE_IN_INCLUDED as INCLUDED } from '../data/moveInContent';
+import {
+  ADDON_PRICES_P, CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, EOT_CARPET_ADDON_PRICES_P, EOT_CARPET_BUNDLE_P,
+  MOVEIN_BASE_PRICES_P, MOVEIN_EXTRA_BATH_P, MOVEIN_EXTRA_WC_P, penceToDisplay as gbp,
+} from '../data/pricing';
+
+import '../styles/wb-services.css';
+
+// Move-in Cleaning London in "The Work Behind" design (new page; the homepage
+// "Moving in" card used to open the general booking selector). The quote is
+// the existing move-in branch of the property-clean calculator, locked with
+// mode="move-in": same prices, carpet bundle, sofa extras and booking handoff.
+// The worked example below is computed from the live catalogue, never typed.
+
+const SIZES = [
+  ['Studio', MOVEIN_BASE_PRICES_P.studio],
+  ['1 bedroom', MOVEIN_BASE_PRICES_P.bed1],
+  ['2 bedrooms', MOVEIN_BASE_PRICES_P.bed2],
+  ['3 bedrooms', MOVEIN_BASE_PRICES_P.bed3],
+  ['4+ bedrooms', MOVEIN_BASE_PRICES_P.bed4],
+] as const;
+
+const EXTRAS = [
+  ['Inside the oven', gbp(ADDON_PRICES_P.oven)],
+  ['Inside the fridge or freezer', gbp(ADDON_PRICES_P.fridge)],
+  ['Carpets: bedrooms and hallway', `from ${gbp(EOT_CARPET_BUNDLE_P.studio)}`],
+  ['Sofa', `from ${gbp(CARPET_ITEM_PRICES_P.sofa_2)}`],
+  ['Mattress', `from ${gbp(CARPET_ITEM_PRICES_P.mattress_single)}`],
+  ['Exterior windows', gbp(ADDON_PRICES_P.ext_windows)],
+  ['Wall marks and scuffs', `${gbp(ADDON_PRICES_P.wall_marks)} a wall`],
+  ['Key collection or return', gbp(ADDON_PRICES_P.key_collect)],
+] as const;
+function RoomPhoto({ original, first }: { original: typeof MOVE_IN_PHOTOS[number]; first: boolean }) {
+  const photo = usePositionStill(original.key, original);
+  return <li><img src={photo.src} srcSet={photo.srcSet} sizes={photo.srcSet ? '(max-width: 700px) 33vw, 240px' : undefined} alt={photo.alt} {...(first ? HIGH_PRIORITY : {})} decoding="async" /><span>{photo.caption}</span></li>;
+}
+
+const SCHEMA = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.vveclean.co.uk' },
+        { '@type': 'ListItem', position: 2, name: 'Move-in Cleaning London', item: 'https://www.vveclean.co.uk/move-in-cleaning-london' },
+      ],
+    },
+    {
+      '@type': 'Service',
+      name: 'Move-in Cleaning London',
+      description: 'A deep clean of a vacant home before you move in, across East and North London, with optional carpet, sofa and appliance cleaning.',
+      provider: { '@type': 'LocalBusiness', name: 'VVE Clean', url: 'https://www.vveclean.co.uk', telephone: '+442080502233' },
+      areaServed: 'London',
+      url: 'https://www.vveclean.co.uk/move-in-cleaning-london',
+      offers: SIZES.map(([label, pence]) => ({ '@type': 'Offer', name: `Move-in clean, ${label.toLowerCase()}`, price: String(pence / 100), priceCurrency: 'GBP' })),
+    },
+  ],
+});
+
+export default function WorkBehindMoveInPage() {
+  return (
+    <BookingProvider>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: SCHEMA }} />
+      <WbPage>
+        <WbHeader ctaHref="#quote-start" />
+        <main id="main-content">
+          <section className="wbs-open wbs-open--movein" aria-labelledby="wbs-mi-title">
+            <div className="wb-w wbs-open__grid">
+              <div className="wbs-open__text">
+                <h1 id="wbs-mi-title" className="wbo-h1"><span className="wbo-kick">Move-in cleaning London</span> Clean before the boxes arrive.</h1>
+                <p className="wbo-price wbs-ink-price">Studio {gbp(MOVEIN_BASE_PRICES_P.studio)} · 2 bedrooms {gbp(MOVEIN_BASE_PRICES_P.bed2)}</p>
+                <ul className="wbs-strip" aria-label="Rooms from our property cleans">
+                  {MOVE_IN_PHOTOS.map((original, index) => <RoomPhoto key={original.key} original={original} first={index === 0} />)}
+                </ul>
+                <div className="wbs-receipt" role="group" aria-labelledby="wbs-mi-example">
+                  <p className="wbs-receipt__h" id="wbs-mi-example">Example: a 2-bedroom flat</p>
+                  <table>
+                    <tbody>
+                      <tr><th scope="row">Move-in clean, 1 bathroom</th><td>{gbp(EXAMPLE.clean)}</td></tr>
+                      <tr><th scope="row">Carpets: {EXAMPLE.carpetScope.toLowerCase()}</th><td>{gbp(EXAMPLE.carpets)}</td></tr>
+                      <tr><th scope="row">3-seater sofa</th><td>{gbp(EXAMPLE.sofa)}</td></tr>
+                    </tbody>
+                    <tfoot><tr><th scope="row">Total</th><td>{gbp(EXAMPLE_TOTAL)}</td></tr></tfoot>
+                  </table>
+                  <p className="wbs-receipt__note">Carpets added to a move-in clean use property-clean rates: {gbp(EOT_CARPET_ADDON_PRICES_P.bedroom)} a bedroom and {gbp(EOT_CARPET_ADDON_PRICES_P.hallway)} the hallway. Booked as a carpet clean on its own, the same rooms come to {gbp(CARPETS_ALONE_P)}. A sofa keeps its usual price, and the {gbp(CARPET_MIN_BOOKING_P)} carpet and sofa minimum does not apply.</p>
+                </div>
+                <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><GoogleBadge variant="inline" /></div>
+              </div>
+            </div>
+          </section>
+
+          <section className="wb-sec" id="included" aria-labelledby="wbs-mi-included">
+            <div className="wb-w wbs-split">
+              <div>
+                <h2 className="wb-h2" id="wbs-mi-included">What the clean covers</h2>
+                <p className="wb-sub">Priced for a normally maintained, vacant property with one bathroom. Extra bathroom +{gbp(MOVEIN_EXTRA_BATH_P)}, extra WC +{gbp(MOVEIN_EXTRA_WC_P)}. {VAT_NOTE}</p>
+                <ul className="wbo-ticks wbs-included">{INCLUDED.map(item => <li key={item}>{item}</li>)}</ul>
+              </div>
+              <div>
+                <h3 className="wbs-h3">Add in the calculator</h3>
+                <ul className="wbs-extras">{EXTRAS.map(([name, price]) => <li key={name}><span>{name}</span><span>{price}</span></li>)}</ul>
+                <table className="wbs-sizes">
+                  <caption className="wbs-h3">Move-in prices</caption>
+                  <tbody>{SIZES.map(([label, pence]) => <tr key={label}><th scope="row">{label}</th><td>{gbp(pence)}</td></tr>)}</tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <div className="wb-legacy"><QuoteCalculator mode="move-in" /></div>
+
+          <section className="wb-sec wb-sec--carpet" aria-labelledby="wbs-mi-steps">
+            <div className="wb-w">
+              <h2 className="wb-h2" id="wbs-mi-steps">From request to confirmed visit</h2>
+              <ol className="wb-steps">
+                <li><b>1</b><h3>Send your request</h3><p>Choose your property, extras and a time. No payment is taken.</p></li>
+                <li><b>2</b><h3>We agree the job</h3><p>We confirm the work, price and arrival time with you.</p></li>
+                <li><b>3</b><h3>We confirm by email</h3><p>{CONDITIONAL_DEPOSIT_NOTE}</p></li>
+              </ol>
+              <p className="wb-sub" style={{ marginTop: 32 }}>{BOOKING_REQUEST_NOTE}</p>
+              <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink></div>
+              <a className="wb-last__tel" href={WB_PHONE_HREF}>{WB_PHONE_DISPLAY}</a>
+            </div>
+          </section>
+        </main>
+        <WbFooter />
+        {/* The calculator opens on a priced 2-bedroom default, so the dock offers the price, then steps aside for the quote's own request button. */}
+        <WbDock quoteHref="#quote-start" watch="#quote" />
+      </WbPage>
+    </BookingProvider>
+  );
+}

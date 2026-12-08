@@ -16,6 +16,7 @@ export interface RoutePages {
   CommercialCarpetPage: ComponentType;
   EndOfTenancyPage: ComponentType;
   AfterBuildersPage: ComponentType;
+  MoveInPage: ComponentType;
   GalleryPage: ComponentType;
   AreaPage: ComponentType<{ area: AreaInfo }>;
   BlogIndexPage: ComponentType;
@@ -31,7 +32,7 @@ export interface RoutePages {
 
 // One route table for the eager server pages and lazy browser pages.
 export function createRouteElements(pages: RoutePages) {
-  const { HomePage, PricingPage, CommercialPage, BookingPage, BookingManagementPage, LeafletPage, PrivacyPolicyPage, TermsOfServicePage, CarpetCleaningPage, SofaCleaningPage, CommercialCarpetPage, EndOfTenancyPage, AfterBuildersPage, GalleryPage, AreaPage, BlogIndexPage, BlogPostPage, HowWeCleanCarpetsPage, HowWeCleanSofasPage, HowWeCleanEndOfTenancyPage, NotFoundPage, AboutPage, ContactPage, FaqPage } = pages;
+  const { HomePage, PricingPage, CommercialPage, BookingPage, BookingManagementPage, LeafletPage, PrivacyPolicyPage, TermsOfServicePage, CarpetCleaningPage, SofaCleaningPage, CommercialCarpetPage, EndOfTenancyPage, AfterBuildersPage, MoveInPage, GalleryPage, AreaPage, BlogIndexPage, BlogPostPage, HowWeCleanCarpetsPage, HowWeCleanSofasPage, HowWeCleanEndOfTenancyPage, NotFoundPage, AboutPage, ContactPage, FaqPage } = pages;
   return (
     <>
       <Route path="/" element={<HomePage />} />
@@ -47,6 +48,7 @@ export function createRouteElements(pages: RoutePages) {
       <Route path="/commercial-carpet-cleaning-london" element={<CommercialCarpetPage />} />
       <Route path="/end-of-tenancy-cleaning-london" element={<EndOfTenancyPage />} />
       <Route path="/after-builders-cleaning-london" element={<AfterBuildersPage />} />
+      <Route path="/move-in-cleaning-london" element={<MoveInPage />} />
       <Route path="/gallery" element={<GalleryPage />} />
       <Route path="/about" element={<AboutPage />} />
       <Route path="/contact" element={<ContactPage />} />

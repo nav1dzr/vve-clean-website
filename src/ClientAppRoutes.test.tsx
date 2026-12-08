@@ -13,11 +13,11 @@ const gate = vi.hoisted(() => {
   const ready = new Promise<void>(done => { resolve = done; });
   return { ready, resolve };
 });
-vi.mock('./pages/ContactPage', async () => {
+vi.mock('./pages/WorkBehindContactPage', async () => {
   await gate.ready;
   return { default: () => <main id="main-content"><h1>Contact page ready</h1><section id="quote">Request a clean</section></main> };
 });
-vi.mock('./pages/PricingPage', () => ({ default: () => <main id="main-content"><h1>Pricing page ready</h1></main> }));
+vi.mock('./pages/WorkBehindPricingPage', () => ({ default: () => <main id="main-content"><h1>Pricing page ready</h1></main> }));
 vi.mock('./pages/AboutPage', () => { throw new Error('Failed to fetch dynamically imported page'); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

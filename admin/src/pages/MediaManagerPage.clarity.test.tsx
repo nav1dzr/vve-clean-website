@@ -37,8 +37,8 @@ const videoSlot: GallerySlot = {
   assignments: [{ assetId: sofaVideo.id, role: "primary" }], usages: sofaVideo.usages, publishedAt: "2026-10-01T08:00:00Z",
 };
 const heroSlot: WebsiteSlot = {
-  id: "slot-hero", key: "homepage-hero", pageLabel: "Homepage", purposeLabel: "Homepage Hero", description: "", sortOrder: 1,
-  assignments: [], usages: [{ key: "completion-homepage-hero-image", pageKey: "homepage-hero-image", pageLabel: "Homepage", componentLabel: "Homepage Hero" }],
+  id: "slot-hero", key: "homepage-work-behind-opening", pageLabel: "Homepage", purposeLabel: "Homepage Hero", description: "", sortOrder: 1,
+  assignments: [], usages: [{ key: "work-behind-homepage-work-behind-opening", pageKey: "homepage-work-behind-opening", pageLabel: "Homepage", componentLabel: "Homepage Hero" }],
 };
 const library: MediaLibrary = {
   assets: [oldBefore, oldAfter, newBefore, newAfter],

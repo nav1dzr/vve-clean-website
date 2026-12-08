@@ -1,9 +1,9 @@
 import type { GalleryItem } from "../../../src/data/galleryMedia";
-import { getHomepageProofPairs } from "../../../src/data/homepageProof";
-import { WEBSITE_MEDIA_POSITIONS } from "../../shared/mediaWebsitePositions.js";
+import { WEBSITE_MEDIA_POSITIONS, findWebsiteMediaPosition, type WebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
 import type { GallerySlot, MediaAsset, MediaLibrary, WebsiteSlot } from "../types/media";
 
-export const WEBSITE_ORIGIN = "https://www.vveclean.co.uk";
+// The CRM build permits an alternative website origin only in a preview.
+export const WEBSITE_ORIGIN = import.meta.env.VITE_MEDIA_PREVIEW_WEBSITE_ORIGIN || "https://www.vveclean.co.uk";
 export const INVENTORY_PAGES = ["Homepage", ...new Set(WEBSITE_MEDIA_POSITIONS.flatMap(position => position.pages.map(page => page.label)).filter(label => label !== "Homepage"))];
 export type InventoryPosition = {
   id: string;
@@ -21,11 +21,11 @@ export type InventoryPosition = {
 
 const SERVICES = [
   { category: "carpet", label: "Carpet cleaning", path: "/carpet-cleaning-london", main: "carpet-main-results", gallery: "gallery-carpet", anchor: "results" },
-  { category: "sofa-upholstery", label: "Sofa & upholstery", path: "/sofa-cleaning-london", main: "sofa-main-results", gallery: "gallery-sofa", anchor: "gallery" },
+  { category: "sofa-upholstery", label: "Sofa & upholstery", path: "/sofa-cleaning-london", main: "sofa-main-results", gallery: "gallery-sofa", anchor: "results" },
   { category: "end-of-tenancy", label: "End of tenancy", path: "/end-of-tenancy-cleaning-london", main: "end-of-tenancy-main-results", gallery: "gallery-end-of-tenancy", anchor: "results" },
 ];
 
-const photo = (id: string, src: string, alt: string): GalleryItem => ({ type: "photo", id, src, alt, label: alt });
+const photo = (id: string, src: string, alt: string, label = alt): GalleryItem => ({ type: "photo", id, src, alt, label });
 
 /** Same validity rules as public referenceToItem: half-pairs and unfinished media are not photos. */
 export function inventorySlotMedia(slot: GallerySlot | WebsiteSlot, assets: Map<string, MediaAsset>): GalleryItem | null {
@@ -40,7 +40,7 @@ export function inventorySlotMedia(slot: GallerySlot | WebsiteSlot, assets: Map<
     return { type: "before-after", id: slot.id, label: before.title || slot.label, before: before.imageUrl, after: after.imageUrl, beforeAlt: before.altText || before.title, afterAlt: after.altText || after.title };
   }
   const asset = find("primary");
-  if (asset?.mediaType === "image" && asset.imageUrl) return photo(slot.id, asset.imageUrl, asset.altText || asset.title);
+  if (asset?.mediaType === "image" && asset.imageUrl) return photo(slot.id, asset.imageUrl, asset.altText || asset.title, asset.title);
   if (asset?.mediaType === "video" && asset.muxPlaybackId) return { type: "video", id: slot.id, label: asset.title, src: `https://stream.mux.com/${asset.muxPlaybackId}.m3u8`, playerUrl: `https://player.mux.com/${asset.muxPlaybackId}`, poster: `https://image.mux.com/${asset.muxPlaybackId}/thumbnail.jpg?time=1&width=480`, description: asset.altText };
   return null;
 }
@@ -64,31 +64,45 @@ export function serviceOpeningPhoto(library: MediaLibrary, assets: Map<string, M
   if (!service) return null;
   const slot = slotsOnPage(library, service.main)[0] ?? slotsOnPage(library, service.gallery)[0];
   const media = slot && inventorySlotMedia(slot, assets);
-  if (media?.type === "before-after") return photo(media.id, media.after, media.afterAlt);
+  if (media?.type === "before-after") return photo(media.id, media.after, media.afterAlt, media.label);
   return media?.type === "photo" ? media : null;
 }
 
-export function buildWebsiteMediaInventory(library: MediaLibrary, assets: Map<string, MediaAsset>, date = new Date()): InventoryPosition[] {
+function positionSlots(entry: WebsiteMediaPosition, library: MediaLibrary) {
+  const websiteSlot = entry.targetType === "website" ? library.websiteSlots.find(slot => slot.usages.some(usage => usage.pageKey === entry.key)) : undefined;
+  const gallerySlot = entry.targetType === "gallery" ? library.gallerySlots.find(slot => slot.code === entry.slotKey && slot.usages.some(usage => usage.pageKey === entry.key)) : undefined;
+  return { websiteSlot, gallerySlot };
+}
+
+export function positionAssignment(key: string, library: MediaLibrary, assets: Map<string, MediaAsset>) {
+  const entry = findWebsiteMediaPosition(key);
+  if (!entry) return null;
+  const { websiteSlot, gallerySlot } = positionSlots(entry, library);
+  const slot = websiteSlot ?? gallerySlot;
+  const media = slot && inventorySlotMedia(slot, assets);
+  return media?.type === (entry.kind === "before_after" ? "before-after" : entry.kind) ? media : null;
+}
+
+export function inheritedPositionMedia(entry: WebsiteMediaPosition, library: MediaLibrary, assets: Map<string, MediaAsset>) {
+  const shared = entry.fallbackKey ? positionAssignment(entry.fallbackKey, library, assets) : null;
+  return shared ?? (entry.fallbackService ? serviceOpeningPhoto(library, assets, entry.fallbackService) : null);
+}
+
+export function buildWebsiteMediaInventory(library: MediaLibrary, assets: Map<string, MediaAsset>): InventoryPosition[] {
   const positions: InventoryPosition[] = [];
-  const todaysProof = getHomepageProofPairs(date);
   for (const entry of WEBSITE_MEDIA_POSITIONS) {
-    const websiteSlot = entry.targetType === "website" ? library.websiteSlots.find(slot => slot.usages.some(usage => usage.pageKey === entry.key)) : undefined;
-    const gallerySlot = entry.targetType === "gallery" ? library.gallerySlots.find(slot => slot.code === entry.slotKey && slot.usages.some(usage => usage.pageKey === entry.key)) : undefined;
-    const slot = websiteSlot ?? gallerySlot;
-    const assigned = slot && inventorySlotMedia(slot, assets);
-    const current = assigned?.type === (entry.kind === "before_after" ? "before-after" : entry.kind) ? assigned : null;
-    const inherited = entry.fallbackService ? serviceOpeningPhoto(library, assets, entry.fallbackService) : null;
+    const { websiteSlot, gallerySlot } = positionSlots(entry, library);
+    const current = positionAssignment(entry.key, library, assets);
+    const inherited = inheritedPositionMedia(entry, library, assets);
     const underlying = inherited ?? entry.defaultMedia;
     const media = current ?? underlying;
     for (const page of entry.pages) {
       // A replacement has no verified location from the original job.
       if (current && page.label === "Local area pages" && page.section.endsWith(" · Tagged job")) continue;
-      const original = entry.defaultMedia;
-      const proof = page.path === "/#gallery" && original?.type === "before-after"
-        ? todaysProof.find(pair => pair.before === original.before && pair.after === original.after) : undefined;
-      if (page.path === "/#gallery" && !proof) continue;
-      const note = proof?.id.startsWith("daily-") ? "Part of today’s rotating homepage selection."
-        : inherited && !current ? "Currently uses the first published service result. You can choose a separate opening photo here."
+      // The page-specific card shows the effective photo and controls an override.
+      // Shared gallery positions remain editable from their own page in the inventory.
+      if (page.overriddenBy) continue;
+      const note = inherited && !current ? "This page uses a shared selection. Choose a replacement here to change this position only."
         : page.label === "Local area pages" && entry.kind === "video" ? "This area page shows a selection of cleaning videos from across London."
         : entry.pages.length > 1 ? "This item is shared. Preview the affected pages before publishing." : undefined;
       positions.push({
@@ -109,8 +123,8 @@ export function buildWebsiteMediaInventory(library: MediaLibrary, assets: Map<st
       }
     }
   }
-  // Follow the homepage from top to bottom, keeping the slideshow frames together.
-  const homeSections = ["/#cleaning-photos", "/#services", "/#equipment", "/#gallery"];
+  // Follow the order that a customer sees on the homepage.
+  const homeSections = ["/#cleaning-photos", "/#work", "/#extraction-tank", "/#services", "/#gallery", "/#equipment", "/#commercial"];
   const home = positions.filter(position => position.page === "Homepage")
     .sort((a, b) => homeSections.indexOf(a.href) - homeSections.indexOf(b.href));
   return [...home, ...positions.filter(position => position.page !== "Homepage")];

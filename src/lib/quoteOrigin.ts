@@ -23,6 +23,7 @@ const ALLOWED_PATHS = new Set([
   '/commercial-carpet-cleaning-london',
   '/end-of-tenancy-cleaning-london',
   '/after-builders-cleaning-london',
+  '/move-in-cleaning-london',
 ]);
 
 /**

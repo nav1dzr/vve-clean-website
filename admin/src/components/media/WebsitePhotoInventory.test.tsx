@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import WebsitePhotoInventory from "./WebsitePhotoInventory";
 import type { MediaLibrary } from "../../types/media";
 
-const library: MediaLibrary = { assets: [], topics: [], gallerySlots: [], websiteSlots: [{ id: "hero", key: "homepage-hero", pageLabel: "Homepage", purposeLabel: "Hero", description: "", sortOrder: 1, assignments: [], usages: [{ key: "home-hero", pageKey: "homepage-hero-image", pageLabel: "Homepage", componentLabel: "Hero" }] }], references: [] };
+const library: MediaLibrary = { assets: [], topics: [], gallerySlots: [], websiteSlots: [{ id: "hero", key: "homepage-work-behind-opening", pageLabel: "Homepage", purposeLabel: "Hero", description: "", sortOrder: 1, assignments: [], usages: [{ key: "home-hero", pageKey: "homepage-work-behind-opening", pageLabel: "Homepage", componentLabel: "Hero" }] }], references: [] };
 
 describe("website media page browser", () => {
   it("shows built-in photos and opens the exact supported position without pretending static cards are editable", () => {
     const onReplaceWebsite = vi.fn();
     render(<WebsitePhotoInventory library={library} assets={new Map()} onReplaceGallery={vi.fn()} onReplaceWebsite={onReplaceWebsite} />);
-    const hero = within(screen.getByRole("article", { name: /Homepage · Opening slideshow · Carpet cleaning/ }));
-    expect(hero.getByRole("img")).toHaveAttribute("src", "https://www.vveclean.co.uk/images/carpet-cleaning-hero.webp");
+    const hero = within(screen.getByRole("article", { name: /Homepage · Opening photograph/ }));
+    expect(hero.getByRole("img")).toHaveAttribute("src", "https://www.vveclean.co.uk/images/work-behind/hero-action.webp");
     fireEvent.click(hero.getByRole("button", { name: /Change photo: Homepage/ }));
     expect(onReplaceWebsite).toHaveBeenCalledTimes(1);
     expect(onReplaceWebsite).toHaveBeenCalledWith(library.websiteSlots[0]);

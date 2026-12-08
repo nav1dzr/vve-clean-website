@@ -44,7 +44,7 @@ describe('hash navigation to #quote', () => {
     renderAt('/end-of-tenancy-cleaning-london');
 
     const hero = (await screen.findByRole('heading', { level: 1 }, { timeout: 5000 })).closest('section')!;
-    const heroCta = within(hero).getByRole('link', { name: 'Get my moving-out quote' });
+    const heroCta = within(hero).getByRole('link', { name: 'Get my price' });
     await user.click(heroCta);
 
     await waitFor(() => {
@@ -73,19 +73,21 @@ describe('hash navigation to #quote', () => {
     await waitFor(() => {
       expect(document.activeElement?.id).toBe('quote');
     });
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Carpet cleaning in London');
+    // The redesigned Carpet page names the service in its heading's kicker.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Carpet cleaning London');
     expect(screen.getByRole('button', { name: 'Increase Bedroom quantity' })).toBeInTheDocument();
   });
 });
 
 describe('Navbar Gallery link', () => {
+  // The redesigned header names this link "Our work"; it must still open /gallery.
   it('routes to the /gallery page, not the old homepage "#gallery" anchor', async () => {
     const user = userEvent.setup();
     renderAt('/end-of-tenancy-cleaning-london');
 
     const galleryLink = (await screen.findAllByRole(
       'link',
-      { name: 'Gallery' },
+      { name: 'Our work' },
       { timeout: 5000 },
     ))[0];
     expect(galleryLink).toHaveAttribute('href', '/gallery');

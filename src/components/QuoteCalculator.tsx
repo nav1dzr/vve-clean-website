@@ -1,4 +1,5 @@
 import PriceTaxNote from './PriceTaxNote';
+import { formatQuotePrice } from '../lib/formatQuotePrice';
 import { normaliseMoveInCarpetBundle } from '../../shared/pricingCatalogue.js';
 import { PROPERTY_CARPET_BUNDLE_SCOPE } from '../../shared/carpetBundleScope.js';
 import { BUILDERS_GUIDE_HREF, BUILDERS_QUOTE_HREF } from '../../shared/afterBuildersGuide.js';
@@ -12,7 +13,7 @@ import { useQuoteCalculated } from '../hooks/useQuoteCalculated';
 import { Calculator, CheckCircle2, Plus, Minus, Info, AlertCircle, ChevronDown, ShieldCheck } from 'lucide-react';
 import { useBookingCtx } from '../context/BookingContext';
 import { rememberQuoteOrigin } from '../lib/quoteOrigin';
-import { bookingRouteState, readBookingHandoff, readStoredQuoteConfig, storeBookingSelection, hasQuoteRestoreFlag, clearQuoteRestoreFlag } from '../lib/bookingHandoff';
+import { bookingRouteState, carpetBookingAmounts, readBookingHandoff, readStoredQuoteConfig, storeBookingSelection, hasQuoteRestoreFlag, clearQuoteRestoreFlag } from '../lib/bookingHandoff';
 import { useReveal } from '../hooks/useReveal';
 import type { HomepageQuoteService } from './HomeServiceSelector';
 import EotQuoteWizard, { type EotBookingResult } from './EotQuoteWizard';
@@ -32,8 +33,9 @@ import {
   EOT_EXTRA_WC_P,
   EOT_EXTRA_AREAS_P,
   EOT_CARPET_BUNDLE_P,
-  MOVEIN_BASE_PRICES_P,
+  calculateMoveInQuote,
   MOVEIN_EXTRA_BATH_P,
+  MOVEIN_EXTRA_WC_P,
   AFTER_BUILDERS_FROM_PRICES_P,
   ADDON_PRICES_P,
   EOT_CARPET_ADDON_PRICES_P,
@@ -67,7 +69,7 @@ const DEEP_SERVICE_LABELS: Record<DeepServiceType, string> = {
 };
 
 // Prices in £ derived from the canonical pence values in pricing.ts.
-const BASE_PRICES: Record<DeepServiceType, Record<SizeKey, number>> = {
+const BASE_PRICES: Record<Exclude<DeepServiceType, 'move_in'>, Record<SizeKey, number>> = {
   carpet_upholstery: { studio:  90, bed1: 150, bed2: 210, bed3: 270, bed4: 330 }, // unused — carpet uses computeCarpetPrice
   // unused — end_of_tenancy is priced entirely by EotQuoteWizard's
   // Complete/Tailored packages (see the `if (isEot)` early return above);
@@ -78,13 +80,6 @@ const BASE_PRICES: Record<DeepServiceType, Record<SizeKey, number>> = {
     bed2:   EOT_BASE_PRICES_P.bed2   / 100,  // 319
     bed3:   EOT_BASE_PRICES_P.bed3   / 100,  // 379
     bed4:   EOT_BASE_PRICES_P.bed4   / 100,  // 499
-  },
-  move_in: {
-    studio: MOVEIN_BASE_PRICES_P.studio / 100,  // 159
-    bed1:   MOVEIN_BASE_PRICES_P.bed1   / 100,  // 199
-    bed2:   MOVEIN_BASE_PRICES_P.bed2   / 100,  // 249
-    bed3:   MOVEIN_BASE_PRICES_P.bed3   / 100,  // 309
-    bed4:   MOVEIN_BASE_PRICES_P.bed4   / 100,  // 389
   },
   // after_builders uses "from" prices — BASE_PRICES is not used for quoting
   after_builders: {
@@ -177,6 +172,7 @@ export interface BookingSelection {
     deepService:      DeepServiceType;
     deepSize:         SizeKey;
     deepBaths:        number;
+    deepWcs?:         number;
     addOnCounts:      Record<string, number>;
     windowSize:       string;
     gutterType:       string;
@@ -185,9 +181,9 @@ export interface BookingSelection {
     // carpet-specific (optional, present only when deepService === 'carpet_upholstery')
     carpetCounts?:    CarpetCounts;
     carpetCondition?: CarpetCondition;
+    promoCode?:       string;
     // end-of-tenancy specific (optional, present only when deepService === 'end_of_tenancy') —
     // shape matches EotBookingResult['quoteConfig'] in EotQuoteWizard.tsx.
-    deepWcs?:         number;
     isHouse?:         boolean;
     eotPackage?:      'complete' | 'tailored';
     tailoredAddOns?:  Record<string, boolean | number>;
@@ -209,7 +205,8 @@ interface Props {
   // 'carpet'/'upholstery' lock the calculator onto the carpet_upholstery
   // deep-service branch (same pricing engine as 'all-services') and only
   // render the relevant CARPET_GROUPS item list — no separate calculator.
-  mode?:       'all-services' | 'eot' | 'carpet' | 'upholstery';
+  // 'move-in' locks the same property-clean branch onto the move-in deep clean.
+  mode?:       'all-services' | 'eot' | 'carpet' | 'upholstery' | 'move-in';
   // Homepage presentation only. The homepage leads with service cards
   // (HomeServiceSelector), so the calculator stays hidden until one is picked
   // and then renders on a light background instead of the dark gradient the
@@ -280,14 +277,14 @@ function CarpetItemRows({
                 <span className="text-navy-800 text-xs font-medium">{item.label}</span>
                 {qty > 0 && (
                   <span className="text-green-700 font-bold text-[10px] bg-green-100 border border-green-300 rounded-full px-1.5 py-0.5 leading-none">
-                    £{lp}
+                    {formatQuotePrice(lp)}
                   </span>
                 )}
               </div>
               <div className="text-royal-700 text-xs font-semibold mt-0.5">
                 {item.key === 'stairs'
-                  ? `£${item.stairsFirst} first flight · £${item.stairsExtra} each extra`
-                  : item.key === 'rug' ? 'Photo quote · add-on only' : `£${item.unitPrice} per item`}
+                  ? `${formatQuotePrice(item.stairsFirst!)} first flight · ${formatQuotePrice(item.stairsExtra!)} each extra`
+                  : item.key === 'rug' ? 'Photo quote · add-on only' : `${formatQuotePrice(item.unitPrice!)} per item`}
               </div>
               {item.helper && (
                 <p className="text-slate-600 text-xs mt-0.5 leading-relaxed">{item.helper}</p>
@@ -330,7 +327,7 @@ function getRestoreConfig(routeState: unknown): BookingSelection['quoteConfig'] 
   if (draft?.kind !== 'standard') return null;
   const config = draft.config;
   if (!['carpet_upholstery', 'move_in', 'after_builders'].includes(String(config.deepService))) return null;
-  return restoreShape({ service: 'deep', deepService: 'carpet_upholstery', deepSize: 'bed2', deepBaths: 1, addOnCounts: Object.fromEntries(addOnDefs.map(a => [a.key, 0])), carpetCounts: Object.fromEntries(CARPET_GROUPS.flatMap(g => g.items).map(i => [i.key, 0])), carpetCondition: 'normal', windowSize: 'small', gutterType: 'terraced', officeHours: 2, propertyType: 'flat' }, config) as BookingSelection['quoteConfig'];
+  return restoreShape({ service: 'deep', deepService: 'carpet_upholstery', deepSize: 'bed2', deepBaths: 1, deepWcs: 0, addOnCounts: Object.fromEntries(addOnDefs.map(a => [a.key, 0])), carpetCounts: Object.fromEntries(CARPET_GROUPS.flatMap(g => g.items).map(i => [i.key, 0])), carpetCondition: 'normal', windowSize: 'small', gutterType: 'terraced', officeHours: 2, propertyType: 'flat' }, config) as BookingSelection['quoteConfig'];
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -386,6 +383,7 @@ function QuoteCalculatorForm({
     const saved = normaliseMoveInCarpetBundle(getRestoreConfig(location.state));
     if (mode === 'eot' && saved?.deepService !== 'end_of_tenancy') return null;
     if ((mode === 'carpet' || mode === 'upholstery') && saved?.deepService !== 'carpet_upholstery') return null;
+    if (mode === 'move-in' && saved?.deepService !== 'move_in') return null;
     return saved;
   });
 
@@ -405,6 +403,7 @@ function QuoteCalculatorForm({
   const isEotFocused        = mode === 'eot';
   const isCarpetFocused     = mode === 'carpet';
   const isUpholsteryFocused = mode === 'upholstery';
+  const isMoveInFocused     = mode === 'move-in';
   // Any locked mode forces a single deep-service branch and hides the
   // Service Type switcher — only 'all-services' lets the visitor choose.
   const focusGroup: 'Carpets' | 'Sofas & Upholstery' | null =
@@ -416,6 +415,8 @@ function QuoteCalculatorForm({
   const [deepService,   setDeepService]   = useState<DeepServiceType>(
     () => isEotFocused
       ? 'end_of_tenancy'
+      : isMoveInFocused
+        ? 'move_in'
       : (isCarpetFocused || isUpholsteryFocused)
         ? 'carpet_upholstery'
         // Explicit homepage choices have no restore data. A normal return
@@ -430,6 +431,10 @@ function QuoteCalculatorForm({
   const [deepBaths,     setDeepBaths]     = useState<1 | 2 | 3>(
     () => (_restore?.deepBaths as (1 | 2 | 3) | undefined) ?? 1,
   );
+  const [moveInWcs, setMoveInWcs] = useState(() => {
+    const count = _restore?.deepService === 'move_in' ? _restore.deepWcs ?? 0 : 0;
+    return Number.isInteger(count) ? count : 0;
+  });
   const [addOnCounts,   setAddOnCounts]   = useState<Record<string, number>>(
     () => {
       const defaults = Object.fromEntries(addOnDefs.map((a) => [a.key, 0]));
@@ -504,6 +509,9 @@ function QuoteCalculatorForm({
   const isEot           = deepService === 'end_of_tenancy';
   const isAfterBuilders = service === 'deep' && deepService === 'after_builders';
 
+  const isMoveIn = service === 'deep' && deepService === 'move_in';
+  const moveInWcSummary = isMoveIn && moveInWcs > 0 ? `${moveInWcs} separate WC${moveInWcs === 1 ? '' : 's'}` : '';
+
   // Carpet price (computed only when isCarpet). promoCode enables discount (e.g. LEAFLET20).
   const carpetResult = isCarpet
     ? computeCarpetPrice(carpetCounts, carpetCondition, 1, promoCode)
@@ -522,13 +530,14 @@ function QuoteCalculatorForm({
   const calcDeepOrOtherPrice = (): number => {
     if (isEot && eotTailoredQuote) return 0; // tailored quote — no fixed total
     if (service === 'deep') {
-      const base      = BASE_PRICES[deepService][deepSize];
-      const bathExtra = (deepBaths - 1) * BATH_SURCHARGE[deepService];
+      const propertyPrice = deepService === 'move_in'
+        ? calculateMoveInQuote({ size: deepSize, extraBathrooms: deepBaths - 1, extraWcs: moveInWcs }).totalP / 100
+        : BASE_PRICES[deepService][deepSize] + (deepBaths - 1) * BATH_SURCHARGE[deepService];
       const addOns    = addOnDefs.reduce((s, a) => {
         if (a.key === 'staircase') return s + STAIR_PRICES[Math.min(addOnCounts.staircase, 3)];
         return s + addOnCounts[a.key] * getAddOnPrice(a.key);
       }, 0);
-      return base + bathExtra + addOns;
+      return propertyPrice + addOns;
     }
     if (service === 'window') return Math.max(windowPrices[windowSize] ?? 35, MIN_CHARGE);
     if (service === 'gutter') return Math.max(gutterPrices[gutterType] ?? 75, MIN_CHARGE);
@@ -587,14 +596,14 @@ function QuoteCalculatorForm({
         return `${WA_BASE}?text=${encodeURIComponent(msg)}`;
       }
       const itemsText = (carpetResult?.lines ?? [])
-        .map((l) => `  - ${l.label} ×${l.qty}: £${l.lineTotal}`)
+        .map((l) => `  - ${l.label} ×${l.qty}: ${formatQuotePrice(l.lineTotal)}`)
         .join('\n');
       const condLabel = carpetCondition === 'heavy'
         ? 'Heavy stains / pet odour (+20% estimate)'
         : 'Normal';
       const totalLabel = carpetCondition === 'heavy'
-        ? `~£${carpetResult?.finalTotal ?? 0} (estimate — confirmed before work starts)`
-        : `£${carpetResult?.finalTotal ?? 0}`;
+        ? `~${formatQuotePrice(carpetResult?.finalTotal ?? 0)} (estimate — confirmed before work starts)`
+        : formatQuotePrice(carpetResult?.finalTotal ?? 0);
       const carpetBundle = carpetResult?.bundle;
       const bundleSummaryText = (() => {
         if (!carpetResult?.showSaving) {
@@ -602,14 +611,14 @@ function QuoteCalculatorForm({
           // overrode it — in the latter case, say so instead of quoting a
           // saving the customer won't actually receive.
           if (carpetResult?.minApplied) {
-            return `• Items subtotal: £${carpetBundle!.preDiscount}\n• £${CARPET_MIN_BOOKING} minimum booking charge applies\n`;
+            return `• Subtotal before minimum: ${formatQuotePrice(carpetResult.discountedSubtotal)}\n• £${CARPET_MIN_BOOKING} minimum booking charge applies\n`;
           }
           return '';
         }
         const label = carpetBundle!.source === 'promo' && promoCode
           ? `Leaflet offer (${carpetBundle!.display})`
           : 'Same-visit bundle saving';
-        return `• Items subtotal: £${carpetBundle!.preDiscount}\n• ${label}: −£${carpetBundle!.saving}\n`;
+        return `• Items subtotal: ${formatQuotePrice(carpetBundle!.preDiscount)}\n• ${label}: −${formatQuotePrice(carpetBundle!.saving)}\n`;
       })();
       const msg =
         `Hello VVE Clean, I would like to book carpet & upholstery cleaning:\n` +
@@ -657,8 +666,9 @@ function QuoteCalculatorForm({
       `• Service: ${serviceLabels[service]}\n` +
       `• Property: ${deepService === 'end_of_tenancy' ? `${propertyType}, ` : ''}${propertySize}\n` +
       `• Bathrooms: ${service === 'deep' ? bathLabel : 'n/a'}\n` +
+      (moveInWcSummary ? `• ${moveInWcs} × Additional separate WC\n` : '') +
       `• Extras: ${extrasLine}\n` +
-      `• Estimated Total: £${Math.round(price)}\n` +
+      `• Estimated Total: ${formatQuotePrice(price)}\n` +
       `My postcode is: `;
     return `${WA_BASE}?text=${encodeURIComponent(msg)}`;
   })();
@@ -684,38 +694,21 @@ function QuoteCalculatorForm({
     }
     saveQuoteBasket({ kind: 'standard', label: bookingServiceName, href: '', config: {
       service, deepService, deepSize, deepBaths, addOnCounts, windowSize, gutterType, officeHours,
+      ...(isMoveIn ? { deepWcs: moveInWcs } : {}),
       propertyType, carpetCounts, carpetCondition,
     } });
-  }, [isEot, isCarpet, carpetResult?.totalItems, bookingServiceName, service, deepService, deepSize, deepBaths, addOnCounts, windowSize, gutterType, officeHours, propertyType, carpetCounts, carpetCondition]);
+  }, [isEot, isCarpet, isMoveIn, moveInWcs, carpetResult?.totalItems, bookingServiceName, service, deepService, deepSize, deepBaths, addOnCounts, windowSize, gutterType, officeHours, propertyType, carpetCounts, carpetCondition]);
 
   const handleBookNow = () => {
-    const bundle = carpetResult?.bundle;
-    // Only claim a discount when the minimum booking charge hasn't overridden
-    // it — otherwise standardPrice - discountAmount would not equal price,
-    // and the booking summary would show a saving the customer didn't get.
-    const hasDiscount = carpetResult?.showSaving ?? false;
-    const minimumApplied = carpetResult?.minApplied ?? false;
     const sel: BookingSelection = {
       serviceName: bookingServiceName,
-      price:       Math.round(price),
-      ...(hasDiscount ? {
-        offerCode:      bundle!.source === 'promo' ? (promoCode ?? 'PROMO') : 'BUNDLE',
-        standardPrice:  bundle!.preDiscount,
-        discountAmount: bundle!.saving,
-        // Only a genuine percentage for the promo path — the bundle discount
-        // is a flat £ amount (item-count band), not a percentage.
-        ...(bundle!.source === 'promo' && bundle!.preDiscount > 0
-          ? { discountPercent: Math.round((bundle!.saving / bundle!.preDiscount) * 100) }
-          : {}),
-      } : {}),
-      ...(minimumApplied ? {
-        minimumApplied:         true,
-        subtotalBeforeMinimum:  carpetResult!.discountedSubtotal,
-      } : {}),
+      price,
+      ...(carpetResult ? carpetBookingAmounts(carpetResult, promoCode) : {}),
       quoteConfig: {
         service, deepService, deepSize, deepBaths, addOnCounts,
+        ...(isMoveIn ? { deepWcs: moveInWcs } : {}),
         windowSize, gutterType, officeHours, propertyType,
-        ...(isCarpet ? { carpetCounts, carpetCondition } : {}),
+        ...(isCarpet ? { carpetCounts, carpetCondition, promoCode } : {}),
       },
     };
     recordCalculatedQuoteStart();
@@ -749,7 +742,7 @@ function QuoteCalculatorForm({
   const quoteAnalyticsService: QuoteAnalyticsService | null = isEot ? null : service !== 'deep'
     ? service : isCarpet ? 'carpet_upholstery' : deepService === 'move_in' ? 'move_in' : isAfterBuilders ? 'after_builders' : null;
   const recordCalculatedQuoteStart = useQuoteCalculated(quoteAnalyticsService, Math.round(price * 100), !isEot && isReadyToBook,
-    JSON.stringify({ service, deepService, deepSize, deepBaths, addOnCounts,
+    JSON.stringify({ service, deepService, deepSize, deepBaths, ...(isMoveIn ? { deepWcs: moveInWcs } : {}), addOnCounts,
       windowSize, gutterType, officeHours, propertyType, carpetCounts, carpetCondition }));
 
   // Stable ref wrapper — lets context consumers call handleBookNow without stale closures
@@ -766,7 +759,7 @@ function QuoteCalculatorForm({
     // a second competing footer with stale state.
     setCtx({
       state:  isEot ? 'hidden' : isManualQuote ? 'manual' : isReadyToBook ? 'bookable' : 'none',
-      price:  Math.round(price),
+      price,
       waLink,
       onBook: stableBook,
     });
@@ -1016,7 +1009,7 @@ function QuoteCalculatorForm({
               <div className="inline-flex items-center gap-2 border-2 border-white/40 rounded-full px-4 py-1.5 mb-4">
                 <Calculator size={14} className="text-white" />
                 <span className="text-white text-xs tracking-widest font-semibold uppercase">
-                  {isEotFocused ? 'Complete EOT Pricing' : isCarpetFocused ? 'Instant Carpet Pricing' : isUpholsteryFocused ? 'Instant Upholstery Pricing' : 'Instant Pricing'}
+                  {isEotFocused ? 'Complete EOT Pricing' : isCarpetFocused ? 'Instant Carpet Pricing' : isUpholsteryFocused ? 'Instant Upholstery Pricing' : isMoveInFocused ? 'Instant Move-in Pricing' : 'Instant Pricing'}
                 </span>
               </div>
               <h2 className="font-display text-4xl md:text-5xl font-bold text-white mb-3">
@@ -1026,6 +1019,8 @@ function QuoteCalculatorForm({
                   <>Build Your <span className="text-gradient-metallic">Carpet Quote</span></>
                 ) : isUpholsteryFocused ? (
                   <>Build Your <span className="text-gradient-metallic">Upholstery Quote</span></>
+                ) : isMoveInFocused ? (
+                  <>Build Your <span className="text-gradient-metallic">Move-in Clean</span></>
                 ) : (
                   <>Get Your <span className="text-gradient-metallic">Instant Quote</span></>
                 )}
@@ -1037,7 +1032,9 @@ function QuoteCalculatorForm({
                     ? 'Select your rooms, landings and flights of stairs to see your total.'
                     : isUpholsteryFocused
                       ? 'Select the furniture you want cleaned. For dining chairs or unlisted pieces, you can ask for a photo quote below.'
-                      : 'Choose your service and property details to see your estimate.'}
+                      : isMoveInFocused
+                        ? 'Choose the property size and bathrooms, then add carpets, a sofa or other extras.'
+                        : 'Choose your service and property details to see your estimate.'}
               </p>
             </>
           )}
@@ -1049,7 +1046,8 @@ function QuoteCalculatorForm({
 
           {/* ── Left: configurator ── */}
           <div className="min-w-0 lg:col-span-3 bg-white p-4 sm:p-6 md:p-8 rounded-tl-2xl rounded-tr-2xl lg:rounded-tr-none lg:rounded-bl-2xl">
-            <div ref={serviceAreaRef} className="space-y-5">
+            {/* #quote-start lands a "Get my price" link on the first choice (rooms, furniture or property), below the heading. */}
+            <div ref={serviceAreaRef} id="quote-start" className="space-y-5 scroll-mt-24">
 
               {/* Step label */}
               <div className="flex items-center gap-2 mb-1">
@@ -1061,7 +1059,9 @@ function QuoteCalculatorForm({
                       ? 'Choose your furniture and see the price'
                       : isCarpetFocused
                       ? 'Add your rooms and get an instant price'
-                      : 'Select your service & get an instant price'}
+                      : isMoveInFocused
+                        ? 'Choose your property and get an instant price'
+                        : 'Select your service & get an instant price'}
                 </span>
               </div>
 
@@ -1349,7 +1349,7 @@ function QuoteCalculatorForm({
                       <>
                       {/* Bathrooms */}
                       <fieldset>
-                        <legend className="block text-navy-900 font-semibold text-sm mb-2">Bathrooms / WCs</legend>
+                        <legend className="block text-navy-900 font-semibold text-sm mb-2">Full bathrooms</legend>
                         <div className="flex gap-2">
                           {([1, 2, 3] as const).map((n) => (
                             <button key={n} type="button" onClick={() => setDeepBaths(n)}
@@ -1367,6 +1367,18 @@ function QuoteCalculatorForm({
                           </p>
                         )}
                       </fieldset>
+
+                      {isMoveIn && (
+                        <fieldset className="rounded-xl border border-silver-200 p-3">
+                          <legend className="px-1 text-sm font-semibold text-navy-900">Additional separate WCs</legend>
+                          <div className="flex items-center justify-between gap-3">
+                            <p className="text-xs text-slate-600">
+                              {penceToDisplay(MOVEIN_EXTRA_WC_P)} each for a toilet in its own room.
+                            </p>
+                            <Counter itemLabel="Additional separate WC" value={moveInWcs} onChange={setMoveInWcs} max={100} />
+                          </div>
+                        </fieldset>
+                      )}
 
                       {isEot ? (
                         <>
@@ -1603,7 +1615,7 @@ function QuoteCalculatorForm({
                                 return `Carpet & upholstery · ${n} item${n !== 1 ? 's' : ''}`;
                               })()
                             : service === 'deep'
-                              ? `${DEEP_SERVICE_LABELS[deepService]} · ${deepSizeLabel} · ${deepBaths === 3 ? '3+' : deepBaths} Bath`
+                              ? `${DEEP_SERVICE_LABELS[deepService]} · ${deepSizeLabel} · ${deepBaths === 3 ? '3+' : deepBaths} Bath${moveInWcSummary ? ` · ${moveInWcSummary}` : ''}`
                               : serviceLabels[service]
                           }
                         </div>
@@ -1612,14 +1624,14 @@ function QuoteCalculatorForm({
                       {/* Bundle discount: original price with strikethrough */}
                       {isCarpet && carpetResult?.showSaving && (
                         <div className="text-center mb-1">
-                          <span className="line-through text-silver-600 text-lg">£{carpetResult!.bundle.preDiscount}</span>
+                          <span className="line-through text-silver-600 text-lg">{formatQuotePrice(carpetResult!.bundle.preDiscount)}</span>
                         </div>
                       )}
 
                       {/* Big price */}
                       <div className="text-center">
                         <div className="font-display font-bold leading-none" style={{ fontSize: '3.5rem', color: '#1a5c3a' }}>
-                          {isCarpet && carpetCondition === 'heavy' ? '~' : ''}£{Math.round(price)}
+                          {isCarpet && carpetCondition === 'heavy' ? '~' : ''}{formatQuotePrice(price)}
                         </div>
                         {/* "You save £X" is only ever shown when the minimum booking
                             charge did NOT override the discount — otherwise the
@@ -1627,8 +1639,8 @@ function QuoteCalculatorForm({
                         {isCarpet && carpetResult?.showSaving && (
                           <div className="mt-1.5 inline-flex items-center gap-1.5 bg-green-100 border border-green-300 text-green-800 text-xs font-semibold px-3 py-1 rounded-full">
                             {carpetResult!.bundle.source === 'promo'
-                              ? `Leaflet offer — you save £${carpetResult!.bundle.saving}`
-                              : `Same-visit bundle saving — you save £${carpetResult!.bundle.saving}`}
+                              ? `Leaflet offer — you save ${formatQuotePrice(carpetResult!.bundle.saving)}`
+                              : `Same-visit bundle saving — you save ${formatQuotePrice(carpetResult!.bundle.saving)}`}
                           </div>
                         )}
                       </div>
@@ -1639,12 +1651,12 @@ function QuoteCalculatorForm({
                         <div className="mt-3 mx-auto max-w-[300px] rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 space-y-1">
                           <div className="flex justify-between text-xs text-navy-700">
                             <span>Service subtotal</span>
-                            <span>£{carpetResult.adjustedSubtotal}</span>
+                            <span>{formatQuotePrice(carpetResult.adjustedSubtotal)}</span>
                           </div>
                           {carpetResult.bundle.saving > 0 && (
                             <div className="flex justify-between text-xs text-navy-700">
                               <span>Discounted subtotal</span>
-                              <span>£{carpetResult.discountedSubtotal}</span>
+                              <span>{formatQuotePrice(carpetResult.discountedSubtotal)}</span>
                             </div>
                           )}
                           <div className="flex justify-between text-xs font-semibold text-amber-700">
@@ -1653,7 +1665,7 @@ function QuoteCalculatorForm({
                           </div>
                           <div className="flex justify-between text-xs font-bold text-navy-900 border-t border-amber-200 pt-1 mt-1">
                             <span>Final price</span>
-                            <span>£{carpetResult.finalTotal}</span>
+                            <span>{formatQuotePrice(carpetResult.finalTotal)}</span>
                           </div>
                           {promoCode && (
                             <p className="text-amber-700 text-[10px] leading-relaxed pt-1">{DISCOUNT_MIN_NOTE}</p>
@@ -1754,7 +1766,7 @@ function QuoteCalculatorForm({
                 <button
                   type="button"
                   onClick={isReadyToBook ? handleBookNow : handleBookWithValidation}
-                  className="flex items-center justify-center gap-2 w-full py-4 min-h-[44px] rounded-full font-bold text-white text-base bg-royal-500 hover:bg-royal-600 transition-all duration-300 hover:shadow-lg active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+                  className="wb-cta flex items-center justify-center gap-2 w-full py-4 min-h-[44px] rounded-full font-bold text-white text-base bg-royal-500 hover:bg-royal-600 transition-all duration-300 hover:shadow-lg active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
                   aria-label={isReadyToBook ? 'Request a time — no payment' : 'Request a time'}
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 flex-shrink-0" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -1796,7 +1808,7 @@ function QuoteCalculatorForm({
               </h3>
               {isCarpet && carpetResult?.showSaving && (
                 <div className="text-silver-400 text-base line-through mb-0.5">
-                  £{carpetResult!.bundle.preDiscount}
+                  {formatQuotePrice(carpetResult!.bundle.preDiscount)}
                 </div>
               )}
               <div className="text-5xl font-bold font-display text-white mb-1 transition-all duration-300">
@@ -1810,11 +1822,11 @@ function QuoteCalculatorForm({
                       ? 'Photo quote'
                       : isCarpet && (carpetResult?.totalItems ?? 0) === 0
                         ? `From £${CARPET_MIN_BOOKING}`
-                        : `${isCarpet && carpetCondition === 'heavy' ? '~' : ''}£${Math.round(price)}`}
+                        : `${isCarpet && carpetCondition === 'heavy' ? '~' : ''}${formatQuotePrice(price)}`}
               </div>
               {isCarpet && carpetResult?.showSaving && (
                 <div className="text-green-400 text-xs font-semibold mb-1">
-                  {carpetResult!.bundle.source === 'promo' ? 'Leaflet offer' : 'Bundle saving'} — £{carpetResult!.bundle.saving} off
+                  {carpetResult!.bundle.source === 'promo' ? 'Leaflet offer' : 'Bundle saving'} — {formatQuotePrice(carpetResult!.bundle.saving)} off
                 </div>
               )}
               {minApplied && !isRugOnlySelection && (
@@ -1848,7 +1860,7 @@ function QuoteCalculatorForm({
                   <button
                     type="button"
                     onClick={handleBookNow}
-                    className="flex items-center justify-center gap-2 w-full py-3 min-h-[44px] rounded-full font-bold text-white text-sm bg-royal-500 hover:bg-royal-600 transition-all duration-300 hover:shadow-lg active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+                    className="wb-cta flex items-center justify-center gap-2 w-full py-3 min-h-[44px] rounded-full font-bold text-white text-sm bg-royal-500 hover:bg-royal-600 transition-all duration-300 hover:shadow-lg active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
                     aria-label="Request a time — no payment"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 flex-shrink-0" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -1865,7 +1877,7 @@ function QuoteCalculatorForm({
                   <button
                     type="button"
                     onClick={handleBookWithValidation}
-                    className="flex items-center justify-center gap-2 w-full py-3 min-h-[44px] rounded-full font-bold text-white text-sm bg-royal-500 hover:bg-royal-600 transition-all duration-300 hover:shadow-lg active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+                    className="wb-cta flex items-center justify-center gap-2 w-full py-3 min-h-[44px] rounded-full font-bold text-white text-sm bg-royal-500 hover:bg-royal-600 transition-all duration-300 hover:shadow-lg active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
                     aria-label="Request a time"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 flex-shrink-0" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -1904,13 +1916,13 @@ function QuoteCalculatorForm({
                       {carpetResult!.lines.map((l) => (
                         <div key={l.key} className="flex justify-between text-xs">
                           <span className="text-silver-300">{l.label} {l.qty > 1 ? `×${l.qty}` : ''}</span>
-                          <span className="text-white font-semibold">£{l.lineTotal}</span>
+                          <span className="text-white font-semibold">{formatQuotePrice(l.lineTotal)}</span>
                         </div>
                       ))}
                       {carpetResult!.heavySurcharge > 0 && (
                         <div className="flex justify-between text-xs">
                           <span className="text-amber-300">Heavy stain surcharge</span>
-                          <span className="text-amber-300 font-semibold">+£{carpetResult!.heavySurcharge}</span>
+                          <span className="text-amber-300 font-semibold">+{formatQuotePrice(carpetResult!.heavySurcharge)}</span>
                         </div>
                       )}
                       {/* Discount line only shown when it genuinely reduced the
@@ -1922,7 +1934,7 @@ function QuoteCalculatorForm({
                           <span className="text-green-300">
                             {carpetResult!.bundle.source === 'promo' ? 'Leaflet offer' : 'Bundle saving'}
                           </span>
-                          <span className="text-green-300 font-semibold">−£{carpetResult!.bundle.saving}</span>
+                          <span className="text-green-300 font-semibold">−{formatQuotePrice(carpetResult!.bundle.saving)}</span>
                         </div>
                       )}
                       {carpetResult!.minApplied && (
@@ -1948,6 +1960,7 @@ function QuoteCalculatorForm({
                             {isEot ? `${propertyType === 'flat' ? 'Flat' : 'House'} · ` : ''}
                             {deepSizeLabel}
                             {` · ${deepBaths === 3 ? '3+' : deepBaths} bath`}
+                            {moveInWcSummary && ` · ${moveInWcSummary}`}
                           </span>
                         </>
                       )}

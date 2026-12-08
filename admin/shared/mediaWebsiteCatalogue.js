@@ -9,13 +9,13 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "category": "carpet",
     "pageLabel": "Carpet cleaning",
     "purposeLabel": "Opening photograph",
-    "description": "This named opening photo takes priority. When empty, the first suitable service result is used, then the built-in photograph.",
+    "description": "Opening photograph in a 4:5 frame on phones, a 4:3 frame on tablets and a tall crop on desktop. Keep the main subject near the centre. Clearing the choice restores the first suitable service result or the website original.",
     "defaultMedia": {
       "type": "photo",
       "id": "carpet-hero",
-      "src": "/images/carpet-cleaning-hero.webp",
-      "alt": "Extraction equipment working on a blue carpet",
-      "label": "Carpet extraction in progress"
+      "src": "/images/work-behind/carpet-lane-1080.webp",
+      "alt": "An extraction tool part-way across a patterned carpet: the lane behind it is clean green, the carpet either side still dull grey with soil",
+      "label": "One pass of hot-water extraction. The green lane is cleaned; the grey either side is still waiting."
     },
     "pages": [
       {
@@ -38,9 +38,9 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "defaultMedia": {
       "type": "photo",
       "id": "homepage-service-carpet",
-      "src": "/images/carpet-cleaning-hero.webp",
-      "alt": "Extraction equipment cleaning a blue carpet",
-      "label": "Carpet cleaning"
+      "src": "/images/work-behind/job-stairs.webp",
+      "alt": "A VVE Clean technician cleaning a stair carpet with a hand tool",
+      "label": "Stair carpet, one tread at a time."
     },
     "pages": [
       {
@@ -51,26 +51,26 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     ]
   },
   {
-    "key": "homepage-hero-image",
-    "slotKey": "homepage-hero",
+    "key": "homepage-work-behind-opening",
+    "slotKey": "homepage-work-behind-opening",
     "targetType": "website",
     "kind": "photo",
     "category": "carpet",
     "pageLabel": "Homepage",
-    "purposeLabel": "Opening slideshow · Carpet cleaning",
+    "purposeLabel": "Opening photograph",
     "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
     "defaultMedia": {
       "type": "photo",
-      "id": "homepage-slide-carpet",
-      "src": "/images/carpet-cleaning-hero.webp",
-      "alt": "Extraction equipment cleaning a blue carpet",
-      "label": "Carpet extraction in progress"
+      "id": "home-opening",
+      "src": "/images/work-behind/hero-action.webp",
+      "alt": "A VVE Clean technician in uniform pushing an extraction tool across a blue bedroom carpet, leaving clean stripes",
+      "label": "Our team deep-cleaning a bedroom carpet."
     },
     "pages": [
       {
         "path": "/#cleaning-photos",
         "label": "Homepage",
-        "section": "Opening slideshow · Carpet cleaning"
+        "section": "Opening photograph"
       }
     ]
   },
@@ -82,13 +82,13 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "category": "sofa-upholstery",
     "pageLabel": "Sofa & upholstery",
     "purposeLabel": "Opening photograph",
-    "description": "This named opening photo takes priority. When empty, the first suitable service result is used, then the built-in photograph.",
+    "description": "Desktop opening photograph, shown in a wide crop. Phones and tablets show the seat comparison instead. A complete service opening pair can appear on both layouts.",
     "defaultMedia": {
       "type": "photo",
       "id": "sofa-hero",
-      "src": "/sofa_upholstery/web/gallery/sofa-gallery-01.webp",
-      "alt": "A technician cleaning sofa upholstery",
-      "label": "Upholstery cleaning in progress"
+      "src": "/sofa_upholstery/web/gallery/sofa-gallery-10.webp",
+      "alt": "An extraction tool part-way across a blue velvet seat cushion; the strip it has passed over is visibly lighter and brighter",
+      "label": "Blue velvet seat, part-way through. The lighter strip is where the tool has already been."
     },
     "pages": [
       {
@@ -111,9 +111,9 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "defaultMedia": {
       "type": "photo",
       "id": "homepage-service-sofa",
-      "src": "/sofa_upholstery/web/gallery/sofa-gallery-01.webp",
-      "alt": "A technician cleaning sofa upholstery",
-      "label": "Sofa & upholstery cleaning"
+      "src": "/images/work-behind/job-sofa-hose.webp",
+      "alt": "A VVE Clean technician kneeling with the extraction hose beside a sofa with its cushions removed",
+      "label": "Cushions off before the extraction starts."
     },
     "pages": [
       {
@@ -121,7 +121,9 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "label": "Homepage",
         "section": "Service card · Sofa & upholstery"
       }
-    ]
+    ],
+    "fallbackKey": "homepage-sofa-image",
+    "fallbackService": "sofa-upholstery"
   },
   {
     "key": "homepage-sofa-image",
@@ -130,23 +132,17 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "kind": "photo",
     "category": "sofa-upholstery",
     "pageLabel": "Homepage",
-    "purposeLabel": "Opening slideshow · Sofa & upholstery",
+    "purposeLabel": "Previous opening selection · Sofa & upholstery",
     "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
-    "defaultMedia": {
-      "type": "photo",
-      "id": "homepage-slide-sofa",
-      "src": "/sofa_upholstery/web/gallery/sofa-gallery-01.webp",
-      "alt": "A VVE Clean technician in branded uniform cleaning a navy velvet sofa",
-      "label": "Cleaning a velvet sofa"
-    },
+    "defaultMedia": null,
     "pages": [
       {
-        "path": "/#cleaning-photos",
+        "path": "/#services",
         "label": "Homepage",
-        "section": "Opening slideshow · Sofa & upholstery"
+        "section": "Service card · Sofa & upholstery (if using the previous selection)",
+        "overriddenBy": "homepage-service-sofa"
       }
-    ],
-    "fallbackService": "sofa-upholstery"
+    ]
   },
   {
     "key": "service-end-of-tenancy-hero",
@@ -159,10 +155,10 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "description": "This named opening photo takes priority. When empty, the first suitable service result is used, then the built-in photograph.",
     "defaultMedia": {
       "type": "photo",
-      "id": "end-of-tenancy-hero",
-      "src": "/end_of_tenancy/before-after/kitchen1_after.jpg",
-      "alt": "Kitchen hob after cleaning",
-      "label": "A real end of tenancy result"
+      "id": "service-end-of-tenancy-hero",
+      "src": "/images/work-behind/movein-kitchen-640.webp",
+      "alt": "Black kitchen sink and drainer during an end of tenancy clean",
+      "label": "Kitchen sink and drainer"
     },
     "pages": [
       {
@@ -185,9 +181,9 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "defaultMedia": {
       "type": "photo",
       "id": "homepage-service-end-of-tenancy",
-      "src": "/end_of_tenancy/before-after/kitchen1_after.jpg",
-      "alt": "Kitchen hob after cleaning",
-      "label": "End of tenancy cleaning"
+      "src": "/images/work-behind/job-oven.webp",
+      "alt": "An oven interior, racks and door glass after cleaning",
+      "label": "The oven is in the price of every move-out clean."
     },
     "pages": [
       {
@@ -195,7 +191,9 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "label": "Homepage",
         "section": "Service card · End of tenancy"
       }
-    ]
+    ],
+    "fallbackKey": "homepage-end-of-tenancy-image",
+    "fallbackService": "end-of-tenancy"
   },
   {
     "key": "homepage-end-of-tenancy-image",
@@ -204,23 +202,89 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "kind": "photo",
     "category": "end-of-tenancy",
     "pageLabel": "Homepage",
-    "purposeLabel": "Opening slideshow · End of tenancy",
+    "purposeLabel": "Previous opening selection · End of tenancy",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": null,
+    "pages": [
+      {
+        "path": "/#services",
+        "label": "Homepage",
+        "section": "Service card · End of tenancy (if using the previous selection)",
+        "overriddenBy": "homepage-service-end-of-tenancy"
+      }
+    ]
+  },
+  {
+    "key": "eot-opening-oven",
+    "slotKey": "eot-opening-oven",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "end-of-tenancy",
+    "pageLabel": "End of tenancy",
+    "purposeLabel": "Oven detail · desktop",
     "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
     "defaultMedia": {
       "type": "photo",
-      "id": "homepage-slide-end-of-tenancy",
-      "src": "/end_of_tenancy/before-after/kitchen1_after.jpg",
-      "alt": "Kitchen hob after cleaning",
-      "label": "Kitchen hob after cleaning"
+      "id": "eot-opening-oven",
+      "src": "/images/work-behind/job-oven.webp",
+      "alt": "Oven racks and door glass after cleaning",
+      "label": "Oven, racks and glass"
     },
     "pages": [
       {
-        "path": "/#cleaning-photos",
-        "label": "Homepage",
-        "section": "Opening slideshow · End of tenancy"
+        "path": "/end-of-tenancy-cleaning-london#room-details",
+        "label": "End of tenancy",
+        "section": "Oven detail · desktop"
       }
-    ],
-    "fallbackService": "end-of-tenancy"
+    ]
+  },
+  {
+    "key": "eot-opening-cupboard",
+    "slotKey": "eot-opening-cupboard",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "end-of-tenancy",
+    "pageLabel": "End of tenancy",
+    "purposeLabel": "Cupboard detail · desktop",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "eot-opening-cupboard",
+      "src": "/images/work-behind/eot-cupboard.webp",
+      "alt": "The cupboard under a kitchen sink before and after cleaning",
+      "label": "Inside the cupboards"
+    },
+    "pages": [
+      {
+        "path": "/end-of-tenancy-cleaning-london#room-details",
+        "label": "End of tenancy",
+        "section": "Cupboard detail · desktop"
+      }
+    ]
+  },
+  {
+    "key": "eot-opening-bathroom",
+    "slotKey": "eot-opening-bathroom",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "end-of-tenancy",
+    "pageLabel": "End of tenancy",
+    "purposeLabel": "Bathroom detail · desktop",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "eot-opening-bathroom",
+      "src": "/images/work-behind/eot-shower.webp",
+      "alt": "Shower screen and fittings over a bath after cleaning",
+      "label": "Bathroom, descaled"
+    },
+    "pages": [
+      {
+        "path": "/end-of-tenancy-cleaning-london#room-details",
+        "label": "End of tenancy",
+        "section": "Bathroom detail · desktop"
+      }
+    ]
   },
   {
     "key": "homepage-equipment-image",
@@ -233,10 +297,10 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
     "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
     "defaultMedia": {
       "type": "photo",
-      "id": "equipment",
-      "src": "/gallery/van-equipment.webp",
-      "alt": "VVE Clean van and cleaning equipment",
-      "label": "VVE Clean van and cleaning equipment"
+      "id": "home-equipment",
+      "src": "/images/work-behind/van.webp",
+      "alt": "The VVE Clean van with extraction machine, vacuums and sprayers laid out beside it",
+      "label": "The VVE Clean van with extraction machine, vacuums and sprayers laid out beside it"
     },
     "pages": [
       {
@@ -267,6 +331,338 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/about#main-content",
         "label": "About",
         "section": "Our story"
+      }
+    ]
+  },
+  {
+    "key": "homepage-carpet-before",
+    "slotKey": "homepage-carpet-before",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "carpet",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Carpet progress · Before",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "homepage-carpet-before",
+      "src": "/images/work-behind/blue-before.webp",
+      "alt": "The blue bedroom carpet before cleaning, dull and patchy with debris and dark soiling",
+      "label": "The blue bedroom carpet before cleaning, dull and patchy with debris and dark soiling"
+    },
+    "pages": [
+      {
+        "path": "/#work",
+        "label": "Homepage",
+        "section": "Carpet progress · Before"
+      }
+    ]
+  },
+  {
+    "key": "homepage-carpet-during",
+    "slotKey": "homepage-carpet-during",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "carpet",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Carpet progress · During",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "homepage-carpet-during",
+      "src": "/images/work-behind/blue-during.webp",
+      "alt": "Close-up of the extraction tool on the blue carpet, spraying and lifting water",
+      "label": "Close-up of the extraction tool on the blue carpet, spraying and lifting water"
+    },
+    "pages": [
+      {
+        "path": "/#work",
+        "label": "Homepage",
+        "section": "Carpet progress · During"
+      }
+    ]
+  },
+  {
+    "key": "homepage-carpet-after",
+    "slotKey": "homepage-carpet-after",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "carpet",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Carpet progress · After",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "homepage-carpet-after",
+      "src": "/images/work-behind/blue-after.webp",
+      "alt": "The same blue carpet after cleaning, deep and even in colour with sunlight across it",
+      "label": "The same blue carpet after cleaning, deep and even in colour with sunlight across it"
+    },
+    "pages": [
+      {
+        "path": "/#work",
+        "label": "Homepage",
+        "section": "Carpet progress · After"
+      }
+    ]
+  },
+  {
+    "key": "homepage-extraction-tank",
+    "slotKey": "homepage-extraction-tank",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "sofa-upholstery",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Extraction tank",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "homepage-extraction-tank",
+      "src": "/images/work-behind/waste-water.webp",
+      "alt": "Looking down into the extraction machine's tank, full of grey waste water",
+      "label": "Looking down into the extraction machine's tank, full of grey waste water"
+    },
+    "pages": [
+      {
+        "path": "/#extraction-tank",
+        "label": "Homepage",
+        "section": "Extraction tank"
+      }
+    ]
+  },
+  {
+    "key": "homepage-service-office",
+    "slotKey": "homepage-service-office",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "carpet",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Service card · Offices and communal areas",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "homepage-service-office",
+      "src": "/images/work-behind/job-office.webp",
+      "alt": "An office with a dark blue carpet after cleaning",
+      "label": "Office carpet after hot-water extraction."
+    },
+    "pages": [
+      {
+        "path": "/#services",
+        "label": "Homepage",
+        "section": "Service card · Offices and communal areas"
+      }
+    ]
+  },
+  {
+    "key": "movein-kitchen-photo",
+    "slotKey": "movein-kitchen-photo",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "property-services",
+    "pageLabel": "Move-in cleaning",
+    "purposeLabel": "Opening photos · Kitchen",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "movein-kitchen-photo",
+      "src": "/images/work-behind/movein-kitchen-640.webp",
+      "alt": "A black kitchen sink and drainer after cleaning",
+      "label": "Kitchen"
+    },
+    "pages": [
+      {
+        "path": "/move-in-cleaning-london#main-content",
+        "label": "Move-in cleaning",
+        "section": "Opening photos · Kitchen"
+      }
+    ]
+  },
+  {
+    "key": "movein-bathroom-photo",
+    "slotKey": "movein-bathroom-photo",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "property-services",
+    "pageLabel": "Move-in cleaning",
+    "purposeLabel": "Opening photos · Bathroom",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "movein-bathroom-photo",
+      "src": "/images/work-behind/eot-shower.webp",
+      "alt": "A curved shower screen and fittings over a bath after cleaning",
+      "label": "Bathroom"
+    },
+    "pages": [
+      {
+        "path": "/move-in-cleaning-london#main-content",
+        "label": "Move-in cleaning",
+        "section": "Opening photos · Bathroom"
+      }
+    ]
+  },
+  {
+    "key": "movein-carpet-photo",
+    "slotKey": "movein-carpet-photo",
+    "targetType": "website",
+    "kind": "photo",
+    "category": "carpet",
+    "pageLabel": "Move-in cleaning",
+    "purposeLabel": "Opening photos · Carpets, if you add them",
+    "description": "Replaces this photograph only. Removing the selection restores the built-in photograph, or hides the section when no default exists.",
+    "defaultMedia": {
+      "type": "photo",
+      "id": "movein-carpet-photo",
+      "src": "/images/work-behind/carpet-lane-480.webp",
+      "alt": "An extraction tool leaving a clean lane across a soiled carpet",
+      "label": "Carpets, if you add them"
+    },
+    "pages": [
+      {
+        "path": "/move-in-cleaning-london#main-content",
+        "label": "Move-in cleaning",
+        "section": "Opening photos · Carpets, if you add them"
+      }
+    ]
+  },
+  {
+    "key": "homepage-comparison-carpet",
+    "slotKey": "BUILTIN_HOME_COMPARISON_CARPET",
+    "targetType": "gallery",
+    "kind": "before_after",
+    "category": "carpet",
+    "topicKey": "carpet",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Before and after · Bedroom carpet",
+    "description": "Choose two photographs from the same job for the homepage. Clearing this choice restores the shared comparison or the website original.",
+    "fallbackKey": "builtin-carpet-carpet-brown",
+    "defaultMedia": {
+      "type": "before-after",
+      "id": "homepage-comparison-carpet",
+      "label": "Bedroom carpet",
+      "before": "/images/work-behind/brown-before.webp",
+      "after": "/images/work-behind/brown-after.webp",
+      "beforeAlt": "Brown bedroom carpet before cleaning, heavily stained",
+      "afterAlt": "The same brown carpet after cleaning"
+    },
+    "pages": [
+      {
+        "path": "/#gallery",
+        "label": "Homepage",
+        "section": "Before and after · Bedroom carpet"
+      }
+    ]
+  },
+  {
+    "key": "homepage-comparison-sofa",
+    "slotKey": "BUILTIN_HOME_COMPARISON_SOFA",
+    "targetType": "gallery",
+    "kind": "before_after",
+    "category": "sofa-upholstery",
+    "topicKey": "sofa",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Before and after · Corner sofa",
+    "description": "Choose two photographs from the same job for the homepage. Clearing this choice restores the shared comparison or the website original.",
+    "fallbackKey": "builtin-sofa-upholstery-sofa-ba-corner",
+    "defaultMedia": {
+      "type": "before-after",
+      "id": "homepage-comparison-sofa",
+      "label": "Corner sofa",
+      "before": "/images/work-behind/sofa-before.webp",
+      "after": "/images/work-behind/sofa-after.webp",
+      "beforeAlt": "Grey corner sofa before cleaning with a dark patch on the seat",
+      "afterAlt": "The same grey corner sofa after cleaning"
+    },
+    "pages": [
+      {
+        "path": "/#gallery",
+        "label": "Homepage",
+        "section": "Before and after · Corner sofa"
+      }
+    ]
+  },
+  {
+    "key": "homepage-comparison-oven",
+    "slotKey": "BUILTIN_HOME_COMPARISON_OVEN",
+    "targetType": "gallery",
+    "kind": "before_after",
+    "category": "end-of-tenancy",
+    "topicKey": "end-of-tenancy",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Before and after · Oven",
+    "description": "Choose two photographs from the same job for the homepage. Clearing this choice restores the shared comparison or the website original.",
+    "fallbackKey": "builtin-end-of-tenancy-eot-oven",
+    "defaultMedia": {
+      "type": "before-after",
+      "id": "homepage-comparison-oven",
+      "label": "Oven",
+      "before": "/images/work-behind/oven-before.webp",
+      "after": "/images/work-behind/oven-after.webp",
+      "beforeAlt": "Oven door and racks before cleaning with baked-on residue",
+      "afterAlt": "The same oven after cleaning"
+    },
+    "pages": [
+      {
+        "path": "/#gallery",
+        "label": "Homepage",
+        "section": "Before and after · Oven"
+      }
+    ]
+  },
+  {
+    "key": "homepage-comparison-shower",
+    "slotKey": "BUILTIN_HOME_COMPARISON_SHOWER",
+    "targetType": "gallery",
+    "kind": "before_after",
+    "category": "end-of-tenancy",
+    "topicKey": "end-of-tenancy",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Before and after · Shower screen",
+    "description": "Choose two photographs from the same job for the homepage. Clearing this choice restores the shared comparison or the website original.",
+    "fallbackKey": "builtin-end-of-tenancy-eot-shower",
+    "defaultMedia": {
+      "type": "before-after",
+      "id": "homepage-comparison-shower",
+      "label": "Shower screen",
+      "before": "/images/work-behind/shower-before.webp",
+      "after": "/images/work-behind/shower-after.webp",
+      "beforeAlt": "Shower screen seal before cleaning with staining along the edge",
+      "afterAlt": "The same shower and bath area after cleaning"
+    },
+    "pages": [
+      {
+        "path": "/#gallery",
+        "label": "Homepage",
+        "section": "Before and after · Shower screen"
+      }
+    ]
+  },
+  {
+    "key": "homepage-comparison-office",
+    "slotKey": "BUILTIN_HOME_COMPARISON_OFFICE",
+    "targetType": "gallery",
+    "kind": "before_after",
+    "category": "carpet",
+    "topicKey": "carpet",
+    "pageLabel": "Homepage",
+    "purposeLabel": "Before and after · Office carpet",
+    "description": "Choose two photographs from the same job for the homepage. Clearing this choice restores the shared comparison or the website original.",
+    "fallbackKey": "builtin-carpet-carpet-office",
+    "defaultMedia": {
+      "type": "before-after",
+      "id": "homepage-comparison-office",
+      "label": "Office carpet",
+      "before": "/images/work-behind/office-before.webp",
+      "after": "/images/work-behind/office-after.webp",
+      "beforeAlt": "Blue office carpet before cleaning, with dark traffic marks and spill stains",
+      "afterAlt": "The same office carpet after hot-water extraction"
+    },
+    "pages": [
+      {
+        "path": "/#commercial",
+        "label": "Homepage",
+        "section": "Before and after · Office carpet"
       }
     ]
   },
@@ -305,14 +701,22 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Before-and-after results"
       },
       {
-        "path": "/#gallery",
+        "path": "/#commercial",
         "label": "Homepage",
-        "section": "Before-and-after results · Carpet cleaning"
+        "section": "Before and after · Office carpet (if using the shared comparison)",
+        "overriddenBy": "homepage-comparison-office"
       },
       {
         "path": "/commercial-carpet-cleaning-london#main-content",
         "label": "Commercial carpet",
-        "section": "Office carpet before and after"
+        "section": "Office carpet (if using the shared comparison)",
+        "overriddenBy": "commercial-carpet-opening-comparison"
+      },
+      {
+        "path": "/commercial#main-content",
+        "label": "Commercial cleaning",
+        "section": "Office carpet (if using the shared comparison)",
+        "overriddenBy": "commercial-opening-comparison"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -351,27 +755,27 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Cleaning videos"
       },
       {
-        "path": "/cleaning-islington#area-services",
+        "path": "/cleaning-islington#wba-videos",
         "label": "Local area pages",
         "section": "Islington · Cleaning in progress"
       },
       {
-        "path": "/cleaning-shoreditch#area-services",
+        "path": "/cleaning-shoreditch#wba-videos",
         "label": "Local area pages",
         "section": "Shoreditch · Cleaning in progress"
       },
       {
-        "path": "/cleaning-walthamstow#area-services",
+        "path": "/cleaning-walthamstow#wba-videos",
         "label": "Local area pages",
         "section": "Walthamstow · Cleaning in progress"
       },
       {
-        "path": "/cleaning-angel#area-services",
+        "path": "/cleaning-angel#wba-videos",
         "label": "Local area pages",
         "section": "Angel · Cleaning in progress"
       },
       {
-        "path": "/cleaning-camden#area-services",
+        "path": "/cleaning-camden#wba-videos",
         "label": "Local area pages",
         "section": "Camden · Cleaning in progress"
       }
@@ -411,11 +815,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/how-we-clean-carpets#results",
         "label": "How we clean carpets",
         "section": "Before-and-after results"
-      },
-      {
-        "path": "/#gallery",
-        "label": "Homepage",
-        "section": "Before-and-after results · Carpet cleaning"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -454,27 +853,27 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Cleaning videos"
       },
       {
-        "path": "/cleaning-stratford#area-services",
+        "path": "/cleaning-stratford#wba-videos",
         "label": "Local area pages",
         "section": "Stratford · Cleaning in progress"
       },
       {
-        "path": "/cleaning-hackney#area-services",
+        "path": "/cleaning-hackney#wba-videos",
         "label": "Local area pages",
         "section": "Hackney · Cleaning in progress"
       },
       {
-        "path": "/cleaning-bethnal-green#area-services",
+        "path": "/cleaning-bethnal-green#wba-videos",
         "label": "Local area pages",
         "section": "Bethnal Green · Cleaning in progress"
       },
       {
-        "path": "/cleaning-dalston#area-services",
+        "path": "/cleaning-dalston#wba-videos",
         "label": "Local area pages",
         "section": "Dalston · Cleaning in progress"
       },
       {
-        "path": "/cleaning-stoke-newington#area-services",
+        "path": "/cleaning-stoke-newington#wba-videos",
         "label": "Local area pages",
         "section": "Stoke Newington · Cleaning in progress"
       }
@@ -518,7 +917,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       {
         "path": "/#gallery",
         "label": "Homepage",
-        "section": "Before-and-after results · Carpet cleaning"
+        "section": "Before and after · Bedroom carpet (if using the shared comparison)",
+        "overriddenBy": "homepage-comparison-carpet"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -557,22 +957,22 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Cleaning videos"
       },
       {
-        "path": "/cleaning-bow#area-services",
+        "path": "/cleaning-bow#wba-videos",
         "label": "Local area pages",
         "section": "Bow · Cleaning in progress"
       },
       {
-        "path": "/cleaning-finsbury-park#area-services",
+        "path": "/cleaning-finsbury-park#wba-videos",
         "label": "Local area pages",
         "section": "Finsbury Park · Cleaning in progress"
       },
       {
-        "path": "/cleaning-tottenham#area-services",
+        "path": "/cleaning-tottenham#wba-videos",
         "label": "Local area pages",
         "section": "Tottenham · Cleaning in progress"
       },
       {
-        "path": "/cleaning-canary-wharf#area-services",
+        "path": "/cleaning-canary-wharf#wba-videos",
         "label": "Local area pages",
         "section": "Canary Wharf · Cleaning in progress"
       }
@@ -658,9 +1058,9 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Before-and-after results"
       },
       {
-        "path": "/#gallery",
-        "label": "Homepage",
-        "section": "Before-and-after results · Sofa & upholstery"
+        "path": "/sofa-cleaning-london#main-content",
+        "label": "Sofa & upholstery",
+        "section": "Opening comparison on phones and tablets (when no service opening pair is shown)"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -689,22 +1089,17 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Sofa & upholstery · Cleaning videos"
       },
       {
-        "path": "/sofa-cleaning-london#extraction",
-        "label": "Sofa & upholstery",
-        "section": "Cleaning videos"
-      },
-      {
         "path": "/how-we-clean-sofas-upholstery#extraction",
         "label": "How we clean sofas",
         "section": "Cleaning videos"
       },
       {
-        "path": "/cleaning-islington#area-services",
+        "path": "/cleaning-islington#wba-videos",
         "label": "Local area pages",
         "section": "Islington · Cleaning in progress"
       },
       {
-        "path": "/cleaning-dalston#area-services",
+        "path": "/cleaning-dalston#wba-videos",
         "label": "Local area pages",
         "section": "Dalston · Cleaning in progress"
       }
@@ -734,11 +1129,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -788,7 +1178,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       {
         "path": "/#gallery",
         "label": "Homepage",
-        "section": "Before-and-after results · Sofa & upholstery"
+        "section": "Before and after · Corner sofa (if using the shared comparison)",
+        "overriddenBy": "homepage-comparison-sofa"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -817,32 +1208,27 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Sofa & upholstery · Cleaning videos"
       },
       {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Cleaning videos"
-      },
-      {
-        "path": "/cleaning-walthamstow#area-services",
+        "path": "/cleaning-walthamstow#wba-videos",
         "label": "Local area pages",
         "section": "Walthamstow · Cleaning in progress"
       },
       {
-        "path": "/cleaning-bethnal-green#area-services",
+        "path": "/cleaning-bethnal-green#wba-videos",
         "label": "Local area pages",
         "section": "Bethnal Green · Cleaning in progress"
       },
       {
-        "path": "/cleaning-bow#area-services",
+        "path": "/cleaning-bow#wba-videos",
         "label": "Local area pages",
         "section": "Bow · Cleaning in progress"
       },
       {
-        "path": "/cleaning-finsbury-park#area-services",
+        "path": "/cleaning-finsbury-park#wba-videos",
         "label": "Local area pages",
         "section": "Finsbury Park · Cleaning in progress"
       },
       {
-        "path": "/cleaning-tottenham#area-services",
+        "path": "/cleaning-tottenham#wba-videos",
         "label": "Local area pages",
         "section": "Tottenham · Cleaning in progress"
       }
@@ -872,11 +1258,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -922,11 +1303,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/how-we-clean-sofas-upholstery#results",
         "label": "How we clean sofas",
         "section": "Before-and-after results"
-      },
-      {
-        "path": "/#gallery",
-        "label": "Homepage",
-        "section": "Before-and-after results · Sofa & upholstery"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -955,22 +1331,17 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Sofa & upholstery · Cleaning videos"
       },
       {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Cleaning videos"
-      },
-      {
-        "path": "/cleaning-shoreditch#area-services",
+        "path": "/cleaning-shoreditch#wba-videos",
         "label": "Local area pages",
         "section": "Shoreditch · Cleaning in progress"
       },
       {
-        "path": "/cleaning-angel#area-services",
+        "path": "/cleaning-angel#wba-videos",
         "label": "Local area pages",
         "section": "Angel · Cleaning in progress"
       },
       {
-        "path": "/cleaning-camden#area-services",
+        "path": "/cleaning-camden#wba-videos",
         "label": "Local area pages",
         "section": "Camden · Cleaning in progress"
       }
@@ -1000,11 +1371,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1080,27 +1446,22 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "section": "Sofa & upholstery · Cleaning videos"
       },
       {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Cleaning videos"
-      },
-      {
-        "path": "/cleaning-stratford#area-services",
+        "path": "/cleaning-stratford#wba-videos",
         "label": "Local area pages",
         "section": "Stratford · Cleaning in progress"
       },
       {
-        "path": "/cleaning-hackney#area-services",
+        "path": "/cleaning-hackney#wba-videos",
         "label": "Local area pages",
         "section": "Hackney · Cleaning in progress"
       },
       {
-        "path": "/cleaning-stoke-newington#area-services",
+        "path": "/cleaning-stoke-newington#wba-videos",
         "label": "Local area pages",
         "section": "Stoke Newington · Cleaning in progress"
       },
       {
-        "path": "/cleaning-canary-wharf#area-services",
+        "path": "/cleaning-canary-wharf#wba-videos",
         "label": "Local area pages",
         "section": "Canary Wharf · Cleaning in progress"
       }
@@ -1130,11 +1491,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1162,11 +1518,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1194,11 +1545,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1226,11 +1572,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1258,11 +1599,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1290,11 +1626,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1322,11 +1653,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=sofa-upholstery#gallery-collection",
         "label": "Gallery",
         "section": "Sofa & upholstery · Job photographs"
-      },
-      {
-        "path": "/sofa-cleaning-london#gallery",
-        "label": "Sofa & upholstery",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1359,11 +1685,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/end-of-tenancy-cleaning-london#results",
         "label": "End of tenancy",
         "section": "Before-and-after results"
-      },
-      {
-        "path": "/#gallery",
-        "label": "Homepage",
-        "section": "Before-and-after results · End of tenancy"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -1389,11 +1710,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1430,7 +1746,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       {
         "path": "/#gallery",
         "label": "Homepage",
-        "section": "Before-and-after results · End of tenancy"
+        "section": "Before and after · Oven (if using the shared comparison)",
+        "overriddenBy": "homepage-comparison-oven"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -1456,11 +1773,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1497,7 +1809,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       {
         "path": "/#gallery",
         "label": "Homepage",
-        "section": "Before-and-after results · End of tenancy"
+        "section": "Before and after · Shower screen (if using the shared comparison)",
+        "overriddenBy": "homepage-comparison-shower"
       }
     ],
     "description": "Replaces this complete comparison everywhere listed. Choose two photographs from the same job. Both sides are published together."
@@ -1523,11 +1836,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1553,11 +1861,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1583,11 +1886,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1613,11 +1911,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1643,11 +1936,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1673,11 +1961,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1703,11 +1986,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1733,11 +2011,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1763,11 +2036,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1793,11 +2061,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1823,11 +2086,6 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
         "path": "/gallery?category=end-of-tenancy#gallery-collection",
         "label": "Gallery",
         "section": "End of tenancy · Job photographs"
-      },
-      {
-        "path": "/end-of-tenancy-cleaning-london#results",
-        "label": "End of tenancy",
-        "section": "Job photographs"
       }
     ],
     "description": "Replaces this original website item everywhere listed, including its larger gallery view. Choose media that matches the purpose of this position."
@@ -1851,14 +2109,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       "afterAlt": "Carpet Cleaning after cleaning",
       "type": "before-after"
     },
-    "pages": [
-      {
-        "path": "/#gallery",
-        "label": "Homepage",
-        "section": "Before-and-after results · Carpet Cleaning"
-      }
-    ],
-    "description": "Replaces both sides of this homepage comparison together. Choose before and after photographs from the same job."
+    "pages": [],
+    "description": "Previous homepage selection. This position is no longer displayed on the redesigned site."
   },
   {
     "key": "homepage-proof-curated-3",
@@ -1879,14 +2131,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       "afterAlt": "Upholstery Clean after cleaning",
       "type": "before-after"
     },
-    "pages": [
-      {
-        "path": "/#gallery",
-        "label": "Homepage",
-        "section": "Before-and-after results · Upholstery Clean"
-      }
-    ],
-    "description": "Replaces both sides of this homepage comparison together. Choose before and after photographs from the same job."
+    "pages": [],
+    "description": "Previous homepage selection. This position is no longer displayed on the redesigned site."
   },
   {
     "key": "homepage-proof-curated-4",
@@ -1907,14 +2153,8 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       "afterAlt": "Pressure Washing after cleaning",
       "type": "before-after"
     },
-    "pages": [
-      {
-        "path": "/#gallery",
-        "label": "Homepage",
-        "section": "Before-and-after results · Pressure Washing"
-      }
-    ],
-    "description": "Replaces both sides of this homepage comparison together. Choose before and after photographs from the same job."
+    "pages": [],
+    "description": "Previous homepage selection. This position is no longer displayed on the redesigned site."
   },
   {
     "key": "after-builders-hero",
@@ -1970,5 +2210,61 @@ export const WEBSITE_MEDIA_POSITIONS = Object.freeze([
       }
     ],
     "description": "Hidden until a complete before-and-after pair is published. Both photographs must be from the same job."
+  },
+  {
+    "key": "commercial-opening-comparison",
+    "slotKey": "BUILTIN_COMMERCIAL_OPENING_COMPARISON",
+    "targetType": "gallery",
+    "kind": "before_after",
+    "category": "carpet",
+    "pageLabel": "Commercial cleaning",
+    "purposeLabel": "Opening before and after",
+    "description": "Choose a pair from the same job for this page. Clearing the selection restores the shared office carpet comparison.",
+    "defaultMedia": {
+      "type": "before-after",
+      "id": "carpet-office",
+      "label": "Office carpet",
+      "before": "/carpet/before-after/web/carpet-office-before.jpg",
+      "after": "/carpet/before-after/web/carpet-office-after.jpg",
+      "beforeAlt": "Blue office carpet before cleaning, with dark traffic marks and spill stains spreading across the floor between the desks",
+      "afterAlt": "The same office carpet after hot-water extraction, the marks gone and the blue colour even across the whole floor"
+    },
+    "pages": [
+      {
+        "path": "/commercial#main-content",
+        "label": "Commercial cleaning",
+        "section": "Opening before and after"
+      }
+    ],
+    "topicKey": "carpet",
+    "fallbackKey": "builtin-carpet-carpet-office"
+  },
+  {
+    "key": "commercial-carpet-opening-comparison",
+    "slotKey": "BUILTIN_COMMERCIAL_CARPET_OPENING_COMPARISON",
+    "targetType": "gallery",
+    "kind": "before_after",
+    "category": "carpet",
+    "pageLabel": "Commercial carpet",
+    "purposeLabel": "Opening before and after",
+    "description": "Choose a pair from the same job for this page. Clearing the selection restores the shared office carpet comparison.",
+    "defaultMedia": {
+      "type": "before-after",
+      "id": "carpet-office",
+      "label": "Office carpet",
+      "before": "/carpet/before-after/web/carpet-office-before.jpg",
+      "after": "/carpet/before-after/web/carpet-office-after.jpg",
+      "beforeAlt": "Blue office carpet before cleaning, with dark traffic marks and spill stains spreading across the floor between the desks",
+      "afterAlt": "The same office carpet after hot-water extraction, the marks gone and the blue colour even across the whole floor"
+    },
+    "pages": [
+      {
+        "path": "/commercial-carpet-cleaning-london#main-content",
+        "label": "Commercial carpet",
+        "section": "Opening before and after"
+      }
+    ],
+    "topicKey": "carpet",
+    "fallbackKey": "builtin-carpet-carpet-office"
   }
 ]);

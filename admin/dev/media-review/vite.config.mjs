@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { websiteMediaManifest } from '../../plugins/websiteMediaManifest';
+import { mediaPreviewOrigin } from '../../plugins/mediaPreviewOrigin';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -10,6 +11,7 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 export default defineConfig({
   root: here('.'),
   envDir: here('.'),
+  define: { 'import.meta.env.VITE_MEDIA_PREVIEW_WEBSITE_ORIGIN': JSON.stringify(mediaPreviewOrigin(process.env.VITE_MEDIA_PREVIEW_WEBSITE_ORIGIN, true)) },
   plugins: [react(), websiteMediaManifest(), {
     name: 'synthetic-media-review', enforce: 'pre',
     resolveId(source) {

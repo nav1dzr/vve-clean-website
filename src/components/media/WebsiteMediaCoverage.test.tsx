@@ -5,6 +5,9 @@ import { CookieConsentProvider } from '../../context/CookieConsentContext';
 import type { PublishedReference } from '../../lib/managedGalleryMedia';
 import { WEBSITE_MEDIA_POSITIONS } from '../../../admin/shared/mediaWebsitePositions.js';
 import ManagedServiceHeroPhoto from './ManagedServiceHeroPhoto';
+import { SofaOpening } from '../workbehind/SofaOpenings';
+import { SOFA_BEFORE_AFTER } from '../../data/sofaMedia';
+import { SOFA_OPENING_PHOTO } from '../../data/workBehindPhotos';
 import LazyVideo from './LazyVideo';
 import CarpetResultsSection from '../carpet/CarpetResultsSection';
 import EotResultsSection from '../gallery/EotResultsSection';
@@ -35,6 +38,25 @@ beforeEach(() => {
 });
 
 describe('real public media consumers', () => {
+  it('uses a shared sofa seat on mobile, gives the service pair priority and restores the responsive originals', async () => {
+    const shared = 'builtin-sofa-upholstery-sofa-ba-seat';
+    published = [row('service-sofa-hero'), ...pair(shared)];
+    render(<SofaOpening />, { wrapper });
+    expect(await screen.findByAltText(`New ${shared} before`)).not.toHaveAttribute('srcset');
+    expect(screen.getByAltText(`New ${shared} after`)).toHaveAttribute('src', `https://media.example/${shared}-after.jpg`);
+    expect(screen.getByAltText('New service-sofa-hero primary')).toBeInTheDocument();
+
+    published = [...pair('sofa-main-results'), ...pair(shared)];
+    fireEvent.focus(window);
+    expect(await screen.findByAltText('New sofa-main-results before')).toBeInTheDocument();
+    expect(screen.queryByAltText(`New ${shared} before`)).toBeNull();
+
+    published = [];
+    fireEvent.focus(window);
+    expect(await screen.findByAltText(SOFA_BEFORE_AFTER[0].beforeAlt)).toHaveAttribute('srcset', expect.stringContaining('sofa-seat-before-480.webp'));
+    expect(screen.getByAltText(SOFA_OPENING_PHOTO.alt)).toHaveAttribute('src', SOFA_OPENING_PHOTO.src);
+  });
+
   it('gives a named service photo priority and restores the existing published result when cleared', async () => {
     published = [row('service-carpet-hero'), row('carpet-main-results')];
     render(<ManagedServiceHeroPhoto service="carpet" fallback={{ src: '/default.jpg', alt: 'Built in', caption: 'Built in' }} />);

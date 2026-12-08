@@ -115,8 +115,8 @@ describe("authenticated atomic media publication", () => {
   });
 
   it("accepts photographs for connected website positions and rejects videos", async () => {
-    db._tables.media_website_slots = [{ id: T, slot_key: "homepage-hero" }];
-    db._tables.media_page_references = [{ website_slot_id: T, active: true, page_key: "homepage-hero-image", reference_key: "hero" }];
+    db._tables.media_website_slots = [{ id: T, slot_key: "homepage-work-behind-opening" }];
+    db._tables.media_page_references = [{ website_slot_id: T, active: true, page_key: "homepage-work-behind-opening", reference_key: "hero" }];
     const request = { action: "assign", targetType: "website", targetId: T, assignments: [{ assetId: A, role: "primary" }], preview: true };
     expect((await call(request)).statusCode).toBe(200);
     db._tables.media_assets[0].media_type = "video";

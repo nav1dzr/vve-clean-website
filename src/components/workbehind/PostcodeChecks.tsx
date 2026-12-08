@@ -1,0 +1,69 @@
+import { useId, useState, type FormEvent, type MouseEvent } from 'react';
+import { COVERAGE_POSTCODES } from '../../data/pricing';
+
+const COVERED = COVERAGE_POSTCODES as readonly string[];
+const FULL_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/;
+const tidy = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const outwardOf = (compact: string) => (compact.length >= 5 ? compact.slice(0, -3) : compact);
+const SERVICES = ['End of tenancy cleaning', 'Move-in cleaning', 'Carpet cleaning', 'Sofa and upholstery cleaning', 'After builders cleaning', 'Commercial cleaning'];
+
+/** Covered area pages: checks the outward code against the published coverage list. Nothing is sent anywhere. */
+export function OutwardPostcodeCheck({ areaName }: { areaName: string }) {
+  const id = useId();
+  const [message, setMessage] = useState('');
+  const check = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const compact = tidy(String(new FormData(event.currentTarget).get('postcode') || ''));
+    if (!compact) { setMessage('Type your postcode, such as N1 2AB.'); return; }
+    const outward = outwardOf(compact);
+    setMessage(COVERED.includes(outward)
+      ? `Yes, ${outward} is in our published area. Choose your service to see the price.`
+      : `${outward} is not on our published list for ${areaName}. Send your full postcode and we will tell you whether we can travel to you.`);
+  };
+  return (
+    <form className="wb-pc" onSubmit={check} noValidate>
+      <label htmlFor={id}>Check your postcode</label>
+      <div className="wb-pc__row">
+        <input id={id} name="postcode" autoComplete="postal-code" placeholder="N1 2AB" maxLength={8} />
+        <button className="wb-btn wb-btn--dark" type="submit">Check</button>
+      </div>
+      <output aria-live="polite">{message}</output>
+    </form>
+  );
+}
+
+/**
+ * Areas outside the published list: asks for the full postcode and the
+ * service, then opens WhatsApp with both filled in so we can check
+ * availability. Nothing is stored or sent by the page itself.
+ */
+export function FullPostcodeCheck({ areaName }: { areaName: string }) {
+  const postcodeId = useId();
+  const serviceId = useId();
+  const [postcode, setPostcode] = useState('');
+  const [service, setService] = useState(SERVICES[0]);
+  const [message, setMessage] = useState('');
+  const compact = tidy(postcode);
+  const valid = FULL_POSTCODE.test(compact);
+  const pretty = valid ? `${compact.slice(0, -3)} ${compact.slice(-3)}` : postcode.trim();
+  const href = `https://wa.me/447845451111?text=${encodeURIComponent(`Hi VVE Clean, please check availability in ${areaName}. Full postcode: ${pretty}. Service: ${service}.`)}`;
+  const onSend = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (valid) { setMessage(''); return; }
+    event.preventDefault();
+    setMessage('Please type the full postcode, such as N6 5AB, so we can check the exact address area.');
+  };
+  return (
+    <div className="wba-check" id="postcode">
+      <div className="wba-field">
+        <label htmlFor={postcodeId}>Your full postcode</label>
+        <input id={postcodeId} value={postcode} onChange={event => setPostcode(event.target.value)} autoComplete="postal-code" placeholder="N6 5AB" maxLength={8} aria-describedby={`${postcodeId}-msg`} />
+      </div>
+      <div className="wba-field">
+        <label htmlFor={serviceId}>The service you need</label>
+        <select id={serviceId} value={service} onChange={event => setService(event.target.value)}>{SERVICES.map(item => <option key={item}>{item}</option>)}</select>
+      </div>
+      <a className="wb-btn" href={href} target="_blank" rel="noopener noreferrer" onClick={onSend} data-track-location="area_postcode_check_whatsapp">Check availability on WhatsApp</a>
+      <output id={`${postcodeId}-msg`} aria-live="polite">{message || (valid && COVERED.includes(outwardOf(compact)) ? `${outwardOf(compact)} is in our published area, so you can also choose a service and request a time.` : '')}</output>
+    </div>
+  );
+}
