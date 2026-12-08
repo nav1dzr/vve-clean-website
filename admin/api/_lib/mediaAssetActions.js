@@ -24,6 +24,7 @@ import {
 } from "../_lib/mediaTables.js";
 import { findWebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
 import { applyMuxVideoState, findMuxVideoByPassthrough } from './mediaVideoState.js';
+import { photoCaptionDraft } from './photoCaptionDraft.js';
 
 export const config = { api: { bodyParser: false } };
 const MAX_BODY_BYTES = 16 * 1024;
@@ -84,6 +85,10 @@ export async function mediaAssetHandler(req, res) {
     }
     if (body.action === "details" && req.method === "POST")
       return reply(res, headers, 200, { asset: toMediaSummary(asset, []) });
+    if (body.action === "draft-photo-caption" && req.method === "POST") {
+      const result = await photoCaptionDraft(asset);
+      return reply(res, headers, result.status, result.body);
+    }
     if (req.method === "PATCH")
       return await updateMetadata(res, headers, supabase, asset, body);
     if (body.action === "complete")

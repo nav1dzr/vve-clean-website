@@ -21,6 +21,7 @@ import MediaThumbnailPicker from "../components/media/MediaThumbnailPicker";
 import ReplacementComparison from "../components/media/ReplacementComparison";
 import LiveNowPanel from "../components/media/LiveNowPanel";
 import { mediaCaptionPresets, type MediaCaptionPreset } from "../lib/mediaCaptionPresets";
+import PhotoCaptionDraft from "../components/media/PhotoCaptionDraft";
 import { InventoryMedia } from "../components/media/WebsitePhotoInventory";
 import { inheritedPositionMedia, positionAssignment, WEBSITE_ORIGIN } from "../lib/websiteMediaInventory";
 import { findWebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
@@ -1567,7 +1568,9 @@ function MetadataEditor({
     pairKey: asset.pairKey,
   });
   const [presetId, setPresetId] = useState<MediaCaptionPreset["id"]>("simple");
-  const [replacement, setReplacement] = useState<MediaCaptionPreset | null>(null);
+  const [replacement, setReplacement] = useState<Pick<MediaCaptionPreset, "title" | "altText"> | null>(null);
+  const replacementPrompt = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (replacement) replacementPrompt.current?.focus(); }, [replacement]);
   const [captionNotice, setCaptionNotice] = useState("");
   const suggestions = mediaCaptionPresets(values.category, values.beforeAfter, asset.mediaType);
   const suggestion = suggestions.find((item) => item.id === presetId) || suggestions[0];
@@ -1591,7 +1594,12 @@ function MetadataEditor({
     setCaptionNotice("");
   }, [asset]);
 
-  function applySuggestion(preset: MediaCaptionPreset) {
+  function chooseSuggestion(preset: Pick<MediaCaptionPreset, "title" | "altText">) {
+    if (values.title.trim() || values.altText.trim()) setReplacement(preset);
+    else applySuggestion(preset);
+  }
+
+  function applySuggestion(preset: Pick<MediaCaptionPreset, "title" | "altText">) {
     setValues((previous) => ({ ...previous, title: preset.title, altText: preset.altText }));
     setReplacement(null);
     setCaptionNotice("Suggested wording added. You can edit it before saving.");
@@ -1675,6 +1683,9 @@ function MetadataEditor({
           ))}
         </select>
       </label>
+      {asset.mediaType === "image" && asset.status === "ready" && asset.imageUrl && (
+        <PhotoCaptionDraft key={asset.id + asset.updatedAt} assetId={asset.id} busy={busy} onUse={chooseSuggestion} />
+      )}
       <section aria-label="Suggested wording" className="mt-5 rounded-xl border border-sky-200 bg-white p-4">
         <h3 className="font-semibold text-navy-950">Start with a suggestion</h3>
         <p className="mt-1 text-sm leading-6 text-navy-700">
@@ -1696,14 +1707,12 @@ function MetadataEditor({
           <p className="font-semibold">{suggestion.title}</p>
           <p className="mt-1">{suggestion.altText}</p>
         </div>
-        <button type="button" disabled={busy} className={`${button} mt-3`} onClick={() => {
-          if (values.title.trim() || values.altText.trim()) setReplacement(suggestion);
-          else applySuggestion(suggestion);
-        }}>
+        <button type="button" disabled={busy} className={`${button} mt-3`} onClick={() => chooseSuggestion(suggestion)}>
           Use this wording
         </button>
-        {replacement && (
-          <div role="group" aria-label="Replace your current wording" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+      </section>
+      {replacement && (
+          <div role="group" tabIndex={-1} ref={replacementPrompt} aria-label="Replace your current wording" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
             <p className="text-sm text-navy-950">You already have a caption or description. Replace both with this suggestion, or keep your wording.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" disabled={busy} className={button} onClick={() => { setReplacement(null); setCaptionNotice("Your wording has been kept."); }}>Keep my wording</button>
@@ -1711,8 +1720,7 @@ function MetadataEditor({
             </div>
           </div>
         )}
-        {captionNotice && <p role="status" className="mt-3 text-sm text-navy-700">{captionNotice}</p>}
-      </section>
+      {captionNotice && <p role="status" className="mt-3 text-sm text-navy-700">{captionNotice}</p>}
       <label className="mt-4 block font-semibold text-navy-950">
         Title shown on the website
         <input className={field} required maxLength={120} value={values.title} onChange={(event) => {

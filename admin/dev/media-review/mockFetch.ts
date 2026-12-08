@@ -86,6 +86,9 @@ export async function authFetch<T>(url: string, init?: RequestInit): Promise<T> 
     save(); return copy<T>({ asset: item });
   }
   if (body.action === 'details') return copy<T>({ asset: item });
+  if (body.action === 'draft-photo-caption' && item?.mediaType === 'image' && item.status === 'ready') {
+    return copy<T>({ draft: { title: 'Sample gallery photograph', altText: 'A coloured placeholder with a label across the centre.' } });
+  }
   if (body.action === 'history') return copy<T>({ history: histories[body.targetId] || [] });
   if (body.action === 'sync') return copy<T>({ status: 'processing' });
   if ((body.action === 'archive' || body.action === 'restore') && item) {

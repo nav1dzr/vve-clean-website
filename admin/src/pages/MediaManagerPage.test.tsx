@@ -357,6 +357,24 @@ async function openCaptionEditor(asset: MediaAsset = readyAsset) {
 }
 
 describe("media manager guidance and caption suggestions", () => {
+  it("keeps generated photo wording separate until reviewed, applied and saved", async () => {
+    const asset = { ...readyAsset, title: "Owner caption", altText: "Owner description", imageUrl: "/photo.jpg" };
+    const editor = await openCaptionEditor(asset);
+    const draft = { title: "Grey sofa", altText: "A grey sofa stands beside a window." };
+    mocks.fetch.mockImplementation(async (_url, init) => init ? { draft } : { ...library, assets: [asset] });
+    const title = editor.getByLabelText("Title shown on the website");
+    fireEvent.click(editor.getByRole("button", { name: "Generate photo wording" }));
+    fireEvent.click(await editor.findByRole("button", { name: "Use this photo draft" }));
+    expect(title).toHaveValue("Owner caption");
+    fireEvent.click(editor.getByRole("button", { name: "Replace title & description" }));
+    expect(title).toHaveValue(draft.title);
+    expect(mocks.fetch.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
+    fireEvent.change(title, { target: { value: "Grey sofa by the window" } });
+    fireEvent.click(editor.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(mocks.fetch.mock.calls.some(([, init]) => init?.method === "PATCH" &&
+      JSON.parse(init.body).title === "Grey sofa by the window" && JSON.parse(init.body).altText === draft.altText)).toBe(true));
+  });
+
   it("keeps changed details on close, tab or service switch until discard is confirmed", async () => {
     const editor = await openCaptionEditor({ ...readyAsset, title: "Saved title", altText: "Saved description" });
     fireEvent.change(editor.getByLabelText("Title shown on the website"), { target: { value: "My unsaved title" } });
