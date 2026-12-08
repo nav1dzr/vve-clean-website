@@ -5,8 +5,7 @@ import { HIGH_PRIORITY } from '../components/workbehind/wbMedia';
 import { GOOGLE_RATING_ARIA_LABEL, GOOGLE_RATING_LABEL, HAS_VERIFIED_RATING } from '../data/googleRating';
 import { GOOGLE_READ_REVIEWS_LINK } from '../components/GoogleBrand';
 import { BOOKING_REQUEST_NOTE, CONDITIONAL_DEPOSIT_NOTE, VAT_NOTE } from '../data/businessPolicy';
-import { computeCarpetPrice } from '../data/carpetPricing';
-import { PROPERTY_CARPET_BUNDLE_SCOPE } from '../../shared/carpetBundleScope.js';
+import { MOVE_IN_CARPETS_ALONE_P as CARPETS_ALONE_P, MOVE_IN_EXAMPLE as EXAMPLE, MOVE_IN_EXAMPLE_TOTAL_P as EXAMPLE_TOTAL, MOVE_IN_INCLUDED as INCLUDED } from '../data/moveInContent';
 import {
   ADDON_PRICES_P, CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, EOT_CARPET_ADDON_PRICES_P, EOT_CARPET_BUNDLE_P,
   MOVEIN_BASE_PRICES_P, MOVEIN_EXTRA_BATH_P, MOVEIN_EXTRA_WC_P, penceToDisplay as gbp,
@@ -28,25 +27,6 @@ const SIZES = [
   ['4+ bedrooms', MOVEIN_BASE_PRICES_P.bed4],
 ] as const;
 
-// Worked example: a 2-bedroom move-in with the carpet bundle and a 3-seater sofa.
-const EXAMPLE = {
-  clean: MOVEIN_BASE_PRICES_P.bed2,
-  carpets: EOT_CARPET_BUNDLE_P.bed2,
-  carpetScope: PROPERTY_CARPET_BUNDLE_SCOPE.bed2,
-  sofa: CARPET_ITEM_PRICES_P.sofa_3,
-};
-const EXAMPLE_TOTAL = EXAMPLE.clean + EXAMPLE.carpets + EXAMPLE.sofa;
-// The same carpets booked as a carpet clean on their own, through the carpet engine.
-const CARPETS_ALONE_P = Math.round(computeCarpetPrice({ bedroom: 2, hallway: 1 }, 'normal').finalTotal * 100);
-
-const INCLUDED = [
-  'Inside empty cupboards, drawers and wardrobes',
-  'Kitchen and bathroom surfaces cleaned and descaled',
-  'Accessible internal windows, frames and sills',
-  'Skirting boards, doors, handles, switches and sockets',
-  'Floors vacuumed and mopped',
-  'Products and equipment supplied',
-];
 const EXTRAS = [
   ['Inside the oven', gbp(ADDON_PRICES_P.oven)],
   ['Inside the fridge or freezer', gbp(ADDON_PRICES_P.fridge)],

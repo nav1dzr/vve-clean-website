@@ -5,7 +5,7 @@ import { createRouteElements, type RoutePages } from './routeDefinitions';
 // Each dynamic import is a page boundary. Unrelated pages remain unloaded.
 const loaders = {
   HomePage: () => import('./pages/WorkBehindHomePage'),
-  PricingPage: () => import('./pages/PricingPage'),
+  PricingPage: () => import('./pages/WorkBehindPricingPage'),
   CommercialPage: () => import('./pages/WorkBehindCommercialPage'),
   BookingPage: () => import('./pages/BookingPage'),
   BookingManagementPage: () => import('./pages/BookingManagementPage'),
@@ -14,12 +14,12 @@ const loaders = {
   TermsOfServicePage: () => import('./pages/TermsOfServicePage'),
   CarpetCleaningPage: () => import('./pages/WorkBehindCarpetPage'),
   SofaCleaningPage: () => import('./pages/WorkBehindSofaPage'),
-  CommercialCarpetPage: () => import('./pages/CommercialCarpetPage'),
+  CommercialCarpetPage: () => import('./pages/WorkBehindCommercialCarpetPage'),
   EndOfTenancyPage: () => import('./pages/WorkBehindEndOfTenancyPage'),
   AfterBuildersPage: () => import('./pages/WorkBehindAfterBuildersPage'),
   MoveInPage: () => import('./pages/WorkBehindMoveInPage'),
   GalleryPage: () => import('./pages/GalleryPage'),
-  AreaPage: () => import('./pages/AreaPage'),
+  AreaPage: () => import('./pages/WorkBehindAreaPage'),
   BlogIndexPage: () => import('./pages/BlogIndexPage'),
   BlogPostPage: () => import('./pages/BlogPostPage'),
   HowWeCleanCarpetsPage: () => import('./pages/HowWeCleanCarpetsPage'),

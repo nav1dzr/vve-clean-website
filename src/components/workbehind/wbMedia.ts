@@ -84,3 +84,9 @@ export function useSofaHeroPhoto(fallback: WbStill): WbStill {
 
 /** React 18 has no camelCase prop for this attribute; pass it through as-is. */
 export const HIGH_PRIORITY = { fetchpriority: 'high' } as Record<string, string>;
+
+/** srcSet for a built-in carpet result photo, using its 640px web copy; a CRM-replaced photo keeps its own file. */
+export function carpetResultSrcSet(src: string): string | undefined {
+  const match = src.match(/^\/carpet\/before-after\/web\/carpet-(\w+-(?:before|after))\.jpg$/);
+  return match ? `/images/work-behind/carpet-${match[1]}-640.webp 640w, ${src} 1600w` : undefined;
+}

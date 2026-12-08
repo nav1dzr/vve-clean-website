@@ -61,6 +61,9 @@ const INTENTIONAL_SUPPRESSIONS: Record<string, RegExp> = {
   'WorkBehindMoveInPage.tsx': /<WbDock quoteHref="#quote-start" watch="#quote"/,
   'WorkBehindAfterBuildersPage.tsx': /<WbDock quoteHref="#builders-quote"/,
   'WorkBehindCommercialPage.tsx': /<WbDock quoteHref="#enquiry"/,
+  'WorkBehindCommercialCarpetPage.tsx': /<WbDock quoteHref="#enquiry"/,
+  'WorkBehindPricingPage.tsx': /<WbDock quoteHref="#services"/,
+  'WorkBehindAreaPage.tsx': /<WbDock quoteHref="#area-services"[\s\S]*<WbDock quoteHref="#postcode"/,
 };
 
 /** Pages carrying their own fixed bottom bar instead of the shared one. */

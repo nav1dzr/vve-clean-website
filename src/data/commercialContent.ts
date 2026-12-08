@@ -1,4 +1,11 @@
 import { COMMERCIAL_PAYMENT_NOTE } from './businessPolicy';
+import {
+  COMMERCIAL_AFTER_BUILDERS_FROM_P, COMMERCIAL_COMMUNAL_FROM_P, COMMERCIAL_EOL_FROM_P, COMMERCIAL_ONCEOFF_HOURLY_P,
+  COMMERCIAL_ONCEOFF_MIN_CHARGE_P, COMMERCIAL_REGULAR_HOURLY_P, COMMERCIAL_REGULAR_MIN_CHARGE_P, COMMERCIAL_SHOP_CAFE_FROM_P,
+  penceToDisplay,
+} from './pricing';
+
+const price = (pence: number) => penceToDisplay(pence);
 
 // Commercial FAQ and structured data, shared by the current and redesigned
 // Commercial page so the visible answers and the schema cannot drift.
@@ -40,3 +47,13 @@ export const SCHEMA = JSON.stringify({
     },
   ],
 });
+
+/** Guide commercial rates: label, rate, minimum note. Shared by the Commercial and Pricing pages. */
+export const COMMERCIAL_RATES = [
+  ['Regular contract cleaning', `from ${price(COMMERCIAL_REGULAR_HOURLY_P)} a cleaner-hour`, `Minimum ${price(COMMERCIAL_REGULAR_MIN_CHARGE_P)} a visit`],
+  ['One-off commercial deep clean', `from ${price(COMMERCIAL_ONCEOFF_HOURLY_P)} a cleaner-hour`, `Minimum ${price(COMMERCIAL_ONCEOFF_MIN_CHARGE_P)}`],
+  ['Shop or café presentation clean', `from ${price(COMMERCIAL_SHOP_CAFE_FROM_P)} a visit`, ''],
+  ['Communal areas', `from ${price(COMMERCIAL_COMMUNAL_FROM_P)} a visit`, ''],
+  ['End-of-lease commercial clean', `from ${price(COMMERCIAL_EOL_FROM_P)}`, ''],
+  ['Commercial after-builders clean', `from ${price(COMMERCIAL_AFTER_BUILDERS_FROM_P)}`, ''],
+] as const;

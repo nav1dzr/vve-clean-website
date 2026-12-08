@@ -4,13 +4,9 @@ import FaqSchema from '../components/FaqSchema';
 import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_HREF } from '../components/workbehind/WbChrome';
 import { CARPET_FEATURED_BEFORE_AFTER } from '../data/galleryMedia';
 import { useResolvedWebsiteMedia } from '../lib/websiteMediaPositions';
-import { FAQS, SCHEMA } from '../data/commercialContent';
+import { COMMERCIAL_RATES as RATES, FAQS, SCHEMA } from '../data/commercialContent';
 import { VAT_NOTE } from '../data/businessPolicy';
-import {
-  COMMERCIAL_AFTER_BUILDERS_FROM_P, COMMERCIAL_COMMUNAL_FROM_P, COMMERCIAL_EOL_FROM_P, COMMERCIAL_ONCEOFF_HOURLY_P,
-  COMMERCIAL_ONCEOFF_MIN_CHARGE_P, COMMERCIAL_REGULAR_HOURLY_P, COMMERCIAL_REGULAR_MIN_CHARGE_P, COMMERCIAL_SHOP_CAFE_FROM_P,
-  DEPOSIT_P, penceToDisplay,
-} from '../data/pricing';
+import { DEPOSIT_P, penceToDisplay } from '../data/pricing';
 import '../styles/wb-services.css';
 
 // Commercial Cleaning in "The Work Behind" design, written for the person
@@ -45,14 +41,6 @@ const AGREED = [
   'Billing terms shown in the written quote',
   'Contract notice period agreed before work starts',
 ];
-const RATES = [
-  ['Regular contract cleaning', `from ${price(COMMERCIAL_REGULAR_HOURLY_P)} a cleaner-hour`, `Minimum ${price(COMMERCIAL_REGULAR_MIN_CHARGE_P)} a visit`],
-  ['One-off commercial deep clean', `from ${price(COMMERCIAL_ONCEOFF_HOURLY_P)} a cleaner-hour`, `Minimum ${price(COMMERCIAL_ONCEOFF_MIN_CHARGE_P)}`],
-  ['Shop or café presentation clean', `from ${price(COMMERCIAL_SHOP_CAFE_FROM_P)} a visit`, ''],
-  ['Communal areas', `from ${price(COMMERCIAL_COMMUNAL_FROM_P)} a visit`, ''],
-  ['End-of-lease commercial clean', `from ${price(COMMERCIAL_EOL_FROM_P)}`, ''],
-  ['Commercial after-builders clean', `from ${price(COMMERCIAL_AFTER_BUILDERS_FROM_P)}`, ''],
-] as const;
 const STEPS = [
   ['Send the address', 'Tell us about the property, access and the cleaning frequency you need.'],
   ['Arrange a free site visit', 'We inspect the space and discuss the areas, tasks and frequency you need.'],

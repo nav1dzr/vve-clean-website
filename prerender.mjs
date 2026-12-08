@@ -58,7 +58,10 @@ const PAGE_MODULES = {
   '/move-in-cleaning-london': 'src/pages/WorkBehindMoveInPage.tsx',
   '/commercial': 'src/pages/WorkBehindCommercialPage.tsx',
   '/booking': 'src/pages/BookingPage.tsx',
+  '/pricing': 'src/pages/WorkBehindPricingPage.tsx',
+  '/commercial-carpet-cleaning-london': 'src/pages/WorkBehindCommercialCarpetPage.tsx',
 };
+const AREA_MODULE = 'src/pages/WorkBehindAreaPage.tsx';
 /** A page chunk's stylesheets, including those of the shared chunks it imports. */
 function pageStyles(path) {
   const seen = new Set();
@@ -71,7 +74,7 @@ function pageStyles(path) {
     for (const file of entry.css ?? []) css.add(file);
     for (const child of entry.imports ?? []) visit(child);
   };
-  visit(PAGE_MODULES[path]);
+  visit(PAGE_MODULES[path] ?? (path.startsWith('/cleaning-') ? AREA_MODULE : undefined));
   return [...css];
 }
 // The first HTML response includes the after-builders price table, so its

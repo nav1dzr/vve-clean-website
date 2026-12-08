@@ -28,7 +28,8 @@ function WhatsAppIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-export default function Contact({ standalone = false, initialService }: { standalone?: boolean; initialService?: typeof SERVICE_OPTIONS[number] }) {
+// initialMessage is a fixed, code-owned starting note (never raw URL text), such as the commercial carpet headings.
+export default function Contact({ standalone = false, initialService, initialMessage = '' }: { standalone?: boolean; initialService?: typeof SERVICE_OPTIONS[number]; initialMessage?: string }) {
   const { ref, visible } = useReveal();
   // Server-rendered fields must not accept work before their handlers attach.
   const [interactive, setInteractive] = useState(false);
@@ -37,7 +38,7 @@ export default function Contact({ standalone = false, initialService }: { standa
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [service, setService] = useState<string>(initialService ?? '');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(initialMessage);
   const [subscribe, setSubscribe] = useState(false);
   const [honeypot, setHoneypot] = useState('');
   const [submitted, setSubmitted] = useState(false);
