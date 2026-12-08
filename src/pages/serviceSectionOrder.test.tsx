@@ -143,9 +143,10 @@ describe('Carpet page order', () => {
     expect(container.querySelectorAll('video')).toHaveLength(4);
   });
 
-  it('does not publish an unverified universal DBS claim', () => {
+  it('mentions DBS only through the owner-approved trust line', () => {
     const { container } = renderPage(<CarpetCleaningPage />, '/carpet-cleaning-london');
-    expect(container.textContent ?? '').not.toMatch(/DBS/);
+    expect(screen.getByText('DBS-checked cleaners')).toBeInTheDocument();
+    expect((container.textContent ?? '').split('DBS').length - 1).toBe(1);
   });
 
   it('keeps the carpet quote reachable and working', () => {

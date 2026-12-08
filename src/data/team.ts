@@ -16,10 +16,10 @@
 //   * `photo` must be a real file under /public. A member without a
 //     photograph renders their initials, never an empty grey box and never a
 //     stock face.
-//   * `dbsChecked` is per-person, not a site-wide claim. The repository
-//     already guards against a universal DBS claim
-//     (src/pages/CarpetCleaningPage.dbs.test.tsx), because DBS scope is a
-//     fact about individuals. Set it only for someone actually checked.
+//   * `dbsChecked` is per-person. The site-wide line "DBS-checked cleaners"
+//     in the quote calculator was confirmed by the owner on 8 Dec 2026 and
+//     is pinned by src/pages/CarpetCleaningPage.dbs.test.tsx. Still set this
+//     flag only for someone actually checked.
 //
 // Do not add a member until the details are confirmed. Placeholder people are
 // worse than no team section.
