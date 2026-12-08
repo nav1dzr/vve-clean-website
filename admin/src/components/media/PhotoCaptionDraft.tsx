@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { authFetch } from '../../lib/authFetch';
 
 type Wording = { title: string; altText: string };
 
-export default function PhotoCaptionDraft({ assetId, busy, onUse }: {
-  assetId: string;
+export default function PhotoCaptionDraft({ requestDraft, busy, onUse }: {
+  requestDraft: () => Promise<{ draft: Wording }>;
   busy: boolean;
   onUse: (draft: Wording) => void;
 }) {
@@ -18,9 +17,7 @@ export default function PhotoCaptionDraft({ assetId, busy, onUse }: {
     setError('');
     setDraft(null);
     try {
-      const result = await authFetch<{ draft: Wording }>('/api/search?resource=media&id=' + encodeURIComponent(assetId), {
-        method: 'POST', body: JSON.stringify({ action: 'draft-photo-caption' }),
-      });
+      const result = await requestDraft();
       setDraft(result.draft);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not generate a photo description.');

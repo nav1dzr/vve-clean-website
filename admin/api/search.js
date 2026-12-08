@@ -26,6 +26,10 @@ export default async function handler(req, res) {
   // Hobby project is at its route cap. Both handlers verify the same admin
   // token and validate their own request data before any provider action.
   const params = new URL(req.url, 'https://admin.local').searchParams;
+  if (params.get('resource') === 'sample-photo-wording') {
+    const { handleSamplePhoto } = await import('./_lib/samplePhotoPreview.js');
+    return handleSamplePhoto(req, res);
+  }
   // Provider callbacks use a verified raw-body signature and environment binding,
   // not a staff browser session. The handler is disabled until configured.
   if (params.get('resource') === 'media-mux-webhook') return mediaMuxWebhookHandler(req, res);

@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/photo-preview",
+      "destination": "/photo-preview/index.html"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
@@ -60,6 +64,7 @@
   ],
   "functions": {
     "api/search.js": {
+      "includeFiles": "tests/fixtures/media-upload-test/vve-media-test-photo.jpg",
       "maxDuration": 60
     },
     "api/invoices/*.js": {

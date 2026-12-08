@@ -65,6 +65,14 @@ export async function photoCaptionDraft(asset) {
       headers: { Accept: 'image/jpeg' }, redirect: 'error', signal,
     });
     const jpeg = await readJpeg(preview);
+    return await generatePhotoWording(jpeg, apiKey, signal);
+  } catch {
+    return { status: 502, body: { error: 'Could not read the photo preview. Try again or write your own.' } };
+  }
+}
+
+export async function generatePhotoWording(jpeg, apiKey, signal) {
+  try {
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST', redirect: 'error', signal,
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
@@ -83,6 +91,8 @@ export async function photoCaptionDraft(asset) {
     if (response.ok) {
       const draft = providerDraft(await response.json());
       if (draft) return { status: 200, body: { draft } };
+    } else {
+      console.warn('[photo wording] OpenAI request returned status', response.status);
     }
   } catch {
     // Errors may contain media URLs or provider details. Only return owner-facing wording.

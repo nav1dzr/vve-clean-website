@@ -1684,7 +1684,10 @@ function MetadataEditor({
         </select>
       </label>
       {asset.mediaType === "image" && asset.status === "ready" && asset.imageUrl && (
-        <PhotoCaptionDraft key={asset.id + asset.updatedAt} assetId={asset.id} busy={busy} onUse={chooseSuggestion} />
+        <PhotoCaptionDraft key={asset.id + asset.updatedAt} busy={busy} onUse={chooseSuggestion}
+          requestDraft={() => authFetch('/api/search?resource=media&id=' + encodeURIComponent(asset.id), {
+            method: 'POST', body: JSON.stringify({ action: 'draft-photo-caption' }),
+          })} />
       )}
       <section aria-label="Suggested wording" className="mt-5 rounded-xl border border-sky-200 bg-white p-4">
         <h3 className="font-semibold text-navy-950">Start with a suggestion</h3>
