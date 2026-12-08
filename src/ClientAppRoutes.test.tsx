@@ -13,7 +13,7 @@ const gate = vi.hoisted(() => {
   const ready = new Promise<void>(done => { resolve = done; });
   return { ready, resolve };
 });
-vi.mock('./pages/ContactPage', async () => {
+vi.mock('./pages/WorkBehindContactPage', async () => {
   await gate.ready;
   return { default: () => <main id="main-content"><h1>Contact page ready</h1><section id="quote">Request a clean</section></main> };
 });

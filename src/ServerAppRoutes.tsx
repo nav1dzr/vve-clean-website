@@ -21,7 +21,7 @@ import HowWeCleanSofasPage from './pages/HowWeCleanSofasPage';
 import HowWeCleanEndOfTenancyPage from './pages/HowWeCleanEndOfTenancyPage';
 import NotFoundPage from './pages/NotFoundPage';
 import AboutPage from './pages/AboutPage';
-import ContactPage from './pages/ContactPage';
+import ContactPage from './pages/WorkBehindContactPage';
 import FaqPage from './pages/FaqPage';
 import AppRoutes from './AppRoutes';
 

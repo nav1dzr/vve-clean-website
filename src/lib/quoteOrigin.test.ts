@@ -14,6 +14,8 @@ describe('rememberQuoteOrigin', () => {
     ['/end-of-tenancy-cleaning-london', '/end-of-tenancy-cleaning-london#quote'],
     ['/after-builders-cleaning-london', '/after-builders-cleaning-london#quote'],
     ['/commercial-carpet-cleaning-london', '/commercial-carpet-cleaning-london#quote'],
+    // The Move-in page hosts the move-in calculator, so editing a move-in booking returns there.
+    ['/move-in-cleaning-london', '/move-in-cleaning-london#quote'],
     ['/leaflet', '/leaflet#quote'],
     ['/', '/#quote'],
   ])('records %s and returns %s', (path, expected) => {

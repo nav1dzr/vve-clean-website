@@ -141,7 +141,7 @@ export default function WorkBehindCommercialPage() {
               <div className="wbs-routes">
                 <a className="wb-btn" href={WA_COMMERCIAL} target="_blank" rel="noopener noreferrer" data-track-location="commercial_enquiry_whatsapp">Request a site visit on WhatsApp</a>
                 <a className="wb-btn wb-btn--line" href={EMAIL} data-track-location="commercial_enquiry_email">Email your requirements</a>
-                <Link className="wb-btn wb-btn--line" to="/contact?service=commercial">Use the enquiry form</Link>
+                <Link className="wb-btn wb-btn--line" to="/contact?service=commercial#enquiry">Use the enquiry form</Link>
                 <a className="wb-last__tel" href={WB_PHONE_HREF}>{WB_PHONE_DISPLAY}</a>
                 <p className="wb-cap">The email opens with a short list of headings to fill in.</p>
               </div>

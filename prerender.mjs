@@ -60,6 +60,7 @@ const PAGE_MODULES = {
   '/booking': 'src/pages/BookingPage.tsx',
   '/pricing': 'src/pages/WorkBehindPricingPage.tsx',
   '/commercial-carpet-cleaning-london': 'src/pages/WorkBehindCommercialCarpetPage.tsx',
+  '/contact': 'src/pages/WorkBehindContactPage.tsx',
 };
 const AREA_MODULE = 'src/pages/WorkBehindAreaPage.tsx';
 /** A page chunk's stylesheets, including those of the shared chunks it imports. */

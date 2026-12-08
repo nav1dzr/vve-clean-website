@@ -105,7 +105,7 @@ export default function WorkBehindCommercialCarpetPage() {
               </div>
               <div className="wbs-routes">
                 <a className="wb-btn" href={WA} target="_blank" rel="noopener noreferrer" data-track-location="commercial_carpet_enquiry_whatsapp">Request a site visit on WhatsApp</a>
-                <Link className="wb-btn wb-btn--line" to="/contact?service=commercial_carpet">Use the enquiry form</Link>
+                <Link className="wb-btn wb-btn--line" to="/contact?service=commercial_carpet#enquiry">Use the enquiry form</Link>
                 <a className="wb-btn wb-btn--line" href={EMAIL} data-track-location="commercial_carpet_enquiry_email">Email your requirements</a>
                 <a className="wb-last__tel" href={WB_PHONE_HREF}>{WB_PHONE_DISPLAY}</a>
                 <p className="wb-cap">The form and the email both start with the headings above, so nothing gets missed.</p>

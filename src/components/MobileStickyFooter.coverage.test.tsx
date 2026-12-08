@@ -63,6 +63,7 @@ const INTENTIONAL_SUPPRESSIONS: Record<string, RegExp> = {
   'WorkBehindCommercialPage.tsx': /<WbDock quoteHref="#enquiry"/,
   'WorkBehindCommercialCarpetPage.tsx': /<WbDock quoteHref="#enquiry"/,
   'WorkBehindPricingPage.tsx': /<WbDock quoteHref="#services"/,
+  'WorkBehindContactPage.tsx': /<WbDock quoteHref="#enquiry"/,
   'WorkBehindAreaPage.tsx': /<WbDock quoteHref="#area-services"[\s\S]*<WbDock quoteHref="#postcode"/,
 };
 

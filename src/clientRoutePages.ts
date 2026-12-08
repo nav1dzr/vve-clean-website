@@ -27,7 +27,7 @@ const loaders = {
   HowWeCleanEndOfTenancyPage: () => import('./pages/HowWeCleanEndOfTenancyPage'),
   NotFoundPage: () => import('./pages/NotFoundPage'),
   AboutPage: () => import('./pages/AboutPage'),
-  ContactPage: () => import('./pages/ContactPage'),
+  ContactPage: () => import('./pages/WorkBehindContactPage'),
   FaqPage: () => import('./pages/FaqPage'),
 };
 
