@@ -27,18 +27,25 @@ function renderCalc(mode: 'all-services' | 'carpet' | 'upholstery') {
 }
 
 describe('service trust copy', () => {
-  it('does not publish a universal DBS claim on carpet or sofa pages', () => {
+  // Owner-confirmed on 8 Dec 2026: every cleaner who attends is DBS-checked.
+  // Only the exact approved line may appear; any other DBS wording fails.
+  const APPROVED_DBS_LINE = 'DBS-checked cleaners';
+
+  it('shows only the approved DBS line on carpet and sofa pages', () => {
     const carpet = renderPage(<CarpetCleaningPage />, '/carpet-cleaning-london');
-    expect(carpet.container.textContent ?? '').not.toMatch(/DBS/);
+    expect(screen.getByText(APPROVED_DBS_LINE)).toBeInTheDocument();
+    expect((carpet.container.textContent ?? '').split('DBS').length - 1).toBe(1);
     carpet.unmount();
     const sofa = renderPage(<SofaCleaningPage />, '/sofa-cleaning-london');
-    expect(sofa.container.textContent ?? '').not.toMatch(/DBS/);
+    expect(screen.getByText(APPROVED_DBS_LINE)).toBeInTheDocument();
+    expect((sofa.container.textContent ?? '').split('DBS').length - 1).toBe(1);
   });
 
   it.each(['all-services', 'carpet', 'upholstery'] as const)('%s calculator uses service-neutral trust items', (mode) => {
     renderCalc(mode);
     for (const item of [
       '£5m public liability insurance',
+      'DBS-checked cleaners',
       'Clear scope before work starts',
       'Published prices for standard services',
       'No payment to send a request',

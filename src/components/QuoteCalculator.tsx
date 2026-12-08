@@ -306,6 +306,9 @@ function CarpetItemRows({
 
 const TRUST_ITEMS = [
   '£5m public liability insurance',
+  // Owner-confirmed on 8 Dec 2026 that every cleaner who attends is DBS-checked.
+  // Keep this exact wording; tests allow no other DBS phrasing.
+  'DBS-checked cleaners',
   'Clear scope before work starts',
   'Published prices for standard services',
   'No payment to send a request',

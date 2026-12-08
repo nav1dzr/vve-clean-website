@@ -70,8 +70,8 @@ describe('AboutPage — team and trust', () => {
     expect(screen.getByText(/£5m public liability/i)).toBeInTheDocument();
   });
 
-  // DBS scope is a per-person fact; the repo already guards against a
-  // site-wide claim on the service pages.
+  // The only site-wide DBS wording is the owner-approved calculator line
+  // (see CarpetCleaningPage.dbs.test.tsx); the About page adds none.
   it('makes no blanket DBS or staff-credential claim', () => {
     const { container } = renderAbout();
     expect(container.textContent ?? '').not.toMatch(/DBS/);
