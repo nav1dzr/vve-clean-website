@@ -4,6 +4,7 @@ import { authFetch } from '../lib/authFetch';
 import { useAuth } from '../auth/useAuth';
 import { enquiryDetailsPath, type Enquiry, type EnquiryBookingContext } from '../types/enquiry';
 import EnquiryBookingDraft from '../components/EnquiryBookingDraft';
+import QuotationSourceActions from '../components/QuotationSourceActions';
 const statuses = ['new', 'contacted', 'qualified', 'closed'];
 const field = 'min-h-11 rounded-lg border border-silver-300 bg-white p-3 text-navy-950';
 export default function EnquiriesPage() {
@@ -68,7 +69,8 @@ export default function EnquiriesPage() {
       <div><h2 className="text-lg font-semibold">{row.full_name}</h2><p className="text-sm text-navy-700">{new Date(row.created_at).toLocaleString('en-GB')} · {row.service || 'Service not selected'}</p></div>
       <div className="flex flex-wrap gap-4"><a className="break-all text-sky-700 underline" href={`mailto:${encodeURIComponent(row.email)}`}>{row.email}</a>{row.phone && <a className="text-sky-700 underline" href={`tel:${row.phone.replace(/[^+\d]/g, '')}`}>{row.phone}</a>}</div>
       <p className="whitespace-pre-wrap break-words">{row.message}</p>
-      {admin?.id && <div>
+      {admin?.id && <div className="flex flex-wrap items-center gap-3">
+        {!editingId && <QuotationSourceActions requestId={row.id} />}
         {selectedId === row.id && linkedBooking
           ? <Link className="font-semibold text-sky-700 underline" to={'/bookings/' + linkedBooking.id}>Open linked booking {linkedBooking.reference || ''}</Link>
           : <button type="button" disabled={busy || !!editingId} className={field + ' font-semibold disabled:opacity-50'}

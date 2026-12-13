@@ -65,6 +65,31 @@ describe('InvoiceEditorPage', () => {
     expect(screen.getByLabelText('Payment terms')).toHaveValue('Payment is due on the cleaning day.');
   });
 
+  it('opens an editable invoice using only the accepted option and its original prices', async () => {
+    authFetchMock.mockResolvedValue({ quotation: {
+      id: 'q-1', bookingId: null, bookingRef: null, reference: 'VVE-Q-0001', status: 'accepted', acceptedOption: 1,
+      document: { customerName: 'Example Offices', customerEmail: 'accounts@example.invalid', address: 'Example House',
+        terms: 'Payment within 30 days.', options: [
+          { name: 'One floor', items: [{ description: 'Unused alternative', quantity: 1, unitPence: 900 }] },
+          { name: 'Both floors', items: [{ description: 'Meeting room upholstery', quantity: 2, unitPence: 12525 }] },
+        ] },
+    } });
+    renderEditor(['/invoices/new?quotationId=q-1']);
+    expect(await screen.findByDisplayValue('Meeting room upholstery')).toBeInTheDocument();
+    expect(screen.getByLabelText('Qty')).toHaveValue('2');
+    expect(screen.getByLabelText('Unit price (£)')).toHaveValue('125.25');
+    expect(screen.queryByDisplayValue('Unused alternative')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Payment terms')).toHaveValue('Payment within 30 days.');
+    expect(authFetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  });
+
+  it('keeps the invoice editor closed until the customer’s choice is recorded', async () => {
+    authFetchMock.mockResolvedValue({ quotation: { status: 'sent', acceptedOption: null, document: { options: [] } } });
+    renderEditor(['/invoices/new?quotationId=q-2']);
+    expect(await screen.findByText(/record which quotation option/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
+  });
+
   it('prefills customer and a single line item from the booking when ?bookingId= is present', async () => {
     authFetchMock.mockResolvedValue({
       id: 'booking-1', fullName: 'Jane Doe', email: 'jane@example.com', phone: '07700900000',

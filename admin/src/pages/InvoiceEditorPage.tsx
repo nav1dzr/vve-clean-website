@@ -3,6 +3,8 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { authFetch, ApiError } from '../lib/authFetch';
 import type { InvoiceDetail, InvoiceDraftInput } from '../types/invoice';
 import type { BookingDetail } from '../types/booking';
+import type { Quotation } from '../types/quotation';
+import { quotationUrl } from '../lib/quotation';
 import type { CustomerDetail } from '../types/customer';
 import InvoiceItemsForm, { emptyFormValue, type InvoiceItemsFormValue } from '../components/InvoiceItemsForm';
 import ErrorState from '../components/ErrorState';
@@ -29,19 +31,50 @@ type PrefillState =
 // billingCustomerId — it never invents line items.
 export default function InvoiceEditorPage() {
   const [searchParams] = useSearchParams();
+  const quotationId = searchParams.get('quotationId');
   const bookingId = searchParams.get('bookingId');
   const customerId = searchParams.get('customerId');
   const navigate = useNavigate();
   const { admin } = useAuth();
-  const documentKey = bookingId ? 'booking:' + bookingId : customerId ? 'customer:' + customerId : 'new';
+  const documentKey = quotationId ? 'quotation:' + quotationId : bookingId ? 'booking:' + bookingId : customerId ? 'customer:' + customerId : 'new';
   const recovery = admin ? { userId: admin.id, documentKey, baseVersion: 'new' } : undefined;
-  const [prefill, setPrefill] = useState<PrefillState>(bookingId || customerId ? { status: 'loading' } : { status: 'none' });
+  const [prefill, setPrefill] = useState<PrefillState>(quotationId || bookingId || customerId ? { status: 'loading' } : { status: 'none' });
   const [submitting, setSubmitting] = useState(false);
   const [prefillRetry, setPrefillRetry] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    if (quotationId) {
+      setPrefill({ status: 'loading' });
+      authFetch<{ quotation: Quotation }>(quotationUrl({ id: quotationId }))
+        .then(({ quotation }) => {
+          if (cancelled) return;
+          const selected = quotation.acceptedOption;
+          const option = selected != null ? quotation.document.options[selected] : null;
+          if (quotation.status !== 'accepted' || !option || !option.items.length || option.items.some(item => item.unitPence === null)) {
+            setPrefill({ status: 'error', message: 'Record which quotation option the customer accepted before preparing an invoice.' });
+            return;
+          }
+          const doc = quotation.document;
+          setPrefill({
+            sourceKey: 'quotation:' + quotationId, status: 'ready', bookingId: quotation.bookingId,
+            bookingRefSnapshot: quotation.bookingRef,
+            value: emptyFormValue({
+              customer: { name: doc.customerName, email: doc.customerEmail, phone: '', address: doc.address, postcode: '' },
+              items: option.items.map((item, index) => ({
+                key: 'quoted-' + index, description: item.description, quantity: item.quantity,
+                unitPrice: Number(item.unitPence) / 100, lineDiscount: 0,
+              })),
+              poReference: quotation.bookingRef || '',
+              customerNotes: 'Quotation ' + quotation.reference + ' · ' + option.name,
+              ...(doc.terms ? { paymentTerms: doc.terms } : {}),
+            }),
+          });
+        })
+        .catch(err => { if (!cancelled) setPrefill({ status: 'error', message: err instanceof ApiError ? err.message : 'Could not load the accepted quotation.' }); });
+      return () => { cancelled = true; };
+    }
     if (bookingId) {
       setPrefill({ status: 'loading' });
       authFetch<BookingDetail>(`/api/bookings/${bookingId}`)
@@ -97,7 +130,7 @@ export default function InvoiceEditorPage() {
       setPrefill({ status: 'none' });
     }
     return () => { cancelled = true; };
-  }, [bookingId, customerId, prefillRetry]);
+  }, [quotationId, bookingId, customerId, prefillRetry]);
 
   async function handleSubmit(input: InvoiceDraftInput) {
     setSubmitting(true);
@@ -128,13 +161,16 @@ export default function InvoiceEditorPage() {
       </Link>
       <h1 className="mb-4 font-semibold text-xl text-navy-950">New invoice</h1>
 
-      {bookingId && prefill.status === 'ready' && prefill.sourceKey === documentKey && (
-        <BookingBalancePaymentNotice bookingId={bookingId} accountId={admin?.id} />
+      {quotationId && prefill.status === 'ready' && prefill.sourceKey === documentKey && (
+        <p className="mb-4 rounded-lg bg-sky-50 p-3 text-sm text-navy-900">Prefilled from the accepted quotation. Check the billing details and any payments already received before saving this draft.</p>
+      )}
+      {prefill.status === 'ready' && prefill.bookingId && prefill.sourceKey === documentKey && (
+        <BookingBalancePaymentNotice bookingId={prefill.bookingId} accountId={admin?.id} />
       )}
 
       {prefill.status === 'loading' && <CardListSkeleton count={1} />}
       {prefill.status === 'error' && <ErrorState message={prefill.message} onRetry={() => setPrefillRetry((attempt) => attempt + 1)} />}
-      {((prefill.status === 'none' && !bookingId && !customerId) || (prefill.status === 'ready' && prefill.sourceKey === documentKey)) && (
+      {((prefill.status === 'none' && !quotationId && !bookingId && !customerId) || (prefill.status === 'ready' && prefill.sourceKey === documentKey)) && (
         <InvoiceItemsForm
           key={(admin?.id || '') + ':' + documentKey}
           recovery={recovery}

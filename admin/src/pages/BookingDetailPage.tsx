@@ -11,6 +11,7 @@ import StatusControl from '../components/StatusControl';
 import BalanceControl from '../components/BalanceControl';
 import InternalNotesSection from '../components/InternalNotesSection';
 import BookingInvoicesSection from '../components/BookingInvoicesSection';
+import QuotationSourceActions from '../components/QuotationSourceActions';
 import CompletionReportsSection from '../components/CompletionReportsSection';
 import BookingCustomerSection from '../components/BookingCustomerSection';
 import BookingJourneyPanel from '../components/BookingJourneyPanel';
@@ -201,6 +202,8 @@ function BookingDetailContent({ id }: { id: string | undefined }) {
           </p>
         </div>
       )}
+
+      <div className="mb-4"><QuotationSourceActions bookingId={b.id} /></div>
 
       {workflowManaged ? (
         <p className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-navy-800">
