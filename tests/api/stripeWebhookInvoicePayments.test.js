@@ -144,43 +144,200 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-describe('stripe-webhook — an invoice payment is not a booking', () => {
-  it('acknowledges an invoice paid by Payment Link without a booking, alert or event claim', async () => {
-    const res = await deliver(invoicePayment());
-
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.body)).toEqual({ received: true, ignored: 'not_a_website_booking' });
+describe('stripe-webhook — standalone Stripe Payment Link receipts', () => {
+  function expectNoBookingEffects() {
     expect(db.tables.bookings).toHaveLength(0);
     expect(db.tables.customers).toHaveLength(0);
-    expect(db.tables.processed_stripe_events).toHaveLength(0);
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+    expect(db.tables.booking_journey_events).toHaveLength(0);
+    expect(db.tables.booking_journey_messages).toHaveLength(0);
+    expect(db.tables.booking_measurement_outbox || []).toHaveLength(0);
     expect(sendMailMock).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
-  });
+    expect(fetch.mock.calls).toHaveLength(telegramAlerts().length);
+  }
 
-  it('stays ignored when Stripe delivers the same invoice payment again', async () => {
-    await deliver(invoicePayment());
-    const repeat = await deliver(invoicePayment());
+  function receiptText() {
+    expect(telegramAlerts()).toHaveLength(1);
+    return JSON.parse(telegramAlerts()[0][1].body).text;
+  }
 
-    expect(repeat.statusCode).toBe(200);
-    expect(db.tables.bookings).toHaveLength(0);
-    expect(sendMailMock).not.toHaveBeenCalled();
-    expect(telegramAlerts()).toHaveLength(0);
-  });
-
-  it.each([
-    ['a Payment Link that carries booking-like metadata', { payment_link: 'plink_test', metadata: WEBSITE_META }],
-    ['a checkout with no metadata at all', { payment_link: null, metadata: null }],
-    ['a checkout with unrelated metadata', { payment_link: null, metadata: { invoice_number: 'INV-0042', order: 'abc' } }],
-    ['a checkout with only blank booking fields', { payment_link: null, metadata: { booking_ref: '', confirmation_token: ' ', service: '', fullName: '' } }],
-  ])('ignores %s', async (_label, overrides) => {
+  it('sends a receipt using the verified currency and amount, payer, invoice number and Stripe reference', async () => {
     const event = invoicePayment();
-    Object.assign(event.data.object, overrides);
+    Object.assign(event.data.object, {
+      amount_total: 18574,
+      metadata: { price: '999', deposit: '30', invoice_number: 'INV-0042' },
+      customer_details: { name: 'A & B <London>' },
+    });
     const res = await deliver(event);
 
     expect(res.statusCode).toBe(200);
-    expect(db.tables.bookings).toHaveLength(0);
-    expect(sendMailMock).not.toHaveBeenCalled();
+    expect(JSON.parse(res.body)).toEqual({ received: true });
+    const text = receiptText();
+    expect(text).toContain('£185.74');
+    const payload = JSON.parse(telegramAlerts()[0][1].body);
+    expect(payload.reply_markup.inline_keyboard[0][0]).toEqual({
+      text: 'View payment in Stripe', url: 'https://dashboard.stripe.com/test/payments/pi_test_invoice',
+    });
+    if (payload.parse_mode === 'HTML') expect(text).toContain('A &amp; B &lt;London&gt;');
+    else {
+      expect(payload.parse_mode).toBeUndefined();
+      expect(text).toContain('A & B <London>');
+    }
+    expect(text).toContain('INV-0042');
+    expect(text).toMatch(/(?:pi|cs)_test_invoice/);
+    expect(text).not.toMatch(/£30|999|deposit paid|new booking/i);
+    expectNoBookingEffects();
+  });
+
+  it('accepts a locally signed Stripe fixture and rejects an altered body before Telegram', async () => {
+    const { default: Stripe } = await vi.importActual('stripe');
+    const { webhooks } = new Stripe('sk_test_local_fixture');
+    const body = JSON.stringify(invoicePayment());
+    const secret = 'whsec_local_fixture';
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', secret);
+    const signature = webhooks.generateTestHeaderString({ payload: body, secret });
+    constructEventMock.mockImplementation((...args) => webhooks.constructEvent(...args));
+    const request = (payload) => ({
+      method: 'POST', headers: { 'stripe-signature': signature },
+      on(event, cb) { if (event === 'data') cb(Buffer.from(payload)); if (event === 'end') cb(); },
+    });
+    const rejected = makeRes();
+    await handler(request(body + ' '), rejected);
+    expect(rejected.statusCode).toBe(400);
     expect(telegramAlerts()).toHaveLength(0);
+    const accepted = makeRes();
+    await handler(request(body), accepted);
+    expect(accepted.statusCode).toBe(200);
+    expect(receiptText()).toContain('£185');
+    expectNoBookingEffects();
+  });
+
+  it('still sends an identifiable receipt when there is no payer or invoice metadata', async () => {
+    const event = invoicePayment();
+    Object.assign(event.data.object, { metadata: null, customer_details: null });
+    expect((await deliver(event)).statusCode).toBe(200);
+    const text = receiptText();
+    expect(text).toContain('£185');
+    expect(text).toMatch(/(?:pi|cs)_test_invoice/);
+    expect(text).not.toMatch(/\bundefined\b|\bnull\b/i);
+    expectNoBookingEffects();
+  });
+
+  it('keeps a £30 Payment Link with booking-like metadata separate from an agreed deposit', async () => {
+    const event = invoicePayment();
+    Object.assign(event.data.object, { amount_total: 3000, metadata: WEBSITE_META });
+    expect((await deliver(event)).statusCode).toBe(200);
+    const text = receiptText();
+    expect(text).toContain('£30');
+    expect(text).not.toMatch(/deposit paid|new booking|booking confirmed/i);
+    expectNoBookingEffects();
+  });
+
+  it('handles a standalone link carrying journey metadata strictly as a Payment Link', async () => {
+    const event = invoicePayment();
+    event.data.object.metadata = { journey: 'v1', booking_id: BOOKING_ID, payment_kind: 'deposit' };
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(receiptText()).toContain('£185');
+    expectNoBookingEffects();
+  });
+
+  it('keeps Stripe test-mode events out of production alerts', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect((await deliver(invoicePayment())).statusCode).toBe(200);
+    expect(telegramAlerts()).toHaveLength(0);
+    expectNoBookingEffects();
+  });
+
+  it('avoids a second notification after Telegram delivery is uncertain', async () => {
+    fetch.mockRejectedValueOnce(new Error('Connection lost before receiving Telegram response'));
+    const event = invoicePayment();
+    expect((await deliver(event)).statusCode).toBe(503);
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(telegramAlerts()).toHaveLength(1);
+    expectNoBookingEffects();
+  });
+
+  it('recognises a zero-decimal charge in its original currency', async () => {
+    const event = invoicePayment();
+    Object.assign(event.data.object, { amount_total: 18500, currency: 'jpy' });
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(receiptText().replaceAll(',', '')).toMatch(/(?:JPY|[¥￥])\s*18500|18500\s*JPY/i);
+    expectNoBookingEffects();
+  });
+
+  it('sends once for a paid session across retries and a separate async success event', async () => {
+    const event = invoicePayment();
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect((await deliver({ ...event, id: 'evt_async_invoice', type: 'checkout.session.async_payment_succeeded' })).statusCode).toBe(200);
+    expect(telegramAlerts()).toHaveLength(1);
+    expectNoBookingEffects();
+  });
+
+  it('waits for verified success on a delayed payment', async () => {
+    const event = invoicePayment();
+    event.data.object.payment_status = 'unpaid';
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(telegramAlerts()).toHaveLength(0);
+
+    event.data.object.payment_status = 'paid';
+    expect((await deliver({ ...event, id: 'evt_later', type: 'checkout.session.async_payment_succeeded' })).statusCode).toBe(200);
+    expect(receiptText()).toContain('£185');
+    expectNoBookingEffects();
+  });
+
+  it('records each separate payment made on the same reusable link', async () => {
+    const first = invoicePayment();
+    const second = invoicePayment();
+    second.id = 'evt_second_payment';
+    second.data.object.id = 'cs_test_second_invoice';
+    second.data.object.payment_intent = 'pi_test_second_invoice';
+    expect((await deliver(first)).statusCode).toBe(200);
+    expect((await deliver(second)).statusCode).toBe(200);
+    expect(telegramAlerts()).toHaveLength(2);
+    expectNoBookingEffects();
+  });
+
+  it.each([
+    ['link creation', 'payment_link.created', { id: 'plink_test_invoice', object: 'payment_link' }],
+    ['async failure', 'checkout.session.async_payment_failed', { payment_status: 'unpaid' }],
+    ['expired checkout', 'checkout.session.expired', { payment_status: 'unpaid' }],
+    ['unpaid checkout', 'checkout.session.completed', { payment_status: 'unpaid' }],
+    ['subscription', 'checkout.session.completed', { mode: 'subscription' }],
+    ['zero amount', 'checkout.session.completed', { amount_total: 0 }],
+    ['missing amount', 'checkout.session.completed', { amount_total: null }],
+    ['negative amount', 'checkout.session.completed', { amount_total: -85 }],
+    ['fractional minor units', 'checkout.session.completed', { amount_total: 1.5 }],
+    ['a checkout without a link or booking', 'checkout.session.completed', { payment_link: null, metadata: null }],
+    ['unrelated checkout metadata', 'checkout.session.completed', { payment_link: null, metadata: { invoice_number: 'INV-0042' } }],
+  ])('keeps %s silent', async (_label, type, overrides) => {
+    const event = invoicePayment();
+    event.type = type;
+    Object.assign(event.data.object, overrides);
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(telegramAlerts()).toHaveLength(0);
+    expectNoBookingEffects();
+  });
+
+  it('requests a retry when Telegram explicitly rejects the send, and delivers once on recovery', async () => {
+    fetch.mockResolvedValueOnce({ ok: false, status: 429, text: async () => '', json: async () => ({ ok: false, error_code: 429 }) });
+    const event = invoicePayment();
+    expect((await deliver(event)).statusCode).toBe(503);
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(telegramAlerts()).toHaveLength(2); // one rejection, one accepted receipt
+    expectNoBookingEffects();
+  });
+
+  it('requests a retry without delivering when the database cannot claim a receipt', async () => {
+    const table = db.from.bind(db);
+    db.from = (name) => {
+      if (name === 'processed_stripe_events') return { insert: async () => ({ error: { code: 'unavailable' } }) };
+      return table(name);
+    };
+    expect((await deliver(invoicePayment())).statusCode).toBe(503);
+    expect(telegramAlerts()).toHaveLength(0);
+    expectNoBookingEffects();
   });
 });
 

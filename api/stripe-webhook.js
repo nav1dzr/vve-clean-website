@@ -1,4 +1,5 @@
 import { rejectUnsafePreview, isHostedPreview } from './_lib/previewIsolation.js';
+import { deliverPaymentLinkAlert, paymentLinkAlertText, paymentLinkKeyboard } from './_lib/paymentLinkAlert.js';
 import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
 import { createClient } from '@supabase/supabase-js';
@@ -412,7 +413,7 @@ async function sendToGoogleSheets(meta, bookingRef, session) {
   console.log('[sheets] Google Sheets save success');
 }
 
-async function sendTelegram(text) {
+async function sendTelegram(text, keyboard) {
   const token  = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) {
@@ -422,7 +423,10 @@ async function sendTelegram(text) {
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+    body: JSON.stringify({
+      chat_id: chatId, text, parse_mode: 'HTML',
+      reply_markup: keyboard,
+    }),
   });
   if (!res.ok) {
     await res.text();
@@ -586,6 +590,27 @@ export default async function handler(req, res) {
     res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ error: 'Only test-mode events for the isolated booking journey are accepted in previews.' }));
   }
+  // Dashboard and invoice Payment Links share this endpoint with booking deposits.
+  // A link can even carry booking-like metadata. Keep it out of both booking paths.
+  if (journeyObject.payment_link) {
+    const successEvent = event.type === 'checkout.session.completed'
+      || event.type === 'checkout.session.async_payment_succeeded';
+    const productionTest = process.env.VERCEL_ENV === 'production' && event.livemode === false;
+    const alert = successEvent && !productionTest && paymentLinkAlertText(journeyObject, event.livemode === false);
+    if (alert) {
+      try {
+        if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) throw new Error('Missing Telegram configuration');
+        const keyboard = paymentLinkKeyboard(journeyObject, event.livemode === false);
+        await deliverPaymentLinkAlert(getSupabase(), journeyObject, alert, text => sendTelegram(escHtml(text), keyboard));
+      } catch (error) {
+        console.error('[webhook] Payment Link Telegram alert requires attention:', operationalErrorCode(error));
+        res.writeHead(503);
+        return res.end('Payment notification pending');
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ received: true }));
+  }
   if (journeyObject.metadata?.journey === 'v1') {
     const journeyDb = getSupabase();
     if (!journeyDb) { res.writeHead(503); return res.end('Booking database unavailable'); }
@@ -622,11 +647,7 @@ export default async function handler(req, res) {
   const session = event.data.object;
   const meta    = session.metadata || {};
 
-  // ── Payments that are not website deposits never create a booking ──────────
-  // An invoice paid through a Stripe Payment Link (or any other checkout in the
-  // same Stripe account) is acknowledged and left alone: no booking row, no
-  // event claim, no email, Telegram or sheet entry. Returning 200 stops Stripe
-  // retrying; a repeat delivery takes this same path.
+  // Other checkouts without website booking details have no booking effects.
   if (!isWebsiteDepositCheckout(session)) {
     console.log('[webhook] ignoring checkout that is not a website booking deposit');
     res.writeHead(200, { 'Content-Type': 'application/json' });
