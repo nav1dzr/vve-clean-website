@@ -28,6 +28,26 @@ describe('formal quotation PDF', () => {
     expect(text).not.toContain('internal-only-sentinel');
   });
 
+  it('shows the commercial scope before the price breakdown and keeps acceptance separate from agreeing a date', async () => {
+    const data = {
+      customerName: 'Alder House Management', address: 'Alder House, London', service: 'Communal carpet cleaning',
+      scope: 'Clean the entrance hall and three communal landings.', terms: '',
+      options: [{ name: 'Communal areas', items: [
+        { description: 'Entrance hall carpet', quantity: 1, unitPence: 14000 },
+        { description: 'Landing carpets', quantity: 3, unitPence: 4500 },
+      ] }],
+    };
+    const pdf = await renderQuotationPdf(sample(data));
+    const text = extractPdfText(pdf);
+    expect(pageCount(pdf)).toBe(1);
+    expect(text).toContain('£275.00');
+    expect(text).toContain('£135.00');
+    expect(text.indexOf('Work included')).toBeGreaterThan(-1);
+    expect(text.indexOf('Price breakdown')).toBeGreaterThan(text.indexOf('Work included'));
+    expect(text).toContain('agree the date and final details');
+    expect(text).not.toContain('Terms');
+  });
+
   it('keeps issued PDF bytes stable when sent and when acceptance is recorded', async () => {
     const quotation = sample();
     const original = await renderQuotationPdf(quotation);

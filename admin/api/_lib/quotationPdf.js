@@ -4,15 +4,18 @@ import { drawPdfBrand, plainPdfText, wrapPdfLines } from './documentPdfBrand.js'
 import { quotationLinePence, quotationOptionPence } from '../../shared/quotationMoney.js';
 
 const LEFT = 44;
-const BOTTOM = 759;
-const NAVY = '#102d49';
-const BLUE = '#1268d9';
-const MUTED = '#4c6274';
-const INK = '#20384c';
-const RULE = '#d4e0e9';
-const PALE = '#edf5fc';
+const BOTTOM = 754;
+const PAPER = '#fdfbf7';
+const NAVY = '#153349';
+const INK = '#283a40';
+const MUTED = '#4f6064';
+const BLUE = '#125d92';
+const RULE = '#d8d9cf';
+const SAND = '#f2ead9';
+const SKY = '#e7f1f1';
 const REGULAR = 'Helvetica';
 const BOLD = 'Helvetica-Bold';
+const DISPLAY = 'Times-Roman';
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'Europe/London' });
 
@@ -32,8 +35,6 @@ export async function renderQuotationPdf(quotation) {
   const draft = quotation.status === 'draft';
   const company = getBusinessSettings();
   const reference = quotation.reference;
-  // Metadata follows the saved issue date so downloads of an issued version
-  // stay byte-for-byte equivalent after it is emailed or accepted.
   const stamp = new Date(quotation.issuedAt || quotation.createdAt);
   const pdf = new PDFDocument({
     size: 'A4', margin: 0, bufferPages: true, compress: false,
@@ -42,7 +43,7 @@ export async function renderQuotationPdf(quotation) {
   });
   const chunks = [];
   const result = new Promise((resolve, reject) => {
-    pdf.on('data', data => chunks.push(data));
+    pdf.on('data', chunk => chunks.push(chunk));
     pdf.on('error', reject);
     pdf.on('end', () => resolve(Buffer.concat(chunks)));
   });
@@ -50,154 +51,178 @@ export async function renderQuotationPdf(quotation) {
   const width = right - LEFT;
   let y = 0;
 
-  function text(value, x, top, size = 10, color = INK, font = REGULAR) {
+  function text(value, x, top, size = 11, color = INK, font = REGULAR) {
     pdf.font(font).fontSize(size).fillColor(color).text(plainPdfText(value), x, top, { lineBreak: false });
   }
   function rightText(value, x, top, size, color, font = REGULAR) {
     pdf.font(font).fontSize(size);
     text(value, x - pdf.widthOfString(value), top, size, color, font);
   }
-  function lines(value, available, size = 10, font = REGULAR) {
+  function lines(value, available, size, font = REGULAR) {
     pdf.font(font).fontSize(size);
     return wrapPdfLines(pdf, value, available);
   }
-  function rule(top) {
-    pdf.lineWidth(0.65).strokeColor(RULE).moveTo(LEFT, top).lineTo(right, top).stroke();
+  function rule(top, x = LEFT, end = right, colour = RULE) {
+    pdf.lineWidth(0.65).strokeColor(colour).moveTo(x, top).lineTo(end, top).stroke();
+  }
+  function paper() {
+    pdf.rect(0, 0, pdf.page.width, pdf.page.height).fill(PAPER);
   }
   function pageBreak() {
     pdf.addPage();
-    text(company.tradingName, LEFT, 36, 12, BLUE, BOLD);
+    paper();
+    text(company.tradingName, LEFT, 35, 14, NAVY, DISPLAY);
     rightText((draft ? 'Draft quotation' : 'Quotation') + '  /  ' + reference, right, 38, 9, MUTED);
-    rule(61);
-    y = 79;
+    rule(60);
+    y = 80;
   }
   function ensure(height) {
     if (y + height > BOTTOM) pageBreak();
   }
-  function body(value, size = 10, color = INK, font = REGULAR, leading = 14) {
-    for (const line of lines(value, width, size, font)) {
-      ensure(leading);
-      text(line, LEFT, y, size, color, font);
-      y += leading;
-    }
-  }
-  function section(title, content) {
-    if (!content?.trim()) return;
-    ensure(38);
-    text(title, LEFT, y, 12, NAVY, BOLD);
-    y += 20;
-    body(content);
-    y += 12;
-  }
-
-  function summary(option, index) {
+  function price(option, index) {
     const label = options.length === 1 ? 'Quoted total' : 'Option ' + (index + 1) + '  /  ' + option.name;
-    const labelWidth = width - 160;
-    const labelLines = lines(label, labelWidth, 11, BOLD);
-    const height = Math.max(42, labelLines.length * 14 + 18);
-    ensure(height + 2);
-    pdf.rect(LEFT, y, width, height).fill(PALE);
-    pdf.rect(LEFT, y, 3, height).fill(BLUE);
-    const labelY = y + (height - labelLines.length * 14) / 2 + 1;
-    labelLines.forEach((line, i) => text(line, LEFT + 14, labelY + i * 14, 11, NAVY, BOLD));
-    rightText(amount(quotationOptionPence(option)), right - 14, y + (height - 20) / 2, 17, NAVY, BOLD);
-    y += height + 2;
+    const rowLines = lines(label, width - 152, 11, BOLD);
+    const h = 18 + rowLines.length * 14;
+    ensure(h + 3);
+    pdf.rect(LEFT, y, width, h).fill(SAND);
+    rowLines.forEach((l, i) => text(l, LEFT + 12, y + 9 + i * 14, 11, NAVY, BOLD));
+    rightText(amount(quotationOptionPence(option)), right - 12, y + (h - 18) / 2, 16, NAVY, DISPLAY);
+    y += h + 3;
   }
-
+  function cover() {
+    paper();
+    drawPdfBrand(pdf, LEFT, 31);
+    rightText(reference, right, 32, 14, NAVY, BOLD);
+    const issued = dateLabel(quotation.issuedAt);
+    rightText(!draft && issued ? 'Issued ' + issued : 'Draft for review', right, 52, 9, MUTED);
+    if (data.validUntil) rightText('Valid until ' + dateLabel(data.validUntil), right, 66, 9, MUTED);
+    rule(98, LEFT, right, NAVY);
+    text(draft ? 'Draft quotation' : 'Your quotation', LEFT, 124, 11, BLUE, BOLD);
+    const one = options.length === 1;
+    const title = data.service || 'Cleaning service';
+    const titleLines = lines(title, one ? width - 180 : width, 38, DISPLAY);
+    const headlineTop = 148;
+    const boxWidth = 144;
+    if (one) {
+      const boxX = right - boxWidth;
+      pdf.rect(boxX, headlineTop + 1, boxWidth, 70).fill(SAND);
+      text('Quoted total', boxX + 14, headlineTop + 12, 9, MUTED, BOLD);
+      const total = amount(quotationOptionPence(options[0]));
+      let size = 28;
+      while (pdf.font(DISPLAY).fontSize(size).widthOfString(total) > boxWidth - 28 && size > 12) size--;
+      text(total, boxX + 14, headlineTop + 30, size, NAVY, DISPLAY);
+    }
+    y = headlineTop;
+    for (const line of titleLines) {
+      ensure(41);
+      text(line, LEFT, y, 38, NAVY, DISPLAY);
+      y += 40;
+    }
+    y = Math.max(y, headlineTop + (one ? 71 : 0)) + 20;
+    if (!one) { options.forEach(price); y += 14; }
+  }
   function contacts() {
     const col = (width - 26) / 2;
-    const recipient = [data.customerName, data.customerEmail].filter(Boolean).join('\n');
     const blocks = [
-      { title: 'Prepared for', value: recipient, x: LEFT },
+      { title: 'Prepared for', value: [data.customerName, data.customerEmail].filter(Boolean).join('\n'), x: LEFT },
       { title: 'Service address', value: data.address, x: LEFT + col + 26 },
     ].filter(block => block.value);
     if (!blocks.length) return;
-    const rows = blocks.map(b => ({ ...b, lines: lines(b.value, col) }));
-    const height = 19 + Math.max(...rows.map(r => r.lines.length)) * 14;
-    if (height > 300) {
+    const rows = blocks.map(block => ({ ...block, lines: lines(block.value, col, 11) }));
+    const height = 43 + Math.max(...rows.map(row => row.lines.length)) * 14;
+    if (height > 260) {
       for (const block of rows) section(block.title, block.value);
       return;
     }
     ensure(height);
+    rule(y);
     for (const block of rows) {
-      text(block.title, block.x, y, 9, MUTED, BOLD);
-      block.lines.forEach((line, i) => text(line, block.x, y + 17 + i * 14, 10, INK));
+      text(block.title, block.x, y + 12, 9, BLUE, BOLD);
+      block.lines.forEach((line, i) => text(line, block.x, y + 29 + i * 14, 11, INK));
     }
-    y += height + 12;
+    y += height;
+    rule(y);
+    y += 21;
   }
-
-  function table(option, index) {
-    const quantityX = right - 150;
-    const unitX = right - 81;
-    const descriptionWidth = width - 206;
-    const label = options.length > 1 ? 'Option ' + (index + 1) + '  /  ' + option.name : 'Price breakdown';
-    function tableHead(continued = false) {
-      const titleLines = lines(label + (continued ? ' (continued)' : ''), width, 12, BOLD);
-      ensure(titleLines.length * 15 + 45);
-      for (const line of titleLines) { text(line, LEFT, y, 12, NAVY, BOLD); y += 15; }
-      y += 7;
-      text('Service or item', LEFT, y, 8.5, MUTED, BOLD);
-      rightText('Qty', quantityX, y, 8.5, MUTED, BOLD);
-      rightText('Unit price', unitX, y, 8.5, MUTED, BOLD);
-      rightText('Amount', right, y, 8.5, MUTED, BOLD);
-      y += 16;
-      rule(y);
-      y += 7;
+  // A left-hand section title leaves a consistent reading measure even on a
+  // densely written commercial quote. Paragraphs flow over page breaks.
+  function section(title, content) {
+    if (!content?.trim()) return;
+    const x = LEFT + 143;
+    const body = lines(content, right - x, 11);
+    ensure(22 + Math.min(2, body.length) * 15);
+    text(title, LEFT, y, 16, NAVY, DISPLAY);
+    for (const line of body) {
+      ensure(15);
+      text(line, x, y + 2, 11, INK);
+      y += 15;
     }
-    const firstLines = lines(option.items?.[0]?.description || '', descriptionWidth);
-    const headingLines = lines(label, width, 12, BOLD);
-    ensure(headingLines.length * 15 + 30 + Math.min(firstLines.length, 6) * 14 + 10);
-    tableHead();
+    y += 13;
+    rule(y);
+    y += 16;
+  }
+  function table(option, index) {
+    const quantityX = right - 158;
+    const unitX = right - 83;
+    const descWidth = width - 208;
+    const title = options.length > 1 ? 'Option ' + (index + 1) + '  /  ' + option.name : 'Price breakdown';
+    const titleSize = 20;
+    const dense = (option.items?.length || 0) > 10;
+    function header(continued = false) {
+      const labels = lines(title + (continued ? ' (continued)' : ''), width, titleSize, DISPLAY);
+      for (const line of labels) { text(line, LEFT, y, titleSize, NAVY, DISPLAY); y += 23; }
+      y += 7;
+      pdf.rect(LEFT, y, width, 23).fill(SKY);
+      text('Service or item', LEFT + 8, y + 7, 9, NAVY, BOLD);
+      rightText('Qty', quantityX, y + 7, 9, NAVY, BOLD);
+      rightText('Unit price', unitX, y + 7, 9, NAVY, BOLD);
+      rightText('Amount', right - 8, y + 7, 9, NAVY, BOLD);
+      y += 32;
+    }
+    const firstLines = lines(option.items?.[0]?.description || '', descWidth, 11);
+    ensure(lines(title, width, titleSize, DISPLAY).length * 23 + 42 + Math.min(firstLines.length, 5) * 14);
+    header();
     for (const item of option.items || []) {
-      const desc = lines(item.description, descriptionWidth);
-      const height = desc.length * 14 + 11;
-      // Keep ordinary table rows whole. A long, manually formatted description
-      // can itself span pages; repeat the column header, charge the line once.
-      if (y + Math.min(height, 250) > BOTTOM) { pageBreak(); tableHead(true); }
+      const desc = lines(item.description, descWidth, 11);
+      if (y + Math.min(desc.length * 15 + 14, 246) > BOTTOM) { pageBreak(); header(true); }
       rightText(String(item.quantity ?? '—'), quantityX, y, 10, INK);
       rightText(amount(item.unitPence ?? null), unitX, y, 10, INK);
-      rightText(amount(quotationLinePence(item)), right, y, 10, NAVY, BOLD);
+      rightText(amount(quotationLinePence(item)), right - 8, y, 11, NAVY, BOLD);
       for (const line of desc) {
-        if (y + 16 > BOTTOM) { pageBreak(); tableHead(true); }
-        text(line, LEFT, y, 10, INK);
-        y += 14;
+        if (y + 17 > BOTTOM) { pageBreak(); header(true); }
+        text(line, LEFT + 8, y, 11, INK);
+        y += 15;
       }
-      y += 4;
+      y += dense ? 3 : 6;
       rule(y);
-      y += 7;
+      y += dense ? 6 : 9;
     }
-    y += 14;
-  }
-
-  try {
-    drawPdfBrand(pdf, LEFT, 26);
-    rightText(reference, right, 28, 13, NAVY, BOLD);
-    const issued = dateLabel(quotation.issuedAt);
-    if (!draft && issued) rightText('Issued ' + issued, right, 47, 9.5, MUTED);
-    else rightText('Draft for review', right, 47, 9.5, MUTED);
-    if (data.validUntil) rightText('Valid until ' + dateLabel(data.validUntil), right, 63, 9.5, MUTED);
-    rule(88);
-    y = 107;
-    body(draft ? 'Draft quotation' : 'Cleaning quotation', 25, NAVY, BOLD, 33);
-    if (data.service) body(data.service, 12, MUTED, REGULAR, 16);
     y += 11;
-    options.forEach(summary);
-    y += 16;
+  }
+  function nextStep() {
+    const copy = options.length > 1
+      ? 'Reply with your preferred option or any changes. We’ll be in touch to agree the date and final details.'
+      : 'Reply to accept this quotation or ask for a change. We’ll be in touch to agree the date and final details.';
+    const body = lines(copy, width - 156, 11);
+    const h = 26 + body.length * 15;
+    ensure(h);
+    pdf.rect(LEFT, y, width, h).fill(SKY);
+    text('How to accept', LEFT + 12, y + 13, 16, NAVY, DISPLAY);
+    body.forEach((l, i) => text(l, LEFT + 143, y + 13 + i * 15, 11, INK));
+    y += h;
+  }
+  try {
+    cover();
     contacts();
-    options.forEach(table);
     section('Work included', data.scope);
+    options.forEach(table);
     section('Exclusions', data.exclusions);
     section('Terms', data.terms);
-    if (!draft) {
-      section('How to accept', options.length > 1
-        ? 'Reply to your quotation email with the option you would like, or tell us what you would like to change.'
-        : 'Reply to your quotation email to accept, or tell us what you would like to change.');
-    }
-
+    if (!draft) nextStep();
     const { start, count } = pdf.bufferedPageRange();
     for (let i = 0; i < count; i++) {
       pdf.switchToPage(start + i);
-      rule(779);
+      rule(779, LEFT, right, NAVY);
       text(company.phone + '   ·   ' + company.email, LEFT, 791, 9, NAVY, BOLD);
       text(company.legalName + ' trading as ' + company.tradingName + '   ·   Company no. ' + company.companyNumber, LEFT, 807, 8, MUTED);
       rightText((i + 1) + ' / ' + count, right, 792, 9, MUTED);
