@@ -81,8 +81,9 @@ function makeEvent(metaOverrides = {}) {
       object: {
         id: 'cs_test_abc',
         payment_intent: 'pi_test_abc',
+        mode: 'payment', amount_total: 3000, currency: 'gbp',
         payment_status: 'paid',
-        metadata: { ...BASE_META, ...metaOverrides },
+        metadata: { deposit: '30', ...BASE_META, ...metaOverrides },
       },
     },
   };

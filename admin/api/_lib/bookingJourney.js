@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import nodemailer from "nodemailer";
 import { bookingPaymentInstructions, visibleBookingPaymentInstructions } from "./bookingPaymentInstructions.js";
 import { isHostedPreview, previewTestInbox } from './previewIsolation.js';
-import { DEPOSIT_PENCE, DEPOSIT_PLAN, requiresDeposit, canCollectDeposit } from './bookingDeposit.js';
+import { DEPOSIT_PENCE, DEPOSIT_PLAN, requiresDeposit, canCollectDeposit, isInvoiceOrPaymentLink } from './bookingDeposit.js';
 import { ownerBookingTitle, sendBookingTelegram, syncBookingCalendar } from './bookingIntegrations.js';
 
 
@@ -492,6 +492,13 @@ async function stripeRequest(path, params = null, idempotencyKey = null) {
     );
   return body;
 }
+async function loadBookingCheckout(checkoutId) {
+  const session = await stripeRequest(`checkout/sessions/${encodeURIComponent(checkoutId)}`);
+  if (isInvoiceOrPaymentLink(session)) {
+    throw new JourneyError("This link belongs to a separate payment. Please contact VVE Clean to check the booking.", 409);
+  }
+  return session;
+}
 async function recoverCheckoutReservation(db, booking, j) {
   if (!j.checkout_creating_at) return j;
   if (Date.now() - new Date(j.checkout_creating_at).getTime() < 600000)
@@ -512,6 +519,7 @@ async function recoverCheckoutReservation(db, booking, j) {
     const result = await stripeRequest(`checkout/sessions?${params}`);
     for (const session of result.data || []) {
       if (
+        !isInvoiceOrPaymentLink(session) &&
         session.metadata?.journey === "v1" &&
         session.metadata.booking_id === j.booking_id &&
         session.metadata.checkout_attempt === j.checkout_creating_at
@@ -551,9 +559,7 @@ export async function reconcileCheckout(
 ) {
   j = await recoverCheckoutReservation(db, booking, j);
   if (!j.checkout_id) return j;
-  let session = await stripeRequest(
-    `checkout/sessions/${encodeURIComponent(j.checkout_id)}`,
-  );
+  let session = await loadBookingCheckout(j.checkout_id);
   if (session.payment_status === "paid") {
     await recordJourneyPayment(db, session);
     throw new JourneyError(
@@ -1014,9 +1020,7 @@ export async function createJourneyCheckout(db, booking, j) {
     throw new JourneyError("The payment deadline is too close to open card checkout. Contact us before paying.", 409);
   if (amount <= 0) throw new JourneyError("This booking is already paid.");
   if (j.checkout_id) {
-    const session = await stripeRequest(
-      `checkout/sessions/${encodeURIComponent(j.checkout_id)}`,
-    );
+    const session = await loadBookingCheckout(j.checkout_id);
     if (session.payment_status === "paid") {
       await recordJourneyPayment(db, session);
       throw new JourneyError(
@@ -1119,7 +1123,7 @@ export async function createJourneyCheckout(db, booking, j) {
 }
 export async function recordJourneyPayment(db, session, { occurredAt } = {}) {
   const meta = session.metadata || {};
-  if (meta.journey !== "v1") return false;
+  if (meta.journey !== "v1" || isInvoiceOrPaymentLink(session)) return false;
   if (session.payment_status !== "paid") return true;
   if (
     session.currency !== "gbp" ||
@@ -1143,12 +1147,13 @@ export async function recordJourneyPayment(db, session, { occurredAt } = {}) {
       await deliverJourneyMessages(db, j.booking_id);
       return true;
     }
+    // Recheck the sent agreement at settlement. A superseded or unexpected
+    // deposit still belongs in the ledger for staff to reconcile.
     const valid =
       Number(meta.offer_version) === j.offer_version &&
       ((meta.payment_kind === "deposit" &&
-        j.state === "offered" &&
-        j.paid_pence === 0 && !j.customer_request &&
-        (!requiresDeposit(j.snapshot) || (j.checkout_id === session.id && new Date(j.hold_until) > new Date()))) ||
+        canCollectDeposit(j) &&
+        Boolean(j.checkout_id) && j.checkout_id === session.id) ||
         (meta.payment_kind === "balance" &&
           j.state === "completed" &&
           session.amount_total ===

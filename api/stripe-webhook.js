@@ -1,4 +1,5 @@
 import { rejectUnsafePreview, isHostedPreview } from './_lib/previewIsolation.js';
+import { deliverPaymentLinkAlert, paymentLinkAlertText, paymentLinkKeyboard } from './_lib/paymentLinkAlert.js';
 import Stripe from 'stripe';
 import nodemailer from 'nodemailer';
 import { createClient } from '@supabase/supabase-js';
@@ -7,7 +8,8 @@ import { splitServiceDetail } from './_lib/formatBookingItems.js';
 import { findOrCreateCustomerForPaidBooking } from './_lib/customerSync.js';
 import { emailWordmarkHtml } from './_lib/emailBrand.js';
 import { bookingBusinessText, bookingCustomerText } from './_lib/emailPlainText.js';
-import { recordJourneyPayment, recordJourneyRefund } from '../admin/api/_lib/bookingJourney.js';
+import { DEPOSIT_PENCE, recordJourneyPayment, recordJourneyRefund } from '../admin/api/_lib/bookingJourney.js';
+import { isInvoiceOrPaymentLink } from '../admin/api/_lib/bookingDeposit.js';
 
 // A Lambda crash leaves the event in 'processing'. After this window Stripe
 // retries are allowed to re-claim it.
@@ -21,6 +23,21 @@ function operationalErrorCode(error, fallback = 'operation_failed') {
     .replace(/[^A-Za-z0-9_.:-]/g, '')
     .slice(0, 40);
   return code || fallback;
+}
+
+// Historical website checkouts only. Completion can precede settlement.
+// Check the signed session's payment fields before using the archived form's
+// metadata to distinguish it from unrelated payments on the same account.
+export function isWebsiteDepositCheckout(session) {
+  if (!session || isInvoiceOrPaymentLink(session) ||
+      typeof session.id !== 'string' || !session.id.startsWith('cs_') ||
+      session.mode !== 'payment' || session.payment_status !== 'paid' ||
+      session.currency !== 'gbp' || session.amount_total !== DEPOSIT_PENCE) return false;
+  const meta = session.metadata && typeof session.metadata === 'object' ? session.metadata : {};
+  const has = (key) => typeof meta[key] === 'string' && meta[key].trim() !== '';
+  return !has('journey') && has('service')
+    && (has('fullName') || has('email') || has('phone'))
+    && (has('confirmation_token') || meta.deposit === String(DEPOSIT_PENCE / 100));
 }
 
 export function stripeEventOccurredAt(created) {
@@ -397,7 +414,7 @@ async function sendToGoogleSheets(meta, bookingRef, session) {
   console.log('[sheets] Google Sheets save success');
 }
 
-async function sendTelegram(text) {
+async function sendTelegram(text, keyboard) {
   const token  = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) {
@@ -407,7 +424,10 @@ async function sendTelegram(text) {
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+    body: JSON.stringify({
+      chat_id: chatId, text, parse_mode: 'HTML',
+      reply_markup: keyboard,
+    }),
   });
   if (!res.ok) {
     await res.text();
@@ -565,17 +585,49 @@ export default async function handler(req, res) {
 
   // ── Ignore non-payment events ───────────────────────────────────────────────
   // The agreed-booking flow has its own atomic payment ledger and outbox.
-  // Keep historic website-deposit events on the existing path below.
+  // A live checkout can only confirm an existing CRM agreement.
   const journeyObject = event.data.object;
   if (isHostedPreview() && (event.livemode !== false || journeyObject.metadata?.journey !== 'v1')) {
     res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ error: 'Only test-mode events for the isolated booking journey are accepted in previews.' }));
   }
+  // Test destinations can point at the public website. Do not let an authentic
+  // sandbox event affect production bookings, payments or notifications.
+  if (process.env.VERCEL_ENV === 'production' && event.livemode !== true) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ received: true }));
+  }
+  // Dashboard and invoice Payment Links share this endpoint with booking deposits.
+  // A link can even carry booking-like metadata. Keep it out of both booking paths.
+  const successEvent = event.type === 'checkout.session.completed'
+    || event.type === 'checkout.session.async_payment_succeeded';
+  if (journeyObject.payment_link) {
+    const alert = successEvent && paymentLinkAlertText(journeyObject, event.livemode === false);
+    if (alert) {
+      try {
+        if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) throw new Error('Missing Telegram configuration');
+        const keyboard = paymentLinkKeyboard(journeyObject, event.livemode === false);
+        await deliverPaymentLinkAlert(getSupabase(), journeyObject, alert, text => sendTelegram(escHtml(text), keyboard));
+      } catch (error) {
+        console.error('[webhook] Payment Link Telegram alert requires attention:', operationalErrorCode(error));
+        res.writeHead(503);
+        return res.end('Payment notification pending');
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ received: true }));
+  }
+  // A standalone invoice can carry copied booking metadata. Keep it out of
+  // both deposit paths, while preserving the Payment Link alert above.
+  if (successEvent && isInvoiceOrPaymentLink(journeyObject)) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ received: true, ignored: 'invoice_checkout' }));
+  }
   if (journeyObject.metadata?.journey === 'v1') {
     const journeyDb = getSupabase();
     if (!journeyDb) { res.writeHead(503); return res.end('Booking database unavailable'); }
     try {
-      if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type)) {
+      if (successEvent) {
         const occurredAt = stripeEventOccurredAt(event.created);
         await recordJourneyPayment(journeyDb, journeyObject, occurredAt ? { occurredAt } : undefined);
         if (journeyObject.payment_status === 'paid') {
@@ -598,6 +650,15 @@ export default async function handler(req, res) {
       res.writeHead(503); return res.end('Booking reconciliation pending; retry required');
     }
   }
+  // The public deposit form is retired. A paid session without a CRM
+  // agreement needs reconciliation instead of a new booking from metadata.
+  if (event.livemode === true || process.env.VERCEL_ENV === 'production') {
+    if (successEvent && journeyObject.payment_status === 'paid') {
+      console.warn('[webhook] Unmatched paid checkout requires manual review in Stripe');
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ received: true, ignored: 'no_active_booking_journey' }));
+  }
   if (event.type !== 'checkout.session.completed') {
     console.log('[webhook] ignoring event:', event.type);
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -606,6 +667,14 @@ export default async function handler(req, res) {
 
   const session = event.data.object;
   const meta    = session.metadata || {};
+
+  // Other checkouts without website booking details have no booking effects.
+  if (!isWebsiteDepositCheckout(session)) {
+    console.log('[webhook] ignoring checkout that is not a website booking deposit');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ received: true, ignored: 'not_a_website_booking' }));
+  }
+
   let bookingRef = meta.booking_ref || session.id;
 
   console.log('[webhook] payment completed — payment_status:', session.payment_status);
@@ -667,7 +736,7 @@ export default async function handler(req, res) {
         stripe_session_id:         session.id,
         stripe_payment_intent_id:  session.payment_intent || null,
         payment_status:            'paid',
-        deposit_amount:            30,
+        deposit_amount:            session.amount_total / 100,
         full_name:                 meta.fullName || null,
         email:                     meta.email    || null,
         phone:                     meta.phone    || null,
