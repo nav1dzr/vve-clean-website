@@ -1,5 +1,5 @@
 import { isPrivatePage } from './privatePage';
-import type { StoredConsent } from './consent';
+import { getStoredConsent, CONSENT_STORAGE_KEY, type StoredConsent } from './consent';
 // Campaign measurement waits for advertising consent. The requested leaflet offer
 // is separate essential storage; rejecting cookies never removes the discount.
 export interface AttributionData {
@@ -19,6 +19,10 @@ export interface AttributionData {
   wbraid:          string | null;
   measurement_consent: { advertising: boolean; version: string | null; recorded_at: string | null };
 }
+
+const REQUEST_CLICK_KEY = 'vve_request_click';
+let capturedRequestEntry = false;
+let observedConsentStorage: string | null | undefined;
 
 const KEYS = {
   first_source:     'vve_first_source',
@@ -49,6 +53,7 @@ const KEYS = {
  * asked for and are essential storage.
  */
 export const ADVERTISING_KEYS = [
+  REQUEST_CLICK_KEY,
   KEYS.first_source,
   KEYS.last_source,
   KEYS.landing_page,
@@ -105,6 +110,7 @@ export function rememberEntry(
   if (isPrivatePage(pathname)) return;
   if (!entry) entry = { search, pathname, firstTouchAt: new Date().toISOString() };
   persistIfConsented();
+  captureRequestClick();
 }
 
 /**
@@ -154,6 +160,7 @@ export function setLeafletOffer(): void {
  * visitor goes on to accept.
  */
 export function setAdvertisingConsent(granted: boolean): void {
+  if (!granted && advertisingConsent) capturedRequestEntry = true;
   advertisingConsent = granted;
   consentRecord = null;
   if (granted) persistIfConsented();
@@ -161,9 +168,22 @@ export function setAdvertisingConsent(granted: boolean): void {
 }
 
 /** Publish one complete choice before a booking can read it. */
-export function setConsentRecord(record: StoredConsent | null): void {
+export function setConsentRecord(record: StoredConsent | null, continuousFrom?: StoredConsent | null): void {
+  // Only an explicit save after reading an existing grant can carry matching
+  // across a new proof timestamp. Never recapture an old tab URL or extend age.
+  if (record?.advertising && continuousFrom?.advertising) {
+    try {
+      const click = JSON.parse(localStorage.getItem(REQUEST_CLICK_KEY) || 'null');
+      if (click?.consent === continuousFrom.timestamp) {
+        localStorage.setItem(REQUEST_CLICK_KEY, JSON.stringify({ ...click, consent: record.timestamp }));
+      }
+    } catch { /* Unavailable matching remains unavailable. */ }
+  }
+  if (record && !record.advertising) capturedRequestEntry = true;
   setAdvertisingConsent(record?.advertising === true);
   consentRecord = record ? { ...record } : null;
+  try { observedConsentStorage = localStorage.getItem(CONSENT_STORAGE_KEY); } catch { observedConsentStorage = undefined; }
+  captureRequestClick();
 }
 
 /** True once advertising consent has been granted in this page load. */
@@ -283,6 +303,8 @@ function expireAttribution(): void {
 /** Test-only: drops the in-memory entry record so cases cannot bleed together. */
 export function resetAttributionMemory(): void {
   entry = null;
+  capturedRequestEntry = false;
+  observedConsentStorage = undefined;
   leafletVisit = false;
   advertisingConsent = false;
   consentRecord = null;
@@ -347,4 +369,48 @@ export function getAttribution(): AttributionData {
   } catch {
     return { ...NO_ADVERTISING_ATTRIBUTION, offer_code: null, discount_percent: null, measurement_consent: measurementConsent };
   }
+}
+
+/** Request matching is separate from immutable first-touch analytics. */
+function captureRequestClick(): void {
+  if (!advertisingConsent || !consentRecord || !entry || capturedRequestEntry) return;
+  capturedRequestEntry = true;
+  const params = new URLSearchParams(entry.search);
+  const kind = (['gclid', 'gbraid', 'wbraid'] as const).find(key => /^[A-Za-z0-9._~-]{1,200}$/.test(params.get(key) || ''));
+  if (!kind) return; // Plain visits never refresh matching retention.
+  try {
+    const previous = JSON.parse(localStorage.getItem(REQUEST_CLICK_KEY) || 'null');
+    if (previous && (Date.parse(previous.at) >= Date.parse(entry.firstTouchAt) ||
+        (previous.kind === kind && previous.value === params.get(kind)))) return;
+    localStorage.setItem(REQUEST_CLICK_KEY, JSON.stringify({ kind, value: params.get(kind), at: entry.firstTouchAt, consent: consentRecord.timestamp }));
+  } catch { /* No storage means no persistent request matching. */ }
+}
+
+/** Read again after asynchronous waits, immediately before a request is sent. */
+export function getBookingAttribution(): AttributionData {
+  try {
+    const current = localStorage.getItem(CONSENT_STORAGE_KEY);
+    if (current !== observedConsentStorage) {
+      // Do not republish a previously captured URL after an external choice change.
+      capturedRequestEntry = true;
+      setConsentRecord(getStoredConsent());
+    }
+  } catch {
+    // Retain the explicit in-memory choice, but never return unreadable IDs.
+    const result = getAttribution();
+    return { ...result, gclid: null, gbraid: null, wbraid: null };
+  }
+  const result = { ...getAttribution(), gclid: null, gbraid: null, wbraid: null } as AttributionData;
+  if (!advertisingConsent || !consentRecord) return result;
+  try {
+    const click = JSON.parse(localStorage.getItem(REQUEST_CLICK_KEY) || 'null');
+    const at = Date.parse(click?.at);
+    if (click && ['gclid', 'gbraid', 'wbraid'].includes(click.kind) &&
+        typeof click.value === 'string' && /^[A-Za-z0-9._~-]{1,200}$/.test(click.value) &&
+        click.consent === consentRecord.timestamp && Number.isFinite(at) &&
+        at <= Date.now() + 60000 && Date.now() - at <= ATTRIBUTION_MAX_AGE) {
+      result[click.kind as 'gclid' | 'gbraid' | 'wbraid'] = click.value;
+    }
+  } catch { /* Fail closed for corrupt/unavailable storage. */ }
+  return result;
 }
