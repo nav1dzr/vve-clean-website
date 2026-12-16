@@ -340,17 +340,17 @@ describe("booking lifecycle and payment races", () => {
     expect(db.tables.bookings[0]).toMatchObject({ status: "confirmed", deposit_amount: 0, payment_status: "pending_payment" });
     expect(db.tables.booking_journey_payments).toHaveLength(0);
   });
-  it("still reconciles an actual historical deposit payment once and credits its balance", async () => {
+  it("credits a historical payment once but requires staff review without an agreed deposit plan", async () => {
     const db = memoryDb({ state: "offered", snapshot, offer_version: 1 });
-    const session = { id: "cs_historical", payment_status: "paid", currency: "gbp", amount_total: 3000,
-      metadata: { journey: "v1", booking_id: ID, offer_version: "1", payment_kind: "deposit", amount_pence: "3000" } };
+    const session = paidSession("cs_historical");
     await recordJourneyPayment(db, session);
     await recordJourneyPayment(db, session);
     const j = db.tables.booking_journeys[0];
-    expect(j.paid_pence).toBe(3000);
+    expect(j).toMatchObject({ state: "payment_review", paid_pence: 3000 });
     expect(db.tables.booking_journey_payments).toHaveLength(1);
     expect(publicJourney(db.tables.bookings[0], j).balancePence).toBe(24900);
-    expect(db.tables.bookings[0].deposit_amount).toBe(30);
+    expect(db.tables.bookings[0]).toMatchObject({ status: "new", deposit_amount: 0, payment_status: "pending_payment" });
+    expect(db.tables.booking_journey_messages.map(m => m.kind)).toEqual(["payment_review"]);
   });
   it("records the verified provider event time as the payment occurrence time", async () => {
     const db = memoryDb({ state: "offered", snapshot, offer_version: 1 });
@@ -420,6 +420,11 @@ describe("booking lifecycle and payment races", () => {
         ok: true,
         json: async () => ({
           data: [
+            {
+              id: "cs_unrelated_link",
+              payment_link: "plink_invoice",
+              metadata: { journey: "v1", booking_id: ID, checkout_attempt: "2026-09-07T10:00:00Z" },
+            },
             {
               id: "cs_recovered",
               metadata: {
@@ -968,6 +973,21 @@ describe("deposit after owner agreement", () => {
     expect(db.tables.booking_journey_messages.some(m => m.kind === "reminder")).toBe(false);
     expect(db.tables.booking_journey_payments).toHaveLength(1);
   });
+  it.each(["payment_link", "invoice", "invoice_number"])("keeps %s out of CRM checkout recovery and settlement even with matching metadata", async field => {
+    const db = offered({ checkout_id: "cs_deposit" });
+    const j = db.tables.booking_journeys[0];
+    const session = paidSession();
+    if (field === "invoice_number") session.metadata.invoice_number = "INV-TEST";
+    else session[field] = "other_document";
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => session });
+    await expect(performAdminAction(db, ID, { operation: "remind", revision: 0 }, "admin:test")).rejects.toThrow("separate payment");
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ...session, payment_status: "unpaid", status: "open", url: "https://example.invalid/other" }) });
+    await expect(performCustomerAction(db, signToken(j), { operation: "checkout", revision: 0 })).rejects.toThrow("separate payment");
+    expect(await recordJourneyPayment(db, session)).toBe(false);
+    expect(j).toMatchObject({ state: "offered", paid_pence: 0 });
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+    expect(db.tables.booking_journey_messages).toHaveLength(0);
+  });
   it("records a late bank transfer for review, then confirms only after the owner checks availability", async () => {
     const db = offered({ state: "expired", hold_until: "2026-09-08T10:00:00Z" }), j = db.tables.booking_journeys[0];
     await performAdminAction(db, ID, { operation: "manual_deposit", revision: 0, amountPence: 3000, method: "bank_transfer", reference: "checked-late", receivedConfirmed: true }, "admin:test");
@@ -997,11 +1017,23 @@ describe("deposit after owner agreement", () => {
     expect(fetch.mock.calls[1][0]).toContain("/expire");
     expect(db.tables.booking_journey_payments).toHaveLength(0);
   });
-  it("records a delayed payment against an old session for review without confirming", async () => {
-    const db = offered({ checkout_id: "cs_new" });
-    await recordJourneyPayment(db, paidSession("cs_old"));
+  it.each([
+    ["no-deposit plan", { snapshot: { ...snapshot, paymentPlan: "after_clean" } }],
+    ["missing payment plan", { snapshot }],
+    ["expired deadline", { hold_until: "2026-09-08T11:59:59Z" }],
+    ["missing deadline", { hold_until: null }],
+    ["replaced checkout", { checkout_id: "cs_new" }],
+    ["missing checkout", { checkout_id: null }],
+    ["superseded offer", { offer_version: 2 }],
+    ["pending customer change", { customer_request: { kind: "reschedule" } }],
+  ])("records the payment once and requests staff review without confirming (%s)", async (_, changes) => {
+    const db = offered({ checkout_id: "cs_deposit", ...changes });
+    await recordJourneyPayment(db, paidSession());
+    await recordJourneyPayment(db, paidSession());
     expect(db.tables.booking_journeys[0]).toMatchObject({ state: "payment_review", paid_pence: 3000 });
-    expect(db.tables.booking_journey_messages[0].kind).toBe("payment_review");
+    expect(db.tables.bookings[0]).toMatchObject({ status: "new", deposit_amount: 0, payment_status: "pending_payment" });
+    expect(db.tables.booking_journey_payments).toHaveLength(1);
+    expect(db.tables.booking_journey_messages.map(m => m.kind)).toEqual(["payment_review"]);
   });
   it.each(["initial_customer", "initial_business"])("keeps %s an unpaid request, with no payment button", kind => {
     const db = memoryDb();
