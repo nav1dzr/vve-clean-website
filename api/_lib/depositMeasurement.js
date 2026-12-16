@@ -1,4 +1,5 @@
 import { isHostedPreview } from './previewIsolation.js';
+import { DEPOSIT_PENCE } from '../../admin/api/_lib/bookingDeposit.js';
 
 const REQUIRED_COMMON_ENV = [
   "GOOGLE_ADS_CUSTOMER_ID",
@@ -19,6 +20,7 @@ const EVENT_ACTION_ENV = Object.freeze({
 const DATA_MANAGER_PROVIDER = "google_data_manager";
 const SAFE_ERROR = /^[a-z0-9_.:-]{1,120}$/i;
 const SAFE_STRIPE_TRANSACTION = /^cs_[A-Za-z0-9_-]{1,196}$/;
+const LIVE_STRIPE_SESSION = /^cs_live_[A-Za-z0-9_-]{1,191}$/;
 const SAFE_EVENT_KEY = /^booking:[0-9a-f-]{36}:(booking_request_submitted|booking_request_qualified|deposit_paid|booking_confirmed)$/i;
 const SAFE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
@@ -30,28 +32,52 @@ class MeasurementDeliveryError extends Error {
   }
 }
 
-// Unset preserves the existing integration. This release is activated only with
-// request_only plus an explicit cutoff; unknown/partial configuration fails closed.
+function validCutoff(value) {
+  return typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+}
+
+// New deposits have a separate start date. Never opt in by removing the
+// request restriction, which would also allow historical and confirmation rows.
 export function bookingMeasurementSelection(env = process.env) {
   const scope = env.BOOKING_MEASUREMENT_SCOPE;
   const cutoff = env.BOOKING_MEASUREMENT_REQUEST_SINCE;
+  const depositCutoff = env.BOOKING_MEASUREMENT_DEPOSIT_SINCE;
   const matching = env.BOOKING_MEASUREMENT_MATCHING;
-  if (!scope && !cutoff && !matching) return { scope: 'legacy' };
-  if (scope !== 'request_only' || matching !== 'click_id_only' || typeof cutoff !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(cutoff)) return null;
-  const instant = new Date(cutoff);
-  if (!Number.isFinite(instant.getTime()) || instant.toISOString() !== cutoff) return null;
-  return { scope, cutoff, matching };
+  if (!scope && !cutoff && !matching && !depositCutoff) return { scope: 'legacy' };
+  if (matching !== 'click_id_only' || !validCutoff(cutoff)) return null;
+  if (scope === 'request_only') return { scope, cutoff, matching };
+  if (scope !== 'request_and_deposit' || !validCutoff(depositCutoff) || depositCutoff < cutoff)
+    return null;
+  return { scope, cutoff, depositCutoff, matching };
+}
+
+function validDepositBindings() {
+  const request = process.env[EVENT_ACTION_ENV.booking_request_submitted];
+  const deposit = process.env[EVENT_ACTION_ENV.deposit_paid];
+  const other = [process.env[EVENT_ACTION_ENV.booking_confirmed], process.env[EVENT_ACTION_ENV.booking_request_qualified]];
+  return request !== deposit && [request, deposit].every(id =>
+    typeof id === 'string' && /^[1-9]\d*$/.test(id) && !other.includes(id));
 }
 
 function inSelection(row, selection) {
   if (!selection) return false;
   if (selection.scope === 'legacy') return true;
-  return row.event_name === 'booking_request_submitted' && row.is_test === false &&
-    row.provider === DATA_MANAGER_PROVIDER &&
-    Number.isFinite(Date.parse(row.occurred_at)) && Number.isFinite(Date.parse(row.created_at)) &&
-    Date.parse(row.occurred_at) >= Date.parse(selection.cutoff) &&
-    Date.parse(row.created_at) >= Date.parse(selection.cutoff);
+  if (row.is_test !== false || row.provider !== DATA_MANAGER_PROVIDER) return false;
+  if (selection.scope === 'request_and_deposit' && (
+    row.canonical_event_version !== 2 || !SAFE_UUID.test(row.id) || !SAFE_UUID.test(row.booking_id) ||
+    row.event_key !== `booking:${row.booking_id}:${row.event_name}`
+  )) return false;
+  const deposit = row.event_name === 'deposit_paid';
+  if (deposit) {
+    if (selection.scope !== 'request_and_deposit' ||
+        row.amount_pence !== DEPOSIT_PENCE || row.currency !== 'gbp' ||
+        !((row.payment_type === 'stripe_deposit' && typeof row.payment_external_id === 'string' && LIVE_STRIPE_SESSION.test(row.payment_external_id)) ||
+          (row.payment_type === 'bank_transfer_deposit' && row.payment_external_id === null))) return false;
+  } else if (row.event_name !== 'booking_request_submitted') return false;
+  const cutoff = Date.parse(deposit ? selection.depositCutoff : selection.cutoff);
+  return Date.parse(row.occurred_at) >= cutoff && Date.parse(row.created_at) >= cutoff;
 }
 
 function requireSelected(row) {
@@ -62,8 +88,9 @@ function requireSelected(row) {
 function configured(validateOnly) {
   const selection = bookingMeasurementSelection();
   if (!selection) return false;
-  const actionNames = selection.scope === 'request_only'
-    ? [EVENT_ACTION_ENV.booking_request_submitted] : Object.values(EVENT_ACTION_ENV);
+  if (selection.scope === 'request_and_deposit' && !validDepositBindings()) return false;
+  const actionNames = selection.scope === 'legacy'
+    ? Object.values(EVENT_ACTION_ENV) : [EVENT_ACTION_ENV.booking_request_submitted];
   return ["validate", "live"].includes(process.env.BOOKING_MEASUREMENT_MODE) &&
     !(isHostedPreview() && !validateOnly) &&
     REQUIRED_COMMON_ENV.every((name) => Boolean(process.env[name])) &&
@@ -76,7 +103,7 @@ function validationMode() {
 
 function safeAttribution(value = {}) {
   for (const key of ["gclid", "gbraid", "wbraid"])
-    if (typeof value[key] === "string" && /^[A-Za-z0-9._~-]{1,200}$/.test(value[key])) return { [key]: value[key] };
+    if (typeof value?.[key] === "string" && /^[A-Za-z0-9._~-]{1,200}$/.test(value[key])) return { [key]: value[key] };
   return {};
 }
 
@@ -229,12 +256,18 @@ function compatibleMeasurementRow(row) {
 }
 
 export function dataManagerMeasurementPayload(row, { validateOnly = false } = {}) {
+  const selection = bookingMeasurementSelection();
+  if (selection?.scope === 'request_and_deposit') {
+    // Do not promote older records by deriving a missing key or provider.
+    requireSelected(row);
+    if (!validDepositBindings()) throw new MeasurementDeliveryError('measurement_action_unconfigured');
+  }
   row = compatibleMeasurementRow(row);
   requireSelected(row);
   if (!Object.hasOwn(EVENT_ACTION_ENV, row.event_name) || row.is_test || row.status !== "sending")
     throw new MeasurementDeliveryError("measurement_record_not_eligible");
   const click = safeAttribution(row.attribution);
-  const clickOnly = bookingMeasurementSelection()?.scope === 'request_only';
+  const clickOnly = selection?.matching === 'click_id_only';
   const userData = clickOnly ? null : safeUserData(row.match_data);
   if (clickOnly && Object.keys(click).length !== 1)
     throw new MeasurementDeliveryError('request_click_id_unavailable');
@@ -316,6 +349,7 @@ async function accessToken(fetchFn) {
 export function createGoogleDataManagerAdapter({
   fetchFn = fetch,
   validateOnly = validationMode(),
+  db,
 } = {}) {
   let preparedToken;
   return {
@@ -325,7 +359,7 @@ export function createGoogleDataManagerAdapter({
     async prepare() {
       if (!bookingMeasurementSelection())
         throw new MeasurementDeliveryError('measurement_selection_rejected');
-      if (bookingMeasurementSelection()?.scope === 'request_only' &&
+      if (bookingMeasurementSelection()?.matching === 'click_id_only' &&
           (!configured(validateOnly) || (validationMode() && !validateOnly)))
         throw new MeasurementDeliveryError('measurement_request_mode_disabled');
       // Fail closed even when a caller bypasses the runner or overrides validateOnly.
@@ -337,17 +371,28 @@ export function createGoogleDataManagerAdapter({
     async send(row, { beforeLive } = {}) {
       requireSelected(row);
       const selection = bookingMeasurementSelection();
+      const deposit = selection.scope === 'request_and_deposit' && row.event_name === 'deposit_paid';
+      if (deposit && !db?.rpc) throw new MeasurementDeliveryError('request_preflight_eligibility_guard_missing');
       // Reject unmatched requests before even preparing OAuth credentials.
       const payload = dataManagerMeasurementPayload(row, { validateOnly });
       const token = await this.prepare();
       const recheckRequestConfiguration = () => {
-        if (selection.scope !== 'request_only') return;
+        if (selection.scope === 'legacy') return;
         const current = bookingMeasurementSelection();
         if (current?.scope !== selection.scope || current?.cutoff !== selection.cutoff ||
+            current?.depositCutoff !== selection.depositCutoff ||
+            payload.destinations[0].productDestinationId !== process.env[EVENT_ACTION_ENV[row.event_name]] ||
             current?.matching !== selection.matching || !configured(validateOnly) ||
             (validationMode() && !validateOnly))
           throw new MeasurementDeliveryError('request_preflight_mode_changed');
       };
+      // Deposit-only changes such as an operator refund or a payment review
+      // must block even a validation request. A callback alone cannot authorise it.
+      const recheckDeposit = async () => {
+        const eligibility = await currentEligibility(db, row, selection);
+        if (!eligibility.eligible) throw new MeasurementDeliveryError('request_preflight_eligibility_changed');
+      };
+      if (deposit) await recheckDeposit();
       recheckRequestConfiguration();
       const headers = {
         Authorization: `Bearer ${token}`,
@@ -356,7 +401,7 @@ export function createGoogleDataManagerAdapter({
       // The existing secure worker validates the same consented request before
       // live ingestion. No diagnostic endpoint, synthetic conversion or secret
       // export is needed. Rejection/unknown validation must never reach live.
-      if (selection.scope === 'request_only' && !validateOnly) {
+      if (selection.scope !== 'legacy' && !validateOnly) {
         let validation;
         try {
           validation = await fetchFn('https://datamanager.googleapis.com/v1/events:ingest', {
@@ -374,9 +419,10 @@ export function createGoogleDataManagerAdapter({
           throw new MeasurementDeliveryError('request_preflight_rejected');
         requireSelected(row);
         recheckRequestConfiguration();
-        if (typeof beforeLive !== 'function')
+        if (!deposit && typeof beforeLive !== 'function')
           throw new MeasurementDeliveryError('request_preflight_eligibility_guard_missing');
-        await beforeLive();
+        if (deposit) await recheckDeposit();
+        else await beforeLive();
         recheckRequestConfiguration();
       }
       let response;
@@ -465,19 +511,32 @@ function futureAttempt(value, attempts, baseMinutes = 30) {
   return new Date(now.getTime() + baseMinutes * multiplier * 60000).toISOString();
 }
 
-async function currentOutboxState(db, row) {
+const CLAIM_FIELDS = [
+  'provider', 'booking_id', 'event_name', 'event_key', 'canonical_event_version',
+  'occurred_at', 'created_at', 'payment_type', 'payment_external_id', 'currency', 'amount_pence',
+];
+
+async function currentOutboxState(db, row, compareClaim = false) {
   const { data, error } = await db.from("booking_measurement_outbox")
-    .select("status,is_test")
+    .select(compareClaim ? 'status,is_test,attribution,' + CLAIM_FIELDS.join(',') : 'status,is_test')
     .eq("id", row.id)
     .maybeSingle();
   if (error) throw new MeasurementDeliveryError("measurement_state_recheck_failed");
   return data;
 }
 
-async function currentEligibility(db, row) {
-  const delivery = await currentOutboxState(db, row);
+async function currentEligibility(db, row, selection) {
+  const compareClaim = selection.scope === 'request_and_deposit';
+  const delivery = await currentOutboxState(db, row, compareClaim);
   if (!delivery || delivery.status !== "sending") {
     return { eligible: false, alreadyFinal: true, reason: delivery?.status || "missing" };
+  }
+  // The eligibility function verifies the persisted payment. Ensure the event
+  // about to be sent is still the very same payment and advertising click.
+  if (compareClaim && (delivery.is_test !== false ||
+      CLAIM_FIELDS.some(key => delivery[key] !== row[key]) ||
+      JSON.stringify(safeAttribution(delivery.attribution)) !== JSON.stringify(safeAttribution(row.attribution)))) {
+    return { eligible: false, reason: 'measurement_claim_changed' };
   }
 
   const { data: booking, error: bookingError } = await db
@@ -495,6 +554,13 @@ async function currentEligibility(db, row) {
     return { eligible: false, reason: "consent_withdrawn" };
   if (!booking.measurement_consent_recorded_at || !booking.measurement_consent_version)
     return { eligible: false, reason: "consent_record_missing" };
+  if (selection.scope === 'request_and_deposit' && row.event_name === 'deposit_paid') {
+    const { data, error } = await db.rpc('booking_deposit_measurement_eligible', {
+      p_outbox_id: row.id, p_deposit_since: selection.depositCutoff,
+    });
+    if (error) throw new MeasurementDeliveryError('deposit_eligibility_recheck_failed');
+    if (data !== true) return { eligible: false, reason: 'deposit_no_longer_eligible' };
+  }
   return { eligible: true };
 }
 
@@ -513,16 +579,22 @@ export async function deliverBookingMeasurements(db, {
   now = () => new Date(),
 } = {}) {
   const selection = bookingMeasurementSelection();
-  if (!selection) return { status: 'disabled', processed: 0, submitted: 0, validated: 0, delivered: 0, failed: 0, suppressed: 0 };
+  if (!selection || (selection.scope === 'request_and_deposit' && !validDepositBindings()))
+    return { status: 'disabled', processed: 0, submitted: 0, validated: 0, delivered: 0, failed: 0, suppressed: 0 };
   const providers = adapters || {
-    [DATA_MANAGER_PROVIDER]: createGoogleDataManagerAdapter({ fetchFn }),
+    [DATA_MANAGER_PROVIDER]: createGoogleDataManagerAdapter({ fetchFn, db }),
   };
   const available = Object.values(providers).some((adapter) => adapter.configured !== false);
   if (!available) return { status: "disabled", processed: 0, submitted: 0, validated: 0, delivered: 0, failed: 0, suppressed: 0 };
 
-  const { data: rows, error } = selection.scope === 'request_only'
-    ? await db.rpc('claim_booking_request_measurements', { p_since: selection.cutoff, p_limit: 10 })
-    : await db.rpc('claim_booking_measurements', { p_limit: 10 });
+  const scoped = selection.scope !== 'legacy';
+  const { data: rows, error } = selection.scope === 'request_and_deposit'
+    ? await db.rpc('claim_booking_request_and_deposit_measurements', {
+      p_since: selection.cutoff, p_deposit_since: selection.depositCutoff, p_limit: 10,
+    })
+    : selection.scope === 'request_only'
+      ? await db.rpc('claim_booking_request_measurements', { p_since: selection.cutoff, p_limit: 10 })
+      : await db.rpc('claim_booking_measurements', { p_limit: 10 });
   if (error) throw new MeasurementDeliveryError("measurement_outbox_claim_failed");
   if (!rows?.length) return { status: "idle", processed: 0, submitted: 0, validated: 0, delivered: 0, failed: 0, suppressed: 0 };
 
@@ -573,13 +645,13 @@ export async function deliverBookingMeasurements(db, {
           delivered++;
         } else if (result.state === "failed") {
           await mark(db, row, {
-            status: selection.scope === 'request_only' ? 'suppressed' : 'failed',
+            status: scoped ? 'suppressed' : 'failed',
             claimed_at: null,
-            next_attempt_at: selection.scope === 'request_only' ? null : futureAttempt(checkedAt, row.attempts, 15),
+            next_attempt_at: scoped ? null : futureAttempt(checkedAt, row.attempts, 15),
             provider_acknowledgement: String(result.acknowledgement).slice(0, 500),
             last_error: SAFE_ERROR.test(result.error || "") ? result.error : "measurement_processing_failed",
           });
-          if (selection.scope === 'request_only') suppressed++; else failed++;
+          if (scoped) suppressed++; else failed++;
         } else {
           await mark(db, row, {
             status: "submitted",
@@ -607,14 +679,14 @@ export async function deliverBookingMeasurements(db, {
 
     let requestDispatchAttempted = false;
     try {
-      const beforePrepare = await currentEligibility(db, row);
+      const beforePrepare = await currentEligibility(db, row, selection);
       if (!beforePrepare.eligible) {
         await suppressIfNeeded(db, row, beforePrepare);
         suppressed++;
         continue;
       }
 
-      if (selection.scope === 'request_only' &&
+      if (scoped &&
           Object.keys(safeAttribution(deliveryRow.attribution)).length !== 1) {
         await mark(db, row, {
           status: 'suppressed', claimed_at: null, next_attempt_at: null,
@@ -629,17 +701,24 @@ export async function deliverBookingMeasurements(db, {
       // Re-read immediately before the external send. A consent withdrawal or
       // operator suppression that happened while credentials were prepared
       // must win over the claimed snapshot.
-      const beforeSend = await currentEligibility(db, row);
-      if (!beforeSend.eligible) {
-        await suppressIfNeeded(db, row, beforeSend);
-        suppressed++;
-        continue;
+      // The built-in adapter performs this check inside send() for deposits
+      // immediately before validation and again before the live upload.
+      const inAdapter = !adapters && selection.scope === 'request_and_deposit' && row.event_name === 'deposit_paid';
+      if (!inAdapter) {
+        const beforeSend = await currentEligibility(db, row, selection);
+        if (!beforeSend.eligible) {
+          await suppressIfNeeded(db, row, beforeSend);
+          suppressed++;
+          continue;
+        }
       }
 
-      requestDispatchAttempted = selection.scope === 'request_only';
-      const receipt = await adapter.send(deliveryRow, selection.scope === 'request_only' ? {
+      if (scoped && bookingMeasurementSelection()?.scope !== selection.scope)
+        throw new MeasurementDeliveryError('request_preflight_mode_changed');
+      requestDispatchAttempted = scoped;
+      const receipt = await adapter.send(deliveryRow, scoped ? {
         beforeLive: async () => {
-          const eligibility = await currentEligibility(db, row);
+          const eligibility = await currentEligibility(db, row, selection);
           if (!eligibility.eligible)
             throw new MeasurementDeliveryError('request_preflight_eligibility_changed');
         },
@@ -662,7 +741,7 @@ export async function deliverBookingMeasurements(db, {
         });
       } catch (saveError) {
         // The provider accepted the upload. Leave the record in `sending` so
-        // request-only claims quarantine stale sending rows for manual review;
+        // scoped claims quarantine stale sending rows for manual review;
         // the legacy flow retains its previous recovery behavior. Never
         // overwrite it as a definite provider failure.
         throw saveError;
@@ -674,6 +753,7 @@ export async function deliverBookingMeasurements(db, {
       const code = safeFailureCode(deliveryError);
       if (code === "measurement_state_save_failed") throw deliveryError;
       const failedAt = new Date(typeof now === "function" ? now() : now);
+      const unknownOutcome = row.event_name === 'deposit_paid' ? 'deposit_send_outcome_unknown' : 'request_send_outcome_unknown';
       await mark(db, row, {
         // The provider may have accepted a request even when its response was
         // lost. Reuse terminal suppressed + an explicit reason (no schema-wide
@@ -682,7 +762,7 @@ export async function deliverBookingMeasurements(db, {
         claimed_at: null,
         next_attempt_at: requestDispatchAttempted ? null : futureAttempt(failedAt, row.attempts, 5),
         last_error: requestDispatchAttempted
-          ? (code.startsWith('request_preflight_') ? code : 'request_send_outcome_unknown') : code,
+          ? (code.startsWith('request_preflight_') ? code : unknownOutcome) : code,
       });
       if (requestDispatchAttempted) suppressed++; else failed++;
     }
