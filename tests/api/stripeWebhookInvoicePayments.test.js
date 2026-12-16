@@ -189,6 +189,26 @@ describe('stripe-webhook — standalone Stripe Payment Link receipts', () => {
     expectNoBookingEffects();
   });
 
+  it('announces a £185.74 invoice link once in production even with copied deposit fields', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const event = { ...invoicePayment(), livemode: true };
+    Object.assign(event.data.object, {
+      id: 'cs_live_invoice', payment_intent: 'pi_invoice', amount_total: 18574,
+      invoice: 'in_example', metadata: { journey: 'v1', booking_id: BOOKING_ID,
+        payment_kind: 'deposit', amount_pence: '3000', invoice_number: 'INV-0042' },
+    });
+    for (const type of ['checkout.session.completed', 'checkout.session.async_payment_succeeded']) {
+      expect((await deliver({ ...event, type, id: 'evt_' + type })).statusCode).toBe(200);
+    }
+    const text = receiptText();
+    expect(text).toContain('£185.74');
+    expect(text).toContain('INV-0042');
+    expect(text).not.toMatch(/£30|deposit paid|new booking/i);
+    const payload = JSON.parse(telegramAlerts()[0][1].body);
+    expect(payload.reply_markup.inline_keyboard[0][0].url).toBe('https://dashboard.stripe.com/payments/pi_invoice');
+    expectNoBookingEffects();
+  });
+
   it('accepts a locally signed Stripe fixture and rejects an altered body before Telegram', async () => {
     const { default: Stripe } = await vi.importActual('stripe');
     const { webhooks } = new Stripe('sk_test_local_fixture');
@@ -342,7 +362,56 @@ describe('stripe-webhook — standalone Stripe Payment Link receipts', () => {
 });
 
 describe('stripe-webhook — genuine website deposits are preserved', () => {
-  it('saves the deposit booking and sends the business, customer and Telegram notifications', async () => {
+  it.each([
+    ['unpaid', { payment_status: 'unpaid' }],
+    ['no payment required', { payment_status: 'no_payment_required' }],
+    ['missing payment status', { payment_status: undefined }],
+    ['one penny', { amount_total: 1 }],
+    ['wrong amount', { amount_total: 18574 }],
+    ['missing amount', { amount_total: undefined }],
+    ['wrong currency', { currency: 'usd' }],
+    ['non-payment session', { mode: 'subscription' }],
+    ['missing session ID', { id: '' }],
+    ['booking reference alone', { metadata: { booking_ref: 'LOCAL-ONLY' } }],
+    ['unrelated service', { metadata: { service: 'Cleaning', email: 'offline@example.invalid' } }],
+    ['invoice number', { metadata: { ...WEBSITE_META, invoice_number: 'INV-TEST-1' } }],
+    ['invoice object', { invoice: 'in_test' }],
+    ['unrecognised journey', { metadata: { ...WEBSITE_META, journey: 'v2' } }],
+  ])('ignores an ineligible historical checkout (%s) before any side effects', async (_, overrides) => {
+    const event = websiteDeposit();
+    Object.assign(event.data.object, overrides);
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(db.tables.bookings).toHaveLength(0);
+    expect(db.tables.customers).toHaveLength(0);
+    expect(db.tables.processed_stripe_events).toHaveLength(0);
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+    expect(sendMailMock).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('ignores a test checkout in production before claiming the event', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect((await deliver(websiteDeposit())).statusCode).toBe(200);
+    expect(db.tables.processed_stripe_events).toHaveLength(0);
+    expect(db.tables.bookings).toHaveLength(0);
+    expect(sendMailMock).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('never creates a paid booking from a live archived form, even with the old metadata and £30', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const event = { ...websiteDeposit({}, 'cs_live_retired'), livemode: true };
+    for (const type of ['checkout.session.completed', 'checkout.session.async_payment_succeeded']) {
+      expect((await deliver({ ...event, type })).statusCode).toBe(200);
+    }
+    expect(db.tables.bookings).toHaveLength(0);
+    expect(db.tables.customers).toHaveLength(0);
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+    expect(sendMailMock).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('supports the archived form in local test fixtures', async () => {
     const res = await deliver(websiteDeposit());
 
     expect(res.statusCode).toBe(200);
@@ -408,6 +477,52 @@ describe('stripe-webhook — a CRM booking deposit is recorded once and confirms
     });
   });
 
+  it('leaves an offered CRM booking alone when a test event reaches production', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect((await deliver(crmDeposit())).statusCode).toBe(200);
+    expect(db.tables.booking_journeys[0].state).toBe('offered');
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+    expect(db.tables.booking_journey_messages).toHaveLength(0);
+    expect(sendMailMock).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('confirms an agreed £30 live-shaped checkout once, including after delayed settlement', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const event = { ...crmDeposit(), livemode: true };
+    event.data.object.id = 'cs_live_agreed';
+    db.tables.booking_journeys[0].checkout_id = event.data.object.id;
+    event.data.object.payment_status = 'unpaid';
+    expect((await deliver(event)).statusCode).toBe(200);
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+    event.data.object.payment_status = 'paid';
+    for (let i = 0; i < 2; i++) {
+      expect((await deliver({ ...event, type: 'checkout.session.async_payment_succeeded' })).statusCode).toBe(200);
+    }
+    expect(db.tables.bookings).toHaveLength(1);
+    expect(db.tables.bookings[0]).toMatchObject({ id: BOOKING_ID, status: 'confirmed', deposit_amount: 30 });
+    expect(db.tables.booking_journey_payments).toHaveLength(1);
+  });
+
+  it.each(['invoice', 'invoice_number', 'payment_link'])('cannot turn a £30 %s into a booking deposit via copied metadata', async field => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const event = { ...crmDeposit(), livemode: true };
+    event.data.object.id = 'cs_live_invoice';
+    db.tables.booking_journeys[0].checkout_id = event.data.object.id;
+    if (field === 'invoice_number') event.data.object.metadata.invoice_number = 'INV-TEST';
+    else event.data.object[field] = 'other_document';
+    for (const type of ['checkout.session.completed', 'checkout.session.async_payment_succeeded']) {
+      expect((await deliver({ ...event, type, id: 'evt_' + type })).statusCode).toBe(200);
+    }
+    expect(db.tables.bookings).toHaveLength(1);
+    expect(db.tables.booking_measurement_outbox || []).toHaveLength(0);
+    expect(db.tables.booking_journeys[0].state).toBe('offered');
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+    expect(db.tables.booking_journey_messages).toHaveLength(0);
+    expect(sendMailMock).not.toHaveBeenCalled();
+    expect(telegramAlerts()).toHaveLength(field === 'payment_link' ? 1 : 0);
+  });
+
   it('records the £30 deposit, confirms the existing booking and creates no second booking', async () => {
     const res = await deliver(crmDeposit());
 
@@ -438,10 +553,10 @@ describe('stripe-webhook — a CRM booking deposit is recorded once and confirms
 
 describe('isWebsiteDepositCheckout', () => {
   it.each([
-    [{ metadata: { booking_ref: 'E81AA100127' } }, true],
-    [{ metadata: { booking_ref: '', confirmation_token: 'token' } }, true],
-    [{ metadata: { service: 'Carpet cleaning', phone: '07700900000' } }, true],
-    [{ payment_link: 'plink_1', metadata: { booking_ref: 'E81AA100127' } }, false],
+    [websiteDeposit().data.object, true],
+    [websiteDeposit({ booking_ref: '', deposit: '' }).data.object, true],
+    [websiteDeposit({ booking_ref: '', confirmation_token: '' }).data.object, true],
+    [{ ...websiteDeposit().data.object, payment_link: 'plink_1' }, false],
     [{ metadata: {} }, false],
     [{ metadata: { service: 'Carpet cleaning' } }, false],
     [{}, false],

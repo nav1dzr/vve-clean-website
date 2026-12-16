@@ -182,6 +182,7 @@ function makeEvent(eventId, metaOverrides = {}, sessionOverrides = {}) {
       object: {
         id: 'cs_test_abc',
         payment_intent: 'pi_test_abc',
+        mode: 'payment', amount_total: 3000, currency: 'gbp',
         payment_status: 'paid',
         metadata: baseMeta(metaOverrides),
         ...sessionOverrides,
