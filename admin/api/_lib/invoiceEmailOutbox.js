@@ -358,21 +358,66 @@ async function settle(db, row, patch, now) {
   return error ? null : data;
 }
 
+// A commissioning run must never sweep the queue or use a caller-supplied
+// address. Check the saved details both before and after the atomic claim.
+function matchesOwnerTest(row, invoice, target) {
+  const owner = getBusinessSettings().email;
+  return row.id === target.emailId && row.invoice_id === target.invoiceId
+    && row.kind === 'invoice' && row.recipient === owner
+    && row.custom_message?.startsWith('TEST ONLY — DO NOT PAY')
+    && Date.parse(row.scheduled_for) === Date.parse(target.scheduledFor)
+    && Number(row.expected_amount_due) === 0.01
+    && invoice?.id === target.invoiceId && invoice.customer_email === owner
+    && (!invoice.invoice_recipient_email || invoice.invoice_recipient_email === owner)
+    && !invoice.booking_id && !invoice.billing_customer_id && !invoice.service_customer_id
+    && !invoice.sent_at && invoice.pdf_storage_path && invoice.payment_option === 'bank_transfer'
+    && Number(invoice.total) === 0.01 && Number(invoice.amount_due) === 0.01;
+}
+
+export async function processOwnerInvoiceTest(db, target, now = new Date()) {
+  if (!isValidUuid(target?.invoiceId) || !isValidUuid(target?.emailId)
+    || typeof target?.scheduledFor !== 'string' || !Number.isFinite(Date.parse(target.scheduledFor))) {
+    return fail(400, 'invalid_target');
+  }
+  const { row, error } = await loadRow(db, target.invoiceId, target.emailId);
+  if (error) return fail(503, 'queue_unavailable');
+  const elapsed = now.getTime() - Date.parse(target.scheduledFor);
+  if (row?.status !== 'scheduled' || row.attempts !== 0 || elapsed < 0 || elapsed >= 5 * 60000) {
+    return { ok: true, outcome: 'skipped' };
+  }
+  const loaded = await loadInvoice(db, target.invoiceId);
+  if (loaded.error) return fail(503, 'queue_unavailable');
+  if (!matchesOwnerTest(row, loaded.invoice, target)) return { ok: true, outcome: 'skipped' };
+  const { outcome } = await processInvoiceEmail(db, row, { now, ownerTest: target });
+  return { ok: true, outcome };
+}
+
 // Claims one row and takes it to a final or waiting state. Never throws.
-export async function processInvoiceEmail(db, row, { now = new Date(), manual = false, adminId = null, deps = {} } = {}) {
+export async function processInvoiceEmail(db, row, { now = new Date(), manual = false, adminId = null, deps = {}, ownerTest = null } = {}) {
   const send = deps.send || sendMail;
   const configured = deps.isConfigured || isMailerConfigured;
   // Only an email that is waiting may be claimed. One already being sent, or
   // already settled, is never picked up a second time.
   if (!['scheduled', 'held'].includes(row.status)) return { ok: true, outcome: 'skipped', row };
-  const claim = await db.from(TABLE).update({
+  const claimQuery = db.from(TABLE).update({
     status: 'sending', claimed_at: now.toISOString(), attempts: (row.attempts || 0) + 1, updated_at: now.toISOString(),
-  }).eq('id', row.id).eq('status', row.status).eq('attempts', row.attempts || 0).select('*').maybeSingle();
+  }).eq('id', row.id).eq('status', row.status).eq('attempts', row.attempts || 0);
+  if (!manual) {
+    // A time edit can leave status and attempts unchanged. Only claim the
+    // due schedule we actually read, including its retry time.
+    if (row.status !== 'scheduled' || !(Date.parse(row.scheduled_for) <= now.getTime())
+      || !(Date.parse(row.next_attempt_at) <= now.getTime())) {
+      return { ok: true, outcome: 'skipped', row };
+    }
+    claimQuery.eq('scheduled_for', row.scheduled_for).eq('next_attempt_at', row.next_attempt_at)
+      .eq('updated_at', row.updated_at);
+  }
+  const claim = await claimQuery.select('*').maybeSingle();
   if (claim.error || !claim.data) return { ok: true, outcome: 'skipped', row };
   const claimed = claim.data;
   const result = (outcome, settled, extra = {}) => ({ ok: true, outcome, row: settled || claimed, ...extra });
   const retryOrHold = async (code) => {
-    if (!manual && claimed.attempts < MAX_AUTOMATIC_ATTEMPTS) {
+    if (!manual && !ownerTest && claimed.attempts < MAX_AUTOMATIC_ATTEMPTS) {
       const delay = RETRY_DELAYS_MINUTES[Math.min(claimed.attempts - 1, RETRY_DELAYS_MINUTES.length - 1)];
       const next = new Date(now.getTime() + delay * 60000).toISOString();
       return result('retry_later', await settle(db, claimed, { status: 'scheduled', next_attempt_at: next, last_error_code: code }, now));
@@ -390,6 +435,9 @@ export async function processInvoiceEmail(db, row, { now = new Date(), manual = 
     }
     if (check.action === 'hold') {
       return result('held', await settle(db, claimed, { status: 'held', hold_reason: check.reason }, now), { error: HOLD_TEXT[check.reason] });
+    }
+    if (ownerTest && !matchesOwnerTest(claimed, invoice, ownerTest)) {
+      return result('held', await settle(db, claimed, { status: 'held', hold_reason: 'details_corrected' }, now));
     }
     if (!manual) {
       const lateMinutes = (now.getTime() - new Date(claimed.scheduled_for).getTime()) / 60000;
@@ -423,7 +471,7 @@ export async function processInvoiceEmail(db, row, { now = new Date(), manual = 
     let mail;
     try {
       mail = await send({
-        to: claimed.recipient, subject, html, text, fromName: settings.emailFromName,
+        to: claimed.recipient, subject: ownerTest ? `TEST ONLY — DO NOT PAY · ${subject}` : subject, html, text, fromName: settings.emailFromName,
         attachments: [{ filename: `${invoice.invoice_number}.pdf`, content: pdf.buffer, contentType: 'application/pdf' }],
         // Fixed per email so the message is easy to find in Sent mail.
         messageId: `<vve-invoice-${claimed.id}@vveclean.co.uk>`,

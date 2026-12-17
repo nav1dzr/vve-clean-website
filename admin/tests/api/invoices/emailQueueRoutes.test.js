@@ -92,6 +92,97 @@ describe('POST /api/invoices?action=process-scheduled (scheduler entry point)', 
   });
 });
 
+describe('one scheduled owner invoice, isolated from the customer queue', () => {
+  const scheduledFor = '2026-12-17T07:00:00.000Z';
+  const target = { invoiceId: INVOICE, emailId: EMAIL, scheduledFor };
+  const url = '/api/invoices?action=process-scheduled-owner-test';
+  const owner = getBusinessSettings().email;
+  const run = async (bodyObj = target, request = {}) => {
+    const res = makeRes();
+    await listHandler(makeReq({ url, method: 'POST', headers: { authorization: `Bearer ${SECRET}` }, bodyObj, ...request }), res);
+    return { status: res.statusCode, data: JSON.parse(res.body) };
+  };
+  let db;
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(scheduledFor));
+    db = await seed();
+    Object.assign(db._tables.invoices[0], { customer_email: owner, total: 0.01, amount_due: 0.01, deposit_applied: 0 });
+    const row = {
+      id: EMAIL, invoice_id: INVOICE, kind: 'invoice', status: 'scheduled', attempts: 0, recipient: owner,
+      custom_message: 'TEST ONLY — DO NOT PAY. Owner check.', expected_document_version: 1,
+      expected_amount_due: 0.01, scheduled_for: scheduledFor, next_attempt_at: scheduledFor, updated_at: scheduledFor,
+    };
+    db._tables.invoice_email_outbox = [
+      row,
+      { ...row, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', recipient: 'unrelated@example.invalid' },
+      { ...row, id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', status: 'sending', claimed_at: '2026-12-17T06:00:00.000Z' },
+    ];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('sends one labelled PDF to the business inbox, even on replay, leaving other rows untouched', async () => {
+    const untouched = structuredClone(db._tables.invoice_email_outbox.slice(1));
+    expect(await run()).toEqual({ status: 200, data: { ok: true, outcome: 'sent' } });
+    expect((await run()).data.outcome).toBe('skipped');
+    expect(db._tables.invoice_email_outbox.slice(1)).toEqual(untouched);
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+    expect(sendMailMock).toHaveBeenCalledWith(expect.objectContaining({
+      to: owner, subject: expect.stringMatching(/^TEST ONLY — DO NOT PAY/),
+      attachments: [expect.objectContaining({ filename: 'VVE-INV-2026-000900.pdf', contentType: 'application/pdf' })],
+    }));
+  });
+
+  it('fails closed on missing or misrouted scopes, unauthorised callers, previews and disabled sending', async () => {
+    expect((await run({})).status).toBe(400);
+    expect((await run(null)).status).toBe(400);
+    expect((await run(target, { headers: {} })).status).toBe(401);
+    expect((await run(target, { method: 'GET' })).status).toBe(401);
+    expect((await run(target, { url: '/api/invoices?action=process-scheduled' })).status).toBe(400);
+    expect((await run(target, { url: url + '&action=process-scheduled' })).status).toBe(400);
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect((await run()).status).toBe(403);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('INVOICE_EMAIL_QUEUE_ENABLED', 'false');
+    expect((await run()).data.status).toBe('disabled');
+    expect(sendMailMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another recipient', { recipient: 'other@example.invalid' }, {}],
+    ['a changed invoice recipient', {}, { invoice_recipient_email: 'other@example.invalid' }],
+    ['a real booking', {}, { booking_id: INVOICE }],
+    ['a customer link', {}, { billing_customer_id: INVOICE }],
+    ['a different charge', {}, { total: 275 }],
+    ['a missing test label', { custom_message: null }, {}],
+    ['a reschedule', { scheduled_for: '2026-12-17T07:15:00Z' }, {}],
+    ['a prior attempt', { attempts: 1 }, {}],
+    ['an earlier delivery', {}, { sent_at: scheduledFor }],
+    ['a missing attachment', {}, { pdf_storage_path: null }],
+  ])('refuses %s', async (_case, emailPatch, invoicePatch) => {
+    Object.assign(db._tables.invoice_email_outbox[0], emailPatch);
+    Object.assign(db._tables.invoices[0], invoicePatch);
+    expect((await run()).data.outcome).toBe('skipped');
+    expect(sendMailMock).not.toHaveBeenCalled();
+  });
+
+  it('requires the exact pair and the approved five-minute window', async () => {
+    expect((await run({ ...target, invoiceId: EMAIL })).data.outcome).toBe('skipped');
+    vi.setSystemTime(new Date('2026-12-17T06:59:59Z'));
+    expect((await run()).data.outcome).toBe('skipped');
+    vi.setSystemTime(new Date('2026-12-17T07:05:00Z'));
+    expect((await run()).data.outcome).toBe('skipped');
+    expect(sendMailMock).not.toHaveBeenCalled();
+  });
+
+  it('does not queue a second attempt after a definite failure', async () => {
+    sendMailMock.mockResolvedValueOnce({ ok: false, uncertain: false });
+    expect((await run()).data.outcome).toBe('held');
+    expect((await run()).data.outcome).toBe('skipped');
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('/api/invoices/:id?action=emailQueue (owner actions)', () => {
   const post = (bodyObj) => {
     const res = makeRes();
