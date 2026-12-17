@@ -81,6 +81,18 @@ await check('A complete allocation credits the invoice once and preserves bookin
   const receipt=await json('select to_jsonb(r) from receipts r where id='+lit(result.receiptId));
   assert.equal(Number(receipt.invoice_total)-30-Number(receipt.total_paid),0);
 });
+await check('The receipt retains the invoice number and keeps the internal booking payment ID private',async()=>{
+  const x=await fixture();
+  const result=await apply(x);
+  const receipt=await json('select to_jsonb(r) from receipts r where id='+lit(result.receiptId));
+  const invoice=await json('select to_jsonb(i) from invoices i where id='+lit(x.invoice));
+  const link=await json('select to_jsonb(a) from invoice_booking_payment_allocations a where id='+lit(result.allocationId));
+  assert.ok(invoice.invoice_number);
+  assert.equal(receipt.invoice_number_snapshot,invoice.invoice_number);
+  assert.equal(receipt.payment_reference,null);
+  assert.equal(link.source_payment_external_id,x.source);
+  assert.equal(link.invoice_payment_id,result.paymentId);
+});
 await check('Identical retries, including a lost response, return the same allocation/payment/receipt',async()=>{
   const x=await fixture();const first=await apply(x),replay=await apply(x);
   assert.equal(replay.replayed,true);for(const key of ['allocationId','paymentId','receiptId'])assert.equal(replay[key],first[key]);

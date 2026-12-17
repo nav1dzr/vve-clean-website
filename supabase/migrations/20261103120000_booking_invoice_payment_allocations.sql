@@ -224,12 +224,14 @@ begin
     values(source_booking,j.revision,p_admin_id::text,'invoice_payment_allocated',
       jsonb_build_object('invoiceId',p_invoice_id,'allocationId',allocation_id,'amountPence',source.amount_pence));
   if inv.payment_status='paid' then
+    -- A manual payment ID may contain an internal booking UUID and staff text.
+    -- Keep it on the private allocation. The receipt already names the invoice.
     insert into public.receipts(receipt_number,source,invoice_id,invoice_number_snapshot,booking_id,
       customer_name,customer_email,customer_phone,customer_address,customer_postcode,invoice_total,total_paid,
-      payment_date,payment_method,payment_reference,business_snapshot,created_by_admin_id)
+      payment_date,payment_method,business_snapshot,created_by_admin_id)
     values(public.next_document_number('receipt'),'invoice',inv.id,inv.invoice_number,inv.booking_id,
       inv.customer_name,coalesce(inv.receipt_recipient_email,inv.customer_email),inv.customer_phone,inv.customer_address,
-      inv.customer_postcode,inv.total,inv.amount_paid,p_payment_date,p_payment_method,source.external_id,inv.business_snapshot,p_admin_id)
+      inv.customer_postcode,inv.total,inv.amount_paid,p_payment_date,p_payment_method,inv.business_snapshot,p_admin_id)
     returning id into receipt_id;
     insert into public.invoice_events(document_type,document_id,event_type,admin_id,metadata)
       values('invoice',inv.id,'receipt_created',p_admin_id,jsonb_build_object('receiptId',receipt_id,'allocationId',allocation_id)),
