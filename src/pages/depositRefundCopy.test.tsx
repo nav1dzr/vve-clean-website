@@ -30,7 +30,7 @@ const renderTerms = () => render(
 );
 
 const renderBooking = () => render(
-  <MemoryRouter initialEntries={['/booking']}><BookingPage /></MemoryRouter>,
+  <MemoryRouter initialEntries={['/booking']}><CookieConsentProvider><BookingPage /></CookieConsentProvider></MemoryRouter>,
 );
 
 describe('Terms — free request and deposit after agreement', () => {
