@@ -1,13 +1,14 @@
+import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import BookingPage from './BookingPage';
 import * as ga4Context from '../lib/ga4Context';
-import { CONSENT_STORAGE_KEY } from '../lib/consent';
+import { CONSENT_STORAGE_KEY, saveConsent, ACCEPT_ALL_CATEGORIES } from '../lib/consent';
 import { CONSENT_VERSION } from '../lib/consentVersion';
 import { clearSubmissionIdentity } from '../lib/submissionIdentity';
-import { setAdvertisingConsent, writeAdvertisingAttribution } from '../lib/attribution';
+import { setAdvertisingConsent, rememberEntry, resetAttributionMemory } from '../lib/attribution';
 
 // This suite controls request/payment measurement responses, not the optional
 // public rating refresh. Keep its lost-response fixture scoped to booking POSTs.
@@ -21,7 +22,7 @@ const requestId = '61f846e8-5f0e-4dab-a2bd-10d14692aef3';
 const savedResponse = () => ({ ok: true, json: async () => ({ ok: true, bookingRef: 'VVE-TEST-GA4-RETRY', requestId, total: 100 }) });
 
 beforeEach(() => {
-  localStorage.clear(); sessionStorage.clear(); clearSubmissionIdentity('booking');
+  resetAttributionMemory(); localStorage.clear(); sessionStorage.clear(); clearSubmissionIdentity('booking');
   window.history.replaceState({}, '', '/booking');
   sessionStorage.setItem('vve_booking', JSON.stringify(selection));
   localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify({
@@ -38,7 +39,7 @@ afterEach(() => {
 });
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-  render(<MemoryRouter initialEntries={['/booking']}><BookingPage /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/booking']}><CookieConsentProvider><BookingPage /></CookieConsentProvider></MemoryRouter>);
   await user.type(screen.getByLabelText(/full name/i), 'Test Customer');
   await user.type(screen.getByLabelText(/^address/i), '12 Test Street');
   await user.type(screen.getByLabelText(/postcode/i), 'E8 1AA');
@@ -55,8 +56,8 @@ const send = () => screen.getByRole('button', { name: /^Send request — no paym
 
 describe('optional GA4 context never controls booking acceptance or retry identity', () => {
   it('reuses the request key after a lost response when advertising consent, attribution and the GA4 session change', async () => {
-    setAdvertisingConsent(true);
-    writeAdvertisingAttribution('?gclid=synthetic-click', '/booking');
+    saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all');
+    rememberEntry('?gclid=synthetic-click', '/booking');
     const first: ga4Context.Ga4BookingContext = {
       measurement_id: 'G-TEST123', client_id: '123.456', session_id: '100',
       captured_at: '2026-10-04T10:00:00.000Z', consent_version: CONSENT_VERSION,
@@ -97,4 +98,25 @@ describe('optional GA4 context never controls booking acceptance or retry identi
     expect(JSON.parse(fetch.mock.calls[0][1].body)).not.toHaveProperty('ga4_context');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+});
+
+it('reads withdrawal after async context wait before the intercepted POST', async () => {
+  saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all');
+  rememberEntry('?gclid=OFFLINE_WAIT', '/booking');
+  vi.spyOn(ga4Context, 'getGa4BookingContext').mockImplementation(async () => {
+    localStorage.removeItem(CONSENT_STORAGE_KEY);
+    return null;
+  });
+  const fetch = vi.fn().mockResolvedValue(savedResponse()); vi.stubGlobal('fetch', fetch);
+  const user = userEvent.setup(); await fillForm(user);
+  const name = screen.getByLabelText(/full name/i);
+  await user.click(screen.getByRole('button', {name:'Cookie settings'}));
+  expect(name).toHaveValue('Test Customer');
+  await user.click(screen.getByRole('button', {name:'Close cookie settings'}));
+  expect(name).toHaveValue('Test Customer');
+  await user.click(send());
+  expect(await screen.findByText('VVE-TEST-GA4-RETRY')).toBeInTheDocument();
+  const body = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(body).toMatchObject({gclid:null, gbraid:null, wbraid:null, measurement_consent:{advertising:false, version:null, recorded_at:null}});
+  expect(body).not.toHaveProperty('discount_percent');
 });

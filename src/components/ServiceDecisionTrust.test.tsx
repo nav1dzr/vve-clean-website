@@ -1,3 +1,4 @@
+import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -103,7 +104,7 @@ describe('Trust beside the actual quote/request decision', () => {
         carpetCounts: counts, eotPackage },
     };
     sessionStorage.setItem('vve_booking', JSON.stringify(selection));
-    render(<MemoryRouter initialEntries={['/booking']}><BookingPage /></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/booking']}><CookieConsentProvider><BookingPage /></CookieConsentProvider></MemoryRouter>);
     expect(screen.getAllByRole('complementary', { name: 'Before you send your request' })).toHaveLength(1);
     expect(panel()).toHaveTextContent(copy);
     expect(screen.getByRole('button', { name: 'Send request — no payment' }).previousElementSibling).toBe(panel());

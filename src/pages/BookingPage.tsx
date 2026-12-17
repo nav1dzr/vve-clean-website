@@ -1,3 +1,4 @@
+import { useCookieConsent } from '../context/CookieConsentContext';
 import '../styles/work-behind.css';
 import PriceTaxNote from '../components/PriceTaxNote';
 import { formatQuotePrice as money } from '../lib/formatQuotePrice';
@@ -11,7 +12,7 @@ import QuoteCalculator, {
 } from "../components/QuoteCalculator";
 import BrandLogo from "../components/BrandLogo";
 import type { HomepageQuoteService } from "../components/HomeServiceSelector";
-import { getAttribution } from "../lib/attribution";
+import { getAttribution, getBookingAttribution } from "../lib/attribution";
 import { getGa4BookingContext } from '../lib/ga4Context';
 import { getQuoteOriginHref } from "../lib/quoteOrigin";
 import { bookingRouteState, readBookingHandoff, readStoredBookingSelection, storeBookingSelection, markQuoteRestore } from "../lib/bookingHandoff";
@@ -116,9 +117,11 @@ function BookingHeader({ isLeaflet = false, selection = null, whatsappHref = BOO
   // Where the quote was actually built — the Carpet page, the Sofa page, the
   // homepage, /leaflet, or a service page. Falls back to the previous
   // hard-coded destination when nothing was recorded.
+  const { openSettings } = useCookieConsent();
   const location = useLocation();
   const backHref = getQuoteOriginHref(isLeaflet, readBookingHandoff(location.state)?.quoteOrigin);
   return (
+    <>
     <header
       className="wb-booking-head sticky top-0 z-50 border-b border-black/[0.08]"
       style={{
@@ -228,6 +231,8 @@ function BookingHeader({ isLeaflet = false, selection = null, whatsappHref = BOO
         </div>
       </div>
     </header>
+    <div className="max-w-5xl mx-auto px-4 py-1"><button type="button" onClick={openSettings} className="min-h-[44px] px-2 text-xs underline rounded focus-visible:outline focus-visible:outline-2">Cookie settings</button></div>
+    </>
   );
 }
 
@@ -773,7 +778,7 @@ export default function BookingPage() {
       const res = await fetch(BACKEND_URL, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ ...payload, requestKey, ...(ga4Context ? { ga4_context: ga4Context } : {}) }),
+        body: JSON.stringify({ ...payload, ...getBookingAttribution(), offer_code: payload.offer_code, discount_percent: payload.discount_percent, requestKey, ...(ga4Context ? { ga4_context: ga4Context } : {}) }),
         signal: AbortSignal.timeout(45000),
       });
       const data = await res.json();

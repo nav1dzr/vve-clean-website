@@ -59,7 +59,7 @@ export function getStoredConsent(): StoredConsent | null {
     if (parsed.version !== CONSENT_VERSION) return null; // policy changed — re-prompt
     if (typeof parsed.analytics !== 'boolean' || typeof parsed.advertising !== 'boolean') return null;
     // Never manufacture proof for an incomplete or corrupt saved choice.
-    if (typeof parsed.timestamp !== 'string') return null;
+    if (typeof parsed.timestamp !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(parsed.timestamp)) return null;
     const timestamp = Date.parse(parsed.timestamp);
     if (!Number.isFinite(timestamp) || timestamp > Date.now() + 60000 ||
         new Date(timestamp).toISOString() !== parsed.timestamp) return null;

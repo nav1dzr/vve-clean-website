@@ -1,3 +1,4 @@
+import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -22,7 +23,7 @@ function renderJourney(path = '/carpet-cleaning-london') {
       <Route path="/carpet-cleaning-london" element={<QuoteCalculator mode="carpet" />} />
       <Route path="/end-of-tenancy-cleaning-london" element={<QuoteCalculator mode="eot" />} />
       <Route path="/leaflet" element={<LeafletPage />} />
-      <Route path="/booking" element={<BookingPage />} />
+      <Route path="/booking" element={<CookieConsentProvider><BookingPage /></CookieConsentProvider>} />
       <Route path="/" element={<QuoteCalculator />} />
     </Routes>
   </BookingProvider></MemoryRouter>);

@@ -1,3 +1,4 @@
+import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -21,7 +22,7 @@ const form = {
   parkingAvailable: 'yes', congestionZone: 'no',
 };
 const response = { ok: true, status: 201, json: async () => ({ ok: true, bookingRef: 'VVE-TEST-ACK', requestId: '61f846e8-5f0e-4dab-a2bd-10d14692aef3', total: 85 }) };
-const renderPage = (state?: unknown) => render(<MemoryRouter initialEntries={[{ pathname: '/booking', state }]}><BookingPage /></MemoryRouter>);
+const renderPage = (state?: unknown) => render(<MemoryRouter initialEntries={[{ pathname: '/booking', state }]}><CookieConsentProvider><BookingPage /></CookieConsentProvider></MemoryRouter>);
 const submit = () => fireEvent.click(screen.getByRole('button', { name: /^Send request — no payment$/ }));
 const draft = (saved = form) => localStorage.setItem('vve_form_draft_v1', JSON.stringify({ expires: Date.now() + 60000, form: saved }));
 

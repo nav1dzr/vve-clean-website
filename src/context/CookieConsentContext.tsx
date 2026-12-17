@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, useRef, type ReactNode } from 'react';
 import {
   CONSENT_STORAGE_KEY,
   ACCEPT_ALL_CATEGORIES,
@@ -37,13 +37,15 @@ export function CookieConsentProvider({ children }: { children: ReactNode }) {
   const [decided, setDecided] = useState(false);
   const [categories, setCategories] = useState<ConsentCategories>(REJECT_OPTIONAL_CATEGORIES);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsSnapshot = useRef<string | null | undefined>();
+  const readChoice = () => { try { return localStorage.getItem(CONSENT_STORAGE_KEY); } catch { return undefined; } };
 
-  const applyRecord = useCallback((record: StoredConsent | null) => {
+  const applyRecord = useCallback((record: StoredConsent | null, continuousFrom?: StoredConsent | null) => {
     const next = record
       ? { analytics: record.analytics, advertising: record.advertising }
       : REJECT_OPTIONAL_CATEGORIES;
     // Publish synchronously; payloads must never mix a new choice with old proof.
-    setConsentRecord(record);
+    setConsentRecord(record, continuousFrom);
     applyConsentToGtag(next);
     setCategories(next);
     setDecided(record !== null);
@@ -60,6 +62,7 @@ export function CookieConsentProvider({ children }: { children: ReactNode }) {
         try { if (event.storageArea !== window.localStorage) return; }
         catch { applyRecord(null); return; }
       }
+      setSettingsOpen(false);
       applyRecord(getStoredConsent());
     };
     window.addEventListener('storage', onStorage);
@@ -68,14 +71,20 @@ export function CookieConsentProvider({ children }: { children: ReactNode }) {
 
   const commit = useCallback((next: ConsentCategories, choice: ConsentChoice) => {
     // The explicit current-tab choice remains valid if persistence is blocked.
-    applyRecord(saveConsent(next, choice));
+    if (settingsOpen && readChoice() !== settingsSnapshot.current) {
+      applyRecord(getStoredConsent());
+      setSettingsOpen(false);
+      return;
+    }
+    const previous = getStoredConsent();
+    applyRecord(saveConsent(next, choice), previous);
     setSettingsOpen(false);
-  }, [applyRecord]);
+  }, [applyRecord, settingsOpen]);
 
   const acceptAll = useCallback(() => commit(ACCEPT_ALL_CATEGORIES, 'accepted_all'), [commit]);
   const rejectOptional = useCallback(() => commit(REJECT_OPTIONAL_CATEGORIES, 'rejected_optional'), [commit]);
   const saveChoices = useCallback((next: ConsentCategories) => commit(next, 'custom'), [commit]);
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const openSettings = useCallback(() => { settingsSnapshot.current = readChoice(); setSettingsOpen(true); }, []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const value: CookieConsentContextValue = {

@@ -117,3 +117,20 @@ describe('real form and hydration', () => {
         container.remove();
     });
 });
+
+it('closes an open settings draft when another tab withdraws', () => {
+  mount(); act(() => context.acceptAll()); act(() => context.openSettings());
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  saveConsent(REJECT_OPTIONAL_CATEGORIES, 'rejected_optional');
+  act(() => window.dispatchEvent(new StorageEvent('storage', {key: CONSENT_STORAGE_KEY})));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(payload().measurement_consent.advertising).toBe(false);
+});
+
+it('refuses stale modal save even before the storage event arrives', () => {
+  mount(); act(() => context.acceptAll()); act(() => context.openSettings());
+  saveConsent(REJECT_OPTIONAL_CATEGORIES, 'rejected_optional');
+  fireEvent.click(screen.getByRole('button', {name:'Save choices'}));
+  expect(payload().measurement_consent.advertising).toBe(false);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
