@@ -23,6 +23,10 @@ function workerDb(journeys, messages = []) {
           );
           return q;
         },
+        neq(k, v) {
+          filters.push((r) => r[k] != null && r[k] !== v);
+          return q;
+        },
         is(k, v) {
           filters.push((r) => r[k] === v);
           return q;
@@ -224,11 +228,34 @@ describe("bounded booking worker", () => {
     expect(deliver).not.toHaveBeenCalled();
     expect(rows.every(r => r.state === "offered")).toBe(true);
   });
+  it.each([
+    ["false", ["legacy-email", "telegram"]],
+    ["true", Array.from({ length: 20 }, (_, i) => `calendar-${i}`)],
+  ])("applies the retry limit to eligible messages when Calendar is %s", async (enabled, expected) => {
+    vi.stubEnv("BOOKING_CALENDAR_ENABLED", enabled);
+    const pending = { kind: "confirmation", status: "pending", attempts: 0 };
+    const messages = [
+      ...Array.from({ length: 20 }, (_, i) => ({
+        ...pending, id: `calendar-${i}`, booking_id: `booking-${i}`, kind: "calendar_sync",
+        payload: { channel: "calendar" }, created_at: `2026-09-08T09:${String(i).padStart(2, "0")}:00Z`,
+      })),
+      { ...pending, id: "legacy-email", booking_id: "b1", payload: {}, created_at: "2026-09-08T10:00:00Z" },
+      { ...pending, id: "telegram", booking_id: "b2", status: "failed", attempts: 1,
+        payload: { channel: "telegram" }, created_at: "2026-09-08T10:01:00Z" },
+    ];
+    const deliver = vi.fn();
+    await processDueBookingJourneys(workerDb([], messages), {
+      perform: vi.fn(), deliver, now: new Date("2026-09-08T12:00:00Z"),
+    });
+    expect(deliver.mock.calls.map((call) => call[2])).toEqual(expected);
+  });
+
   it("recovers a stale sending claim while leaving an active send and exhausted failure alone", async () => {
     const messages = [
       {
         id: "stale",
         booking_id: "b1",
+        kind: "confirmation",
         status: "sending",
         attempts: 5,
         claimed_at: "2026-09-08T11:00:00.000Z",
@@ -237,6 +264,7 @@ describe("bounded booking worker", () => {
       {
         id: "active",
         booking_id: "b2",
+        kind: "confirmation",
         status: "sending",
         attempts: 1,
         claimed_at: "2026-09-08T11:59:00.000Z",
@@ -245,6 +273,7 @@ describe("bounded booking worker", () => {
       {
         id: "exhausted",
         booking_id: "b3",
+        kind: "confirmation",
         status: "failed",
         attempts: 5,
         created_at: "2026-09-08T10:00:00Z",

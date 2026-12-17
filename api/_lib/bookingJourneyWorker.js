@@ -88,12 +88,18 @@ export async function processDueBookingJourneys(
     }
   }
   const stale = new Date(now.getTime() - 10 * 60000).toISOString();
-  const { data: messages, error: me } = await db
+  let retries = db
     .from("booking_journey_messages")
     .select("id,booking_id")
     .or(
       `and(status.in.(pending,failed),attempts.lt.5),and(status.eq.sending,claimed_at.lte.${stale})`,
-    )
+    );
+  // Deferred calendar rows stay pending. Exclude them before taking the
+  // oldest 20, using the non-null kind so legacy emails without a channel stay eligible.
+  if (process.env.BOOKING_CALENDAR_ENABLED === "false") {
+    retries = retries.neq("kind", "calendar_sync");
+  }
+  const { data: messages, error: me } = await retries
     .order("created_at", { ascending: true })
     .limit(20);
   if (me) throw new JourneyError("Could not load message retries.", 503);
