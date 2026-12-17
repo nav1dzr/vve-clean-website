@@ -1,3 +1,4 @@
+import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
@@ -32,7 +33,7 @@ const FUTURE_DATE = futureDateISO();
 function renderBookingPage() {
   return render(
     <MemoryRouter initialEntries={["/booking"]}>
-      <BookingPage />
+      <CookieConsentProvider><BookingPage /></CookieConsentProvider>
     </MemoryRouter>,
   );
 }
@@ -594,7 +595,7 @@ describe("BookingPage — no-payment request submission", () => {
   it("links to the privacy policy at the point of submission", () => {
     renderBookingPage();
     expect(
-      screen.getByRole("link", { name: "Privacy Policy" }),
+      screen.getAllByRole("link", { name: "Privacy Policy" }).find(link => link.getAttribute("href") === "/privacy-policy"),
     ).toHaveAttribute("href", "/privacy-policy");
   });
 

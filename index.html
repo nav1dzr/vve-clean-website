@@ -75,7 +75,10 @@
       // is applied immediately so they are not reset to denied on every visit.
       try {
         var storedConsent = JSON.parse(localStorage.getItem('vve_consent') || 'null');
-        if (storedConsent && storedConsent.version === '2026-07-14' && typeof storedConsent.analytics === 'boolean' && typeof storedConsent.advertising === 'boolean') {
+        if (storedConsent && storedConsent.version === '2026-07-14' && typeof storedConsent.analytics === 'boolean' && typeof storedConsent.advertising === 'boolean' &&
+            typeof storedConsent.timestamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(storedConsent.timestamp) && Number.isFinite(Date.parse(storedConsent.timestamp)) &&
+            Date.parse(storedConsent.timestamp) <= Date.now() + 60000 &&
+            new Date(Date.parse(storedConsent.timestamp)).toISOString() === storedConsent.timestamp) {
           var adState = storedConsent.advertising ? 'granted' : 'denied';
           gtag('consent', 'update', {
             ad_storage: adState,

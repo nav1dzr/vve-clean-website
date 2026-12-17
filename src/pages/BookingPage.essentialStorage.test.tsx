@@ -1,3 +1,4 @@
+import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -45,7 +46,7 @@ function seedRejectedConsent() {
 function renderBookingPage() {
   return render(
     <MemoryRouter initialEntries={['/booking']}>
-      <BookingPage />
+      <CookieConsentProvider><BookingPage /></CookieConsentProvider>
     </MemoryRouter>,
   );
 }

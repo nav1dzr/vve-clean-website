@@ -1,3 +1,4 @@
+import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -41,7 +42,7 @@ function futureDateISO(daysAhead = 30): string {
 function renderBookingPage() {
   return render(
     <MemoryRouter initialEntries={['/booking']}>
-      <BookingPage />
+      <CookieConsentProvider><BookingPage /></CookieConsentProvider>
     </MemoryRouter>,
   );
 }
