@@ -1,7 +1,7 @@
 import { verifyAdminRequest } from '../_lib/adminAuth.js';
 import { previewIsolation } from '../_lib/previewIsolation.js';
 import {
-  invoiceEmailQueueEnabled, isInvoiceEmailWorker, processDueInvoiceEmails, listOpenInvoiceEmails,
+  invoiceEmailQueueEnabled, isInvoiceEmailWorker, processDueInvoiceEmails, processOwnerInvoiceTest, listOpenInvoiceEmails,
 } from '../_lib/invoiceEmailOutbox.js';
 import { corsHeaders } from '../_lib/cors.js';
 import { getServiceClient } from '../_lib/supabaseAdmin.js';
@@ -233,6 +233,12 @@ export default async function handler(req, res) {
   // The scheduler's own entry point. It carries a worker secret instead of an
   // admin login, so it is handled before the admin check and nowhere else.
   const routeParams = new URL(req.url, 'https://x').searchParams;
+  // Separate action so a missing or malformed test target never selects the batch worker.
+  if (routeParams.getAll('action').length > 1) {
+    res.writeHead(400, headers);
+    return res.end(JSON.stringify({ error: 'Ambiguous action' }));
+  }
+  if (routeParams.get('action') === 'process-scheduled-owner-test') return handleProcessScheduled(req, res, headers, true);
   if (routeParams.get('action') === 'process-scheduled') return handleProcessScheduled(req, res, headers);
 
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -254,14 +260,24 @@ export default async function handler(req, res) {
 // POST /api/invoices?action=process-scheduled — sends invoice emails whose
 // time has come. Called by the database scheduler every few minutes. It can
 // send customer email, so it must never be used as a diagnostic.
-async function handleProcessScheduled(req, res, headers) {
+async function handleProcessScheduled(req, res, headers, ownerTest = false) {
   const send = (status, body) => { res.writeHead(status, headers); return res.end(JSON.stringify(body)); };
   if (req.method !== 'POST' || !isInvoiceEmailWorker(req)) return send(401, { error: 'Unauthorised' });
-  if (!previewIsolation().ok) return send(403, { error: 'Not available on this deployment' });
+  const isolation = previewIsolation();
+  if (!isolation.ok || (ownerTest && isolation.preview)) return send(403, { error: 'Not available on this deployment' });
   if (!invoiceEmailQueueEnabled()) return send(200, { status: 'disabled' });
+  let body;
+  try { body = await readJsonBody(req, 1024); } catch { return send(400, { error: 'Invalid worker request' }); }
+  if (!ownerTest && (!body || Array.isArray(body) || typeof body !== 'object' || Object.keys(body).length)) {
+    return send(400, { error: 'Batch worker requires an empty object' });
+  }
   const supabase = getServiceClient();
   if (!supabase) return send(500, { error: 'Server misconfiguration' });
   try {
+    if (ownerTest) {
+      const result = await processOwnerInvoiceTest(supabase, body);
+      return send(result.ok ? 200 : result.status, result);
+    }
     const result = await processDueInvoiceEmails(supabase);
     return result.ok ? send(200, { status: 'ok', ...result }) : send(503, { error: 'Queue unavailable' });
   } catch (err) {
