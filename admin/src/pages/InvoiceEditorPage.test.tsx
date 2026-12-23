@@ -166,6 +166,9 @@ describe('InvoiceEditorPage', () => {
     expect(save).toBeDisabled();
     await user.selectOptions(billTo, billing);
     await user.selectOptions(serviceFor, service);
+    const display = (id: string) => id === 'none' ? 'No saved record' : id === 'payer' ? 'Accounts' : 'Test service';
+    expect(screen.getByText('Billing history').parentElement).toHaveTextContent(display(billing));
+    expect(screen.getByText('Service history').parentElement).toHaveTextContent(display(service));
     expect(save).toBeEnabled();
     await user.click(save);
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/invoices/draft-1', { replace: true }));

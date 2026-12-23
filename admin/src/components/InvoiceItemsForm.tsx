@@ -543,7 +543,14 @@ export default function InvoiceItemsForm({
               </label>
             ))}
           </div>
-          {needsCustomerReview && <p className="mt-2 text-sm text-amber-900">Confirm both choices and link at least one saved record before saving.</p>}
+          {needsCustomerReview ? (
+            <p className="mt-2 text-sm text-amber-900">Confirm both choices and link at least one saved record before saving.</p>
+          ) : (
+            <div role="status" className="mt-3 space-y-1 break-words rounded-lg bg-sky-50 p-3 text-sm text-navy-900">
+              <p><strong>Billing history</strong> · {bookingCustomers.find(c => c.id === value.billingCustomerId)?.name ?? 'No saved record'}</p>
+              <p><strong>Service history</strong> · {bookingCustomers.find(c => c.id === value.serviceCustomerId)?.name ?? 'No saved record'}</p>
+            </div>
+          )}
         </section>
       )}
       <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
