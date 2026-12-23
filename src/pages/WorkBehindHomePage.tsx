@@ -16,6 +16,7 @@ import {
 import { BUILDERS_BUDGET_GUIDE } from '../../shared/afterBuildersGuide.js';
 import { CONDITIONAL_DEPOSIT_NOTE, RESCHEDULING_NOTICE, VAT_NOTE } from '../data/businessPolicy';
 import { REVIEWS } from '../data/reviews';
+import { AREAS } from '../data/areas';
 import { OFFERS } from '../data/weeklyOffers';
 import GoogleBadge from '../components/GoogleBadge';
 
@@ -26,6 +27,7 @@ import GoogleBadge from '../components/GoogleBadge';
 const GUARANTEE_DAYS = EOT_GUARANTEE_HOURS / 24;
 const BUILDERS_FLAT = BUILDERS_BUDGET_GUIDE.find(row => row.key === 'flat_1_2')!;
 const QUOTED = ['Ahmad B.', 'Marcin P.', 'Sam M.'];
+const NEIGHBOURHOODS = [...AREAS].sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
 
 function Photo({ still }: { still: WbStill }) {
   return <img src={still.src} srcSet={still.srcSet} alt={still.alt} loading="lazy" decoding="async" />;
@@ -281,14 +283,31 @@ export default function WorkBehindHomePage() {
             </div>
           </section>
 
-          <section className="wb-sec wb-sec--wall" aria-labelledby="wb-areas-title">
+          <section className="wb-sec wb-sec--wall" id="areas" aria-labelledby="wb-areas-title">
             <div className="wb-w wb-areas">
               <div>
                 <h2 className="wb-h2" id="wb-areas-title">Where we work</h2>
-                <p className="wb-sub">East and North London are our regular areas. We also welcome enquiries from West, South and Central London. Check your postcode below.</p>
+                <p className="wb-sub">We welcome enquiries from across London. We work regularly in East and North London and check West, South and Central London visits by postcode.</p>
                 <OutwardPostcodeCheck inputId="wb-postcode" />
+                <details className="wb-districts">
+                  <summary>See our regular postcodes</summary>
+                  <p className="wb-codes">{codeRows.map(row => <span key={row[0]}>{row.join(' ')}</span>)}</p>
+                </details>
               </div>
-              <p className="wb-codes">{codeRows.map(row => <span key={row[0]}>{row.join(' ')}</span>)}</p>
+              <nav className="wb-neighbourhoods" aria-label="London neighbourhood guides">
+                <h3>Find your neighbourhood</h3>
+                <ul>
+                  {NEIGHBOURHOODS.map(area => (
+                    <li key={area.slug}>
+                      <Link to={`/cleaning-${area.slug}`}>
+                        <span>{area.name}{area.coverageConfirmed === false && <small>Check availability</small>}</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <Link className="wb-link" to="/contact#enquiry">Ask about another London area</Link>
+              </nav>
             </div>
           </section>
 

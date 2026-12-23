@@ -14,6 +14,7 @@ const footerLinks = [
   { label: 'Services',   href: '/#services' },
   { label: 'Pricing',    href: '/pricing' },
   { label: 'Commercial', href: '/commercial' },
+  { label: 'Where we work', href: '/#areas' },
   { label: 'About',      href: '/about' },
   { label: 'FAQ',        href: '/faq' },
   { label: 'Blog',       href: '/blog' },

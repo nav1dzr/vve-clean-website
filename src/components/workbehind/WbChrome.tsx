@@ -1,5 +1,5 @@
 import { COMPANY_DETAILS_HREF, COMPANY_IDENTITY, MOBILE_SERVICE } from '../../data/companyDisclosure';
-import { useEffect, useId, useState, type AnchorHTMLAttributes, type ImgHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type AnchorHTMLAttributes, type ImgHTMLAttributes, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import BrandLogo from '../BrandLogo';
 import { formatQuotePrice } from '../../lib/formatQuotePrice';
@@ -42,26 +42,41 @@ function NavAnchor({ href, children, onClick, className }: { href: string; child
 
 export function WbHeader({ ctaHref, ctaLabel = 'Get my price' }: { ctaHref: string; ctaLabel?: string }) {
   const [open, setOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const location = useLocation();
   useEffect(() => { setOpen(false); }, [location.pathname, location.hash]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setOpen(false);
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
   }, [open]);
   const close = () => setOpen(false);
 
   return (
-    <header className="wb-top">
+    <header className="wb-top" ref={header}>
       <div className="wb-w">
         <div className="wb-top__bar">
           <Link to="/" className="wb-top__logo" aria-label="VVE Clean home"><BrandLogo inverse compact className="w-[74px]" /></Link>
           <nav aria-label="Main">{NAV.map(item => <NavAnchor key={item.href} href={item.href}>{item.label}</NavAnchor>)}</nav>
           <a className="wb-top__tel" href={WB_PHONE_HREF} data-track-location="navbar-phone">{WB_PHONE_DISPLAY}</a>
           <WbLink className="wb-btn wb-top__cta" href={ctaHref}>{ctaLabel}</WbLink>
-          <button type="button" className="wb-top__menu" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
+          <button type="button" ref={toggle} className="wb-top__menu" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(value => !value)}>
             {open ? 'Close' : 'Menu'}
           </button>
         </div>
@@ -69,7 +84,7 @@ export function WbHeader({ ctaHref, ctaLabel = 'Get my price' }: { ctaHref: stri
           <div id={panelId} className="wb-top__panel">
             <nav aria-label="Main menu">
               {NAV.map(item => <NavAnchor key={item.href} href={item.href} onClick={close}>{item.label}</NavAnchor>)}
-              <a href={WB_PHONE_HREF} onClick={close} data-track-location="navbar-phone">Call {WB_PHONE_DISPLAY}</a>
+              <NavAnchor href="/#areas" onClick={close}>Where we work</NavAnchor>
             </nav>
             <WbLink className="wb-btn" href={ctaHref} onClick={close}>{ctaLabel}</WbLink>
           </div>
@@ -104,6 +119,7 @@ export function WbFooter() {
         <div>
           <b>Contact</b>
           <ul>
+            <li><Link to="/#areas">Where we work</Link></li>
             <li><a href={WB_PHONE_HREF}>{WB_PHONE_DISPLAY}</a></li>
             <li><a href={WB_WHATSAPP_HREF} target="_blank" rel="noopener noreferrer">WhatsApp {WB_WHATSAPP_DISPLAY}</a></li>
             <li><a href="mailto:contact@vveclean.co.uk">contact@vveclean.co.uk</a></li>

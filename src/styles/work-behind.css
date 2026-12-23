@@ -58,7 +58,7 @@
 .wb-top { position: sticky; top: 0; z-index: 40; background: var(--wb-ink); color: #fff; }
 .wb-top__bar { display: flex; align-items: center; gap: 22px; height: 60px; }
 .wb-top__logo { display: inline-flex; align-items: center; color: #fff; text-decoration: none; min-height: 44px; }
-.wb-top nav { display: none; gap: 24px; margin-left: auto; font-size: 16px; font-weight: 500; }
+.wb-top__bar nav { display: none; gap: 24px; margin-left: auto; font-size: 16px; font-weight: 500; }
 .wb-top nav a, .wb-top__tel { color: #fff; text-decoration: none; }
 .wb-top nav a:hover { color: var(--wb-gold); }
 .wb-top__tel { display: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -69,12 +69,21 @@
 }
 .wb-top__cta { display: none; }
 .wb-top__menu { margin-left: auto; background: none; border: 0; color: #fff; font: 700 18px/1 var(--wb-disp); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; min-width: 44px; padding: 0 4px; cursor: pointer; }
-.wb-top__panel { border-top: 1px solid rgba(255, 255, 255, .15); padding: 8px 0 20px; }
-.wb-top__panel a { display: flex; align-items: center; min-height: 48px; color: #fff; text-decoration: none; font: 700 24px/1 var(--wb-disp); text-transform: uppercase; letter-spacing: .02em; border-bottom: 1px solid rgba(255, 255, 255, .1); }
-.wb-top__panel .wb-btn { margin-top: 16px; width: 100%; }
+/* The open panel overlays the mobile dock and leaves the consent controls usable. */
+.wb-top:has(.wb-top__panel) { z-index: 60; }
+.wb-top__panel {
+  position: absolute; inset: 100% 0 auto; background: var(--wb-ink);
+  padding: 8px max(16px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  max-height: calc(100vh - 60px - var(--vve-cookie-banner-h, 0px));
+  max-height: calc(100dvh - 60px - var(--vve-cookie-banner-h, 0px));
+  overflow-y: auto; overscroll-behavior: contain;
+  border-top: 1px solid rgba(255, 255, 255, .15); box-shadow: 0 14px 26px rgba(20, 28, 42, .22);
+}
+.wb-top__panel nav a { display: flex; align-items: center; min-height: 48px; color: #fff; text-decoration: none; font: 700 24px/1 var(--wb-disp); text-transform: uppercase; letter-spacing: .02em; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.wb-top__panel .wb-btn { margin-top: 16px; width: 100%; white-space: normal; text-align: center; }
 @media (min-width: 1001px) {
   .wb-top__bar { height: 68px; }
-  .wb-top nav, .wb-top__tel { display: flex; }
+  .wb-top__bar nav, .wb-top__tel { display: flex; }
   .wb-top__cta { display: inline-flex; font-size: 18px; min-height: 44px; padding: 11px 16px 10px; }
   .wb-top__menu, .wb-top__panel { display: none; }
 }
@@ -205,7 +214,19 @@
 .wb-trade .wb-list { border-top-color: #fff; }
 .wb-trade .wb-cap { color: #aeb8c8; }
 @media (min-width: 1001px) { .wb-trade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; } }
+#areas { scroll-margin-top: 68px; }
 .wb-areas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+.wb-areas :focus-visible { outline-color: var(--wb-ink); }
+.wb-districts summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+.wb-neighbourhoods h3 { margin: 0; font: 700 28px/1 var(--wb-disp); text-transform: uppercase; }
+.wb-neighbourhoods ul { margin: 16px 0 6px; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.wb-neighbourhoods li { border-top: 1px solid rgba(20, 28, 42, .4); }
+.wb-neighbourhoods li a { display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 100%; min-height: 48px; color: var(--wb-ink); font-size: clamp(16px, 3.5vw, 18px); font-weight: 600; line-height: 1.2; padding: 8px 0; }
+.wb-neighbourhoods li small { display: block; font-weight: 500; font-size: 14px; margin-top: 2px; }
+.wb-neighbourhoods li a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.wb-neighbourhoods .wb-link { line-height: 1.2; padding: 6px 0; }
+@media (max-width: 374px) { .wb-neighbourhoods li [aria-hidden] { display: none; } }
+@media (min-width: 580px) { .wb-neighbourhoods ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1001px) { .wb-areas { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 64px; } }
 
 /* Postcode check */
@@ -214,7 +235,7 @@
 .wb-pc__row { display: flex; gap: 8px; max-width: 380px; }
 .wb-pc input { flex: 1; min-width: 0; min-height: 48px; font: 600 18px var(--wb-sans); padding: 10px 12px; border: 2px solid var(--wb-ink); border-radius: 3px; text-transform: uppercase; background: #fff; color: var(--wb-ink); }
 .wb-pc output { display: block; margin-top: 10px; font-weight: 600; min-height: 1.5em; }
-.wb-codes { font: 800 clamp(27px, 7vw, 36px)/1.3 var(--wb-disp); word-spacing: .3em; margin: 0; }
+.wb-codes { font: 700 22px/1.4 var(--wb-disp); word-spacing: .3em; margin: 0; }
 .wb-codes span { display: block; }
 
 /* Price table on a service page */
