@@ -62,6 +62,11 @@
 .wb-top nav a, .wb-top__tel { color: #fff; text-decoration: none; }
 .wb-top nav a:hover { color: var(--wb-gold); }
 .wb-top__tel { display: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 1000px) {
+  .wb-top__bar { gap: 8px; justify-content: space-between; }
+  .wb-top__bar .wb-top__tel { display: inline-flex; align-items: center; min-height: 44px; font-size: clamp(14px, 4vw, 17px); text-underline-offset: 4px; text-decoration: underline; }
+  .wb-top__bar .wb-top__menu { margin-left: 0; }
+}
 .wb-top__cta { display: none; }
 .wb-top__menu { margin-left: auto; background: none; border: 0; color: #fff; font: 700 18px/1 var(--wb-disp); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; min-width: 44px; padding: 0 4px; cursor: pointer; }
 .wb-top__panel { border-top: 1px solid rgba(255, 255, 255, .15); padding: 8px 0 20px; }
@@ -249,6 +254,9 @@
 /* Mobile dock: one obvious action */
 .wb-dock { display: grid; grid-template-columns: 1fr auto; gap: 10px; position: fixed; left: 0; right: 0; bottom: var(--vve-cookie-banner-h, 0px); z-index: 45; background: var(--wb-ink); padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); box-shadow: 0 -6px 20px rgba(20, 28, 42, .25); }
 .wb-dock .wb-btn { font-size: 19px; padding-left: 14px; padding-right: 14px; }
+@media (max-width: 369px) {
+  .wb-dock .wb-btn { font-size: 17px; padding-inline: 8px; min-width: 0; white-space: normal; }
+}
 /* The document already reserves 80px for the sticky header. Applying
    scroll-mt again would put the previous section back on top of the quote. */
 .wb :is(#quote, #quote-start, #builders-quote, #enquiry, #postcode) { scroll-margin-top: 0; }

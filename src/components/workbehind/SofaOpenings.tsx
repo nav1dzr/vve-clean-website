@@ -1,6 +1,6 @@
 import { LayoutImg, WbLink } from './WbChrome';
 import { HIGH_PRIORITY, useSofaOpening } from './wbMedia';
-import GoogleBadge from '../GoogleBadge';
+import ServiceProof from './ServiceProof';
 import { CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, penceToDisplay as gbp } from '../../data/pricing';
 import '../../styles/wb-openings.css';
 
@@ -32,11 +32,12 @@ export function SofaOpening() {
       <div className="wbo-sofa__stage">
         <div className="wbo-sofa__head">
           <h1 id="wbo-sofa-title" className="wbo-h1">
-            <span className="wbo-kick">Sofa &amp; upholstery cleaning</span>{' '}
+            <span className="wbo-kick">Sofa &amp; upholstery cleaning in London</span>{' '}
             <span className="wbo-narrow">Same cushion, before and after.</span>
             <span className="wbo-wide">Fabric checked, then deep-cleaned.</span>
           </h1>
           <p className="wbo-price wbo-sofa__first wbo-narrow">{FIRST_PRICES}</p>
+          <ServiceProof />
         </div>
 
         {/* Each layout downloads only its own opening photos (LayoutImg), and loads them first. */}
@@ -61,7 +62,7 @@ export function SofaOpening() {
             <p>{MINIMUM}</p>
             <p className="wbo-fine">{CARE}</p>
           </div>
-          <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><GoogleBadge variant="inline" /></div>
+          <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink></div>
         </div>
       </div>
       <div className="wb-under wbo-wide"><div className="wb-w">{stripe.caption}</div></div>
