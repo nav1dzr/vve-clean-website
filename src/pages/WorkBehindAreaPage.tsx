@@ -1,4 +1,9 @@
 import { Link } from 'react-router-dom';
+import { ArrowRight, ArrowUpRight, MapPin } from 'lucide-react';
+import { GOOGLE_READ_REVIEWS_LINK, GoogleIcon } from '../components/GoogleBrand';
+import LondonStreet from '../components/areas/LondonStreet';
+import QuoteIllustration from '../components/workbehind/QuoteIllustration';
+import { AREA_GUIDES, localRoutes } from '../data/areaGuides';
 import { BookingProvider } from '../context/BookingContext';
 import LazyVideo from '../components/media/LazyVideo';
 import RecentJobsByArea from '../components/gallery/RecentJobsByArea';
@@ -11,7 +16,7 @@ import { REVIEWS } from '../data/reviews';
 import { BOOKING_REQUEST_NOTE, VAT_NOTE } from '../data/businessPolicy';
 import { matchesNamedArea } from '../lib/areaMatch';
 import { useResolvedWebsiteMedia } from '../lib/websiteMediaPositions';
-import { CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, EOT_BASE_PRICES_P, MOVEIN_BASE_PRICES_P, penceToDisplay as gbp } from '../data/pricing';
+import { CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, EOT_BASE_PRICES_P, MOVEIN_BASE_PRICES_P, calculateEotQuote, penceToDisplay as gbp } from '../data/pricing';
 import '../styles/wb-services.css';
 import '../styles/wb-areas.css';
 
@@ -22,10 +27,25 @@ import '../styles/wb-areas.css';
 // job photos require explicit neighbourhood proof, never a postcode alone.
 
 const SERVICES = [
-  { title: 'End of tenancy', price: `Complete from ${gbp(EOT_BASE_PRICES_P.studio)}`, scope: 'Studio flat with one bathroom', detail: 'A full move-out clean, oven included. Tailored is available if you only need selected tasks.', to: '/end-of-tenancy-cleaning-london#quote' },
-  { title: 'Carpets', price: `Bedroom ${gbp(CARPET_ITEM_PRICES_P.bedroom)}`, scope: `${gbp(CARPET_MIN_BOOKING_P)} minimum visit`, detail: 'Bedrooms, living rooms, stairs and hallways, with the fibre checked before treatment.', to: '/carpet-cleaning-london#quote-start' },
-  { title: 'Sofas', price: `2-seater ${gbp(CARPET_ITEM_PRICES_P.sofa_2)}`, scope: `${gbp(CARPET_MIN_BOOKING_P)} minimum visit`, detail: 'Sofas, armchairs and mattresses, with the fabric checked first. Send a photo if unsure.', to: '/sofa-cleaning-london#quote-start' },
-];
+  { title: 'End of tenancy', art: 'end_of_tenancy', price: `Complete from ${gbp(EOT_BASE_PRICES_P.studio)}`, scope: 'Studio flat with one bathroom', detail: 'A full move-out clean, oven included. Tailored is available if you only need selected tasks.', to: '/end-of-tenancy-cleaning-london#quote' },
+  { title: 'Carpets', art: 'carpet', price: `Bedroom ${gbp(CARPET_ITEM_PRICES_P.bedroom)}`, scope: `${gbp(CARPET_MIN_BOOKING_P)} minimum visit`, detail: 'Bedrooms, living rooms, stairs and hallways, with the fibre checked before treatment.', to: '/carpet-cleaning-london#quote-start' },
+  { title: 'Sofas', art: 'upholstery', price: `2-seater ${gbp(CARPET_ITEM_PRICES_P.sofa_2)}`, scope: `${gbp(CARPET_MIN_BOOKING_P)} minimum visit`, detail: 'Sofas, armchairs and mattresses, with the fabric checked first. Send a photo if unsure.', to: '/sofa-cleaning-london#quote-start' },
+] as const;
+
+function HandoverExample({ extraWc }: { extraWc: boolean }) {
+  const price = calculateEotQuote({
+    size: 'bed2', package: 'complete', isHouse: false, extraBathrooms: 0,
+    extraWcs: extraWc ? 1 : 0, rooms: [], carpetRoomIds: [],
+  });
+  return (
+    <aside className="wba-example">
+      <div><b>Example · Two-bedroom flat</b>
+        <p>Complete clean with one bathroom and the oven{extraWc && `, plus a separate WC (${gbp(price.wcsAddP)})`}. Carpet cleaning and access costs are extra.</p>
+      </div>
+      <strong>{gbp(price.totalP)}</strong>
+    </aside>
+  );
+}
 
 export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
   const covered = area.coverageConfirmed !== false;
@@ -34,7 +54,8 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
   const nearby = AREAS.filter(entry => entry.coverageConfirmed !== false && area.neighbourAreas.includes(entry.name));
   const faqs = buildAreaFaqs(area);
   const whatsapp = `https://wa.me/447845451111?text=${encodeURIComponent(`Hi VVE Clean, I would like a cleaning quote in ${area.name}. My full postcode is `)}`;
-  const postcodes = area.postcodes.join(', ');
+  const guide = covered ? AREA_GUIDES[area.slug] : undefined;
+  const route = guide && localRoutes[guide.focus];
 
   return (
     <BookingProvider>
@@ -42,52 +63,60 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
       <WbPage>
         <WbHeader ctaHref={covered ? '/#quote' : '#postcode'} ctaLabel={covered ? 'Get my price' : 'Check my postcode'} />
         <main id="main-content">
-          <section className="wbs-open wbs-open--area" aria-labelledby="wba-title">
-            <div className="wb-w wbs-open__grid">
+          <section className="wba-open" aria-labelledby="wba-title">
+            <div className="wb-w wba-intro">
               <div className="wbs-open__text">
-                {covered ? (
-                  <>
-                    <h1 id="wba-title" className="wbo-h1"><span className="wbo-kick">East and North London</span> Cleaning in {area.name}.</h1>
-                    <p className="wbs-open__sub">Choose your rooms or furniture and see the price as you go. Send your request without paying.</p>
-                    <ul className="wba-codes" aria-label={`${area.name} postcode districts we cover`}>{area.postcodes.map(code => <li key={code}>{code}</li>)}</ul>
-                    <div className="wb-acts">
-                      <WbLink className="wb-btn" href="/#quote">Get my price</WbLink>
-                      <a className="wb-btn wb-btn--line wba-line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location="area_hero_whatsapp">Ask on WhatsApp</a>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <h1 id="wba-title" className="wbo-h1"><span className="wbo-kick">East and North London</span> Check cleaning availability in {area.name}.</h1>
-                    <p className="wbs-open__sub">Planning a clean in {area.name}? Send your full postcode and the service you need. We’ll check availability before you book.</p>
-                  </>
-                )}
-              </div>
-              {covered ? (
-                review ? (
-                  <blockquote className="wba-quote">
-                    <p>“{review.text}”</p>
-                    <cite>{review.name}, {review.location}. Google review{/\d{4}/.test(review.date) ? `, ${review.date}` : ''}</cite>
-                  </blockquote>
-                ) : (
-                  <div className="wba-check wba-check--intro" id="postcode">
-                    <p className="wba-check-title">Planning a visit in {postcodes}?</p>
-                    <OutwardPostcodeCheck key={area.slug} />
+                <div className="wba-london">
+                  <MapPin aria-hidden="true" size={18} /> London
+                  {covered && <ul className="wba-codes" aria-label={`${area.name} postcode districts we cover`}>{area.postcodes.map(code => <li key={code}>{code}</li>)}</ul>}
+                </div>
+                <h1 id="wba-title"><span>{covered ? 'Cleaning in' : 'Check cleaning availability in'}</span> {area.name}</h1>
+                <p className="wbs-open__sub">{guide?.lead ?? 'Enter your postcode and choose a service. You can review the WhatsApp message before you send it.'}</p>
+                {covered && (
+                  <div className="wba-start" id="local-actions">
+                    <WbLink className="wb-btn" href="/#quote">Get my price <ArrowRight aria-hidden="true" size={19} /></WbLink>
+                    {route && <Link className="wb-link" to={route.to}>{route.label}</Link>}
                   </div>
-                )
-              ) : (
-                <FullPostcodeCheck key={area.slug} areaName={area.name} />
-              )}
+                )}
+                {covered && <p className="wba-free">No payment to request a visit.</p>}
+              </div>
+              {covered ? <LondonStreet scene={guide?.scene ?? 'mixed'} /> : <FullPostcodeCheck key={area.slug} areaName={area.name} />}
             </div>
           </section>
 
           {covered && (
+            <section className="wba-context" aria-label={`Planning your visit in ${area.name}`}>
+              <div className="wb-w wba-context__grid">
+                {review ? (
+                  <blockquote className="wba-quote">
+                    <p>“{review.text}”</p>
+                    <cite>{review.name} · {review.location} · {review.service}{/\d{4}/.test(review.date) ? ` · ${review.date}` : ''}</cite>
+                    <a href={GOOGLE_READ_REVIEWS_LINK} target="_blank" rel="noopener noreferrer"><GoogleIcon size={16} /> Read our Google reviews <ArrowUpRight size={16} aria-hidden="true" /></a>
+                  </blockquote>
+                ) : (
+                  <div className="wba-advice">
+                    <h2>Planning a clean in {area.name}</h2>
+                    <p>{area.planningNote}</p>
+                  </div>
+                )}
+                <div className="wba-check wba-check--intro" id="postcode">
+                  <OutwardPostcodeCheck key={area.slug} district={area.postcodes[0]} />
+                  <p className="wba-elsewhere">Elsewhere in London? We’ll check your area too.</p>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {covered && (
             <section className="wb-sec" id="area-services" aria-labelledby="wba-services">
               <div className="wb-w">
-                <h2 className="wb-h2" id="wba-services">What would you like cleaned in {area.name}?</h2>
-                <p className="wb-sub">The same published prices across our coverage area. {VAT_NOTE}</p>
+                <h2 className="wb-h2" id="wba-services">Cleaning prices in {area.name}</h2>
+                <p className="wb-sub">Choose the rooms or items you need. {VAT_NOTE}</p>
+                {guide?.focus === 'tenancy' && <HandoverExample extraWc={area.slug === 'stratford'} />}
                 <div className="wba-services">
                   {SERVICES.map(service => (
                     <article key={service.title}>
+                      <QuoteIllustration service={service.art} />
                       <h3>{service.title}</h3>
                       <p className="wb-price"><b>{service.price}</b><span>{service.scope}</span></p>
                       <p>{service.detail}</p>
@@ -111,12 +140,12 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
           {covered && videos.length > 0 && (
             <section className="wb-sec" aria-labelledby="wba-videos">
               <div className="wb-w">
-                <h2 className="wb-h2" id="wba-videos">The work, in progress</h2>
-                <p className="wb-sub">Clips from our work across London.</p>
+                <h2 className="wb-h2" id="wba-videos">How we clean</h2>
+                <p className="wb-sub">Carpet and sofa demonstrations from our work across London.</p>
                 <div className="wba-videos">
                   {videos.map(video => (
                     <figure key={video.id} style={{ margin: 0 }}>
-                      <LazyVideo video={{ ...video, label: undefined }} className="aspect-video w-full" />
+                      <LazyVideo deferPoster video={{ ...video, label: undefined }} className="aspect-video w-full" />
                       <figcaption><b>{video.service}</b>{video.label}</figcaption>
                     </figure>
                   ))}
@@ -128,13 +157,13 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
           <section className="wb-sec wb-sec--carpet" aria-labelledby="wba-visit">
             <div className="wb-w wbs-split">
               <div>
-                <h2 className="wb-h2" id="wba-visit">{covered ? `Planning a clean in ${area.name}` : `Once we have checked ${area.name}`}</h2>
-                <p className="wb-sub">{area.planningNote}</p>
+                <h2 className="wb-h2" id="wba-visit">{covered ? `Before your visit` : `After we check your postcode`}</h2>
+                {(!covered || review) && <p className="wb-sub">{area.planningNote}</p>}
                 <p className="wb-sub">We’ll agree any parking costs or Congestion Charge with you separately before the appointment.</p>
                 <p className="wb-sub">{BOOKING_REQUEST_NOTE}</p>
               </div>
               <div>
-                {covered && review && <div className="wba-check" id="postcode"><OutwardPostcodeCheck key={area.slug} /></div>}
+                <a className="wb-btn wb-btn--line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location="area_contact_whatsapp">Ask on WhatsApp</a>
                 {nearby.length > 0 && (
                   <nav aria-label={`Covered areas near ${area.name}`} style={{ marginTop: 20 }}>
                     <p className="wbs-h3" style={{ color: '#fff' }}>Nearby areas we cover</p>
@@ -155,8 +184,8 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
         </main>
         <WbFooter />
         {covered
-          ? <WbDock quoteHref="/#quote" whatsappHref={whatsapp} />
-          : <WbDock quoteHref="#postcode" label="Check my postcode" whatsappHref={whatsapp} />}
+          ? <WbDock quoteHref="/#quote" watch="#local-actions" whatsappHref={whatsapp} />
+          : <WbDock quoteHref="#postcode" watch="#postcode" label="Check my postcode" whatsappHref={whatsapp} />}
       </WbPage>
     </BookingProvider>
   );

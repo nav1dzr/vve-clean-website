@@ -1,26 +1,64 @@
-/* A covered page without its own verified review opens with a postcode check. */
-.wbs-open--area .wbs-open__text { min-width: 0; }
-@media (max-width: 399px) {
-  .wbs-open--area #wba-title { font-size: clamp(32px, 12.4vw, 48px); }
-}
-.wb .wba-check--intro {
-  margin-top: 0;
-  padding: clamp(18px, 3.5vw, 32px);
-}
-.wb .wba-check-title {
-  font: 800 clamp(26px, 3.2vw, 42px)/1.04 var(--wb-disp);
-  text-transform: uppercase;
-  margin: 0 0 20px;
-  text-wrap: balance;
-}
-.wb .wba-check .wb-btn { white-space: normal; line-height: 1.15; }
+/* District and visit details sit above a London street illustration.
+   Keep the drawing separate from the signed-off job photos further down. */
+.wba-open { background: #dceafa; overflow: hidden; }
+.wba-open :focus-visible, .wba-context :focus-visible { outline-color: var(--wb-carpet); }
+.wba-intro { display: grid; min-width: 0; align-items: end; padding-top: 26px; gap: 18px; }
+.wba-intro > * { min-width: 0; }
+.wba-london { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--wb-carpet); font-weight: 700; font-size: 15px; text-transform: uppercase; letter-spacing: .09em; }
+.wba-london .wba-codes { margin: 0 0 0 8px; gap: 5px; }
+.wba-london .wba-codes li { font: 700 15px/1 var(--wb-sans); letter-spacing: .03em; padding: 5px 9px; border-radius: 3px; background: var(--wb-carpet); }
+.wba-intro h1 { margin: 18px 0 0; font: 800 clamp(44px, 13.5vw, 82px)/.93 var(--wb-disp); text-transform: uppercase; text-wrap: balance; }
+.wba-intro h1 span { display: block; margin-bottom: 3px; font-size: clamp(24px, 6.3vw, 39px); line-height: 1.02; color: var(--wb-carpet); }
+.wba-intro .wbs-open__sub { font-size: clamp(17.5px, 1.5vw, 21px); line-height: 1.36; margin: 14px 0 0; max-width: 31em; }
+.wba-start { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; margin: 18px 0 0; }
+.wba-start .wb-link { font-size: 17px; letter-spacing: .02em; }
+.wba-start .wb-btn { padding-inline: 15px; }
+.wba-free { margin: 6px 0 0; font-size: 15px; color: var(--wb-soft); }
+.wba-street { width: calc(100% + 32px); height: auto; margin-inline: -16px; }
+.wba-intro .wba-check { margin: 0 0 26px; }
+.wba-context { background: #f1f5fb; }
+.wba-context__grid { display: grid; align-items: center; gap: 22px; padding-block: clamp(24px, 4.4vw, 60px); }
+.wba-context__grid > * { min-width: 0; }
+.wba-context .wba-quote { margin: 0; padding: 0 0 0 18px; background: none; border-left-width: 4px; }
+.wba-context .wba-quote p { font-size: clamp(18px,1.6vw,22px); line-height: 1.35; font-weight: 500; }
+.wba-context .wba-quote a { display: inline-flex; gap: 6px; align-items: center; min-height: 44px; color: var(--wb-carpet); font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.wba-advice h2, .wb .wba-check--intro label { font: 800 clamp(26px,2.5vw,36px)/1.02 var(--wb-disp); text-transform: uppercase; margin: 0 0 12px; }
+.wba-advice p { max-width: 34em; margin: 0; }
+.wba-elsewhere { margin-top: 9px; font-size: 15px; line-height: 1.35; color: var(--wb-mute); }
+.wb .wba-check--intro { margin-top: 0; padding: clamp(18px, 2.4vw, 30px); }
+.wb .wba-check .wb-btn { white-space: normal; line-height: 1.15; text-align: center; text-wrap: balance; }
+.wba-intro .wba-check .wb-link { margin: 4px 0 0; font-size: 16px; }
+.wb .wba-check--intro .wb-pc { margin-top: 0; }
+.wb .wba-check--intro input::placeholder { text-transform: none; }
 .wb .wba-check .wb-pc__row input, .wb .wba-check, .wb .wba-field { min-width: 0; }
 .wb .wba-check :is(input, select) { max-width: 100%; }
-.wb .wba-check .wb-pc output:empty { min-height: 0; margin: 0; }
+.wb .wba-check output:empty { min-height: 0; margin: 0; }
 .wb .wba-check .wb-pc__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.wb .wba-check[id] { scroll-margin-top: 100px; }
+.wba-example { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 22px; padding: 16px 20px; background: var(--wb-mist); border-left: 5px solid var(--wb-gold); }
+.wba-example div { flex: 1 1 260px; }
+.wba-example strong { font: 800 36px/1 var(--wb-disp); color: var(--wb-carpet); }
+.wba-example p { margin: 4px 0 0; max-width: 66ch; line-height: 1.4; font-size: 16px; }
+.wb .wba-services article { position: relative; }
+.wb .wba-services .qq-art { display: block; width: 104px; height: auto; margin: 0 0 12px; }
 .wb .wba-services article .wb-btn { margin-top: auto; }
 .wb .wba-services article p:last-of-type { padding-bottom: 18px; }
-.wb .wba-check[id] { scroll-margin-top: 100px; }
 @media (max-width: 380px) {
   .wb .wba-check .wb-pc__row { grid-template-columns: minmax(0, 1fr); }
+  .wba-start .wb-btn { font-size: 18px; padding-inline: 10px; }
+  .wba-start .wb-link { font-size: 16px; }
+}
+@media (min-width: 740px) {
+  .wba-intro { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-block: 0; gap: 30px; }
+  .wba-intro .wbs-open__text { padding-block: clamp(38px,5.25vw,72px); }
+  .wba-intro h1 { font-size: clamp(44px,6vw,88px); }
+  .wba-street { margin: 0; width: 100%; }
+  .wba-intro .wba-check { align-self: center; margin-block: 28px; }
+  .wba-context__grid { grid-template-columns: minmax(0,1.2fr) minmax(294px,1fr); gap: clamp(32px,6vw,96px); }
+}
+@media (max-width: 699px) {
+  .wb .wba-services article { padding-top: 24px; }
+  .wb .wba-services .qq-art { position: absolute; right: 0; top: 12px; width: min(24vw,110px); }
+  .wb .wba-services h3 { max-width: 71%; }
+  .wb .wba-services article .wb-price { max-width: 72%; }
 }

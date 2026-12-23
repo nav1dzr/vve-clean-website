@@ -3,6 +3,9 @@ import { StaticRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AREAS, AREAS_BY_SLUG, type AreaInfo } from '../data/areas';
+import { AREA_GUIDES, localRoutes } from '../data/areaGuides';
+import { calculateEotQuote, penceToDisplay as gbp } from '../data/pricing';
+import { GOOGLE_READ_REVIEWS_LINK } from '../components/GoogleBrand';
 import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { areaHasRealProof } from '../lib/areaProof';
 import { areaGalleryItems } from '../lib/useAreaGallery';
@@ -45,8 +48,19 @@ describe('the routed local page', () => {
     expect(graph[0].itemListElement[1].item).toBe('https://www.vveclean.co.uk/cleaning-' + area.slug);
     if (area.coverageConfirmed === false) {
       expect(el.querySelector('#area-services')).toBeNull();
+      expect(el.querySelector('.wba-example,.wba-street,#local-actions')).toBeNull();
+      expect(el.querySelector('#postcode a[href="/contact#enquiry"]')).toBeTruthy();
       expect(graph.some((row: { '@type': string }) => row['@type'] === 'Service')).toBe(false);
     } else {
+      const guide = AREA_GUIDES[area.slug];
+      expect(el.querySelector('.wbs-open__sub')).toHaveTextContent(guide.lead);
+      expect(el.querySelector('#local-actions .wb-link')).toHaveAttribute('href', localRoutes[guide.focus].to);
+      expect(el.querySelector('.wba-street')).toHaveAttribute('aria-hidden', 'true');
+      expect(el.querySelector('#postcode input')).toHaveAttribute('placeholder', `e.g. ${area.postcodes[0]}`);
+      if (['islington', 'stratford'].includes(area.slug)) {
+        expect(el.querySelector('.wba-quote a')).toHaveAttribute('href', GOOGLE_READ_REVIEWS_LINK);
+        expect(el.querySelector('.wba-quote cite')).toHaveTextContent(area.name);
+      } else expect(el.querySelector('.wba-quote')).toBeNull();
       expect([...el.querySelectorAll('.wba-codes li')].map(item => item.textContent)).toEqual(area.postcodes);
       expect(el.querySelector('.wbs-open__text a')).toHaveAttribute('href', '/#quote');
       expect([...el.querySelectorAll('#area-services a')].map(link => link.getAttribute('href'))).toEqual([
@@ -56,6 +70,21 @@ describe('the routed local page', () => {
       ]);
       expect(el.querySelector('#wba-videos')!.parentElement).toHaveTextContent('across London');
     }
+  });
+
+  it('keeps a distinct opening for every confirmed area', () => {
+    const covered = AREAS.filter(area => area.coverageConfirmed !== false);
+    expect(new Set(covered.map(area => AREA_GUIDES[area.slug].lead)).size).toBe(covered.length);
+  });
+
+  it.each(['islington', 'stratford', 'angel', 'bow'])('quotes a catalogue example separately from review evidence for %s', slug => {
+    const el = document.createElement('div');
+    el.innerHTML = renderToStaticMarkup(page(AREAS_BY_SLUG[slug]));
+    const extraWcs = slug === 'stratford' ? 1 : 0;
+    const quote = calculateEotQuote({ size: 'bed2', package: 'complete', isHouse: false, extraBathrooms: 0, extraWcs, rooms: [], carpetRoomIds: [] });
+    expect(el.querySelector('.wba-example strong')).toHaveTextContent(gbp(quote.totalP));
+    expect(el.querySelector('.wba-example')?.textContent?.includes('separate WC')).toBe(!!extraWcs);
+    expect(el.querySelector('blockquote .wba-example')).toBeNull();
   });
 
   it('keeps search eligibility tied to verified build-time evidence', () => {
@@ -121,13 +150,17 @@ describe('the routed local page', () => {
     const { container } = render(page(AREAS_BY_SLUG.highgate));
     await act(async () => {});
     const link = screen.getByText('Check availability on WhatsApp');
+    expect(link).toHaveAttribute('href', '#postcode');
     fireEvent.click(link);
     expect(screen.getByText(/Please type the full postcode/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Your full postcode')).toHaveFocus();
     fireEvent.change(screen.getByLabelText('Your full postcode'), { target: { value: 'n65ab' } });
     fireEvent.change(screen.getByLabelText('The service you need'), { target: { value: 'Carpet cleaning' } });
     expect(screen.queryByText(/Please type the full postcode/)).toBeNull();
     expect(decodeURIComponent(link.getAttribute('href')!)).toContain('N6 5AB. Service: Carpet cleaning.');
     expect(container.querySelector('script')!.textContent).not.toContain('N6 5AB');
+    fireEvent.change(screen.getByLabelText('Your full postcode'), { target: { value: 'bad' } });
+    expect(link).toHaveAttribute('href', '#postcode');
     expect(rpc).not.toHaveBeenCalledWith('public_area_media_references', expect.anything());
   });
 });

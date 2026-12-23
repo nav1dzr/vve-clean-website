@@ -10,7 +10,7 @@ const outwardOf = (compact: string) => (compact.length >= 5 ? compact.slice(0, -
 const SERVICES = ['End of tenancy cleaning', 'Move-in cleaning', 'Carpet cleaning', 'Sofa and upholstery cleaning', 'After builders cleaning', 'Commercial cleaning'];
 
 /** The homepage and covered area pages check the outward code against the published coverage list. Nothing is sent anywhere. */
-export function OutwardPostcodeCheck({ inputId }: { inputId?: string }) {
+export function OutwardPostcodeCheck({ inputId, district = 'N1' }: { inputId?: string; district?: string }) {
   const generatedId = useId();
   const id = inputId ?? generatedId;
   const [message, setMessage] = useState('');
@@ -20,7 +20,7 @@ export function OutwardPostcodeCheck({ inputId }: { inputId?: string }) {
     const compact = tidy(String(new FormData(event.currentTarget).get('postcode') || ''));
     if (!DISTRICT.test(compact) && !FULL_POSTCODE.test(compact)) {
       setCanQuote(null);
-      setMessage('Enter a postcode district or a full postcode, such as N1 or N1 2AB.');
+      setMessage(`Enter a postcode district such as ${district} or your full postcode.`);
       return;
     }
     const outward = outwardOf(compact);
@@ -34,7 +34,7 @@ export function OutwardPostcodeCheck({ inputId }: { inputId?: string }) {
     <form className="wb-pc" onSubmit={check} noValidate>
       <label htmlFor={id}>Check your postcode</label>
       <div className="wb-pc__row">
-        <input id={id} name="postcode" autoComplete="postal-code" placeholder="N1 2AB" maxLength={8}
+        <input id={id} name="postcode" autoComplete="postal-code" placeholder={`e.g. ${district}`} maxLength={8}
           onChange={() => { setMessage(''); setCanQuote(null); }} />
         <button className="wb-btn wb-btn--dark" type="submit">Check</button>
       </div>
@@ -58,24 +58,28 @@ export function FullPostcodeCheck({ areaName }: { areaName: string }) {
   const [message, setMessage] = useState('');
   const compact = tidy(postcode);
   const valid = FULL_POSTCODE.test(compact);
-  const pretty = valid ? `${compact.slice(0, -3)} ${compact.slice(-3)}` : postcode.trim();
-  const href = `https://wa.me/447845451111?text=${encodeURIComponent(`Hi VVE Clean, please check availability in ${areaName}. Full postcode: ${pretty}. Service: ${service}.`)}`;
+  const pretty = `${compact.slice(0, -3)} ${compact.slice(-3)}`;
+  // The site-wide click listener only sees a WhatsApp contact once the form
+  // is valid. An invalid entry never goes into an external URL.
+  const href = valid ? `https://wa.me/447845451111?text=${encodeURIComponent(`Hi VVE Clean, please check availability in ${areaName}. Full postcode: ${pretty}. Service: ${service}.`)}` : '#postcode';
   const onSend = (event: MouseEvent<HTMLAnchorElement>) => {
     if (valid) { setMessage(''); return; }
     event.preventDefault();
-    setMessage('Please type the full postcode, such as N6 5AB, so we can check the exact address area.');
+    document.getElementById(postcodeId)?.focus();
+    setMessage('Please type the full postcode, such as N6 5AB.');
   };
   return (
     <div className="wba-check" id="postcode">
       <div className="wba-field">
         <label htmlFor={postcodeId}>Your full postcode</label>
-        <input id={postcodeId} value={postcode} onChange={event => { setPostcode(event.target.value); setMessage(''); }} autoComplete="postal-code" placeholder="N6 5AB" maxLength={8} aria-describedby={`${postcodeId}-msg`} />
+        <input id={postcodeId} value={postcode} onChange={event => { setPostcode(event.target.value); setMessage(''); }} autoComplete="postal-code" placeholder="N6 5AB" maxLength={8} aria-invalid={!!message} aria-describedby={`${postcodeId}-msg`} />
       </div>
       <div className="wba-field">
         <label htmlFor={serviceId}>The service you need</label>
         <select id={serviceId} value={service} onChange={event => setService(event.target.value)}>{SERVICES.map(item => <option key={item}>{item}</option>)}</select>
       </div>
-      <a className="wb-btn" href={href} target="_blank" rel="noopener noreferrer" onClick={onSend} data-track-location="area_postcode_check_whatsapp">Check availability on WhatsApp</a>
+      <a className="wb-btn" href={href} target={valid ? '_blank' : undefined} rel="noopener noreferrer" onClick={onSend} data-track-location="area_postcode_check_whatsapp">Check availability on WhatsApp</a>
+      <Link className="wb-link" to="/contact#enquiry">Use the enquiry form instead</Link>
       <output id={`${postcodeId}-msg`} aria-live="polite">{message || (valid && COVERED.includes(outwardOf(compact)) ? `${outwardOf(compact)} is in our published area, so you can also choose a service and request a time.` : '')}</output>
     </div>
   );

@@ -47,7 +47,7 @@ export const AREAS: AreaInfo[] = [
   },
   {
     slug: 'hackney',
-    planningNote: 'Cleaning carpets after a move? Count the bedrooms, living rooms and hallways separately. Tell us about any furniture still in place so we can plan access.',
+    planningNote: 'If you’re moving furniture out, let us know what will still be in the room. A quick photo helps us check which parts of the carpet we can reach.',
     name: 'Hackney',
     postcodes: ['E8', 'E9'],
     neighbourAreas: ['Dalston', 'London Fields', 'Homerton', 'Clapton'],
@@ -61,7 +61,7 @@ export const AREAS: AreaInfo[] = [
   },
   {
     slug: 'walthamstow',
-    planningNote: 'For stairs and landings, count each flight and each landing separately. If the layout is unusual, a photo helps us check the price before the visit.',
+    planningNote: 'Does the staircase turn halfway up? A photo from the bottom showing the turn and any landing helps us check the price before the visit.',
     name: 'Walthamstow',
     postcodes: ['E17'],
     neighbourAreas: ['Leyton', 'Tottenham', 'Clapton'],
@@ -82,7 +82,7 @@ export const AREAS: AreaInfo[] = [
   },
   {
     slug: 'stoke-newington',
-    planningNote: 'Carpets and fabric upholstery can share a visit. Choose both in the calculator to see your combined price and the single visit minimum.',
+    planningNote: 'A photo of the sofa’s care label helps us check the fabric. If the stairs turn, include a picture of the landing so we can check how many flights to allow for.',
     name: 'Stoke Newington',
     postcodes: ['N16'],
     neighbourAreas: ['Dalston', 'Clapton', 'Finsbury Park'],
@@ -117,7 +117,7 @@ export const AREAS: AreaInfo[] = [
   },
   {
     slug: 'highgate',
-    planningNote: 'Send the full postcode, the service and the size of the job. We’ll check travel and access before suggesting a date or agreeing a price.',
+    planningNote: 'We’ll ask about the size of the job and access to the property, then let you know if we can visit and what it would cost.',
     name: 'Highgate',
     // Highgate's own postcode (N6) isn't in the canonical coverage list
     // today — left empty rather than asserting coverage of a code that
