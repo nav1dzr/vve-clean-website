@@ -1,3 +1,4 @@
+import { DEPOSIT_PENCE } from '../../admin/api/_lib/bookingDeposit.js';
 import { isHostedPreview } from './previewIsolation.js';
 
 const TABLE = 'booking_ga4_measurement_outbox';
@@ -48,7 +49,8 @@ export function ga4MeasurementPayload(row, { now = new Date() } = {}) {
   if (!validContext(row.analytics_context, time)) throw new Ga4Error('ga4_consent_or_identity_invalid');
   const isRequest = row.event_name === 'booking_request_submitted';
   if (isRequest ? row.amount_pence !== null || row.currency !== null :
-    !Number.isSafeInteger(row.amount_pence) || row.amount_pence <= 0 || row.currency !== 'gbp')
+    !Number.isSafeInteger(row.amount_pence) || row.amount_pence <= 0 || row.currency !== 'gbp' ||
+    (row.event_name === 'purchase' && row.amount_pence !== DEPOSIT_PENCE))
     throw new Ga4Error('ga4_value_invalid');
   const context = row.analytics_context;
   const value = row.amount_pence / 100;
@@ -93,7 +95,7 @@ async function eligibility(db, row, now, measurementId) {
   if (!delivery || delivery.status !== 'sending' || delivery.claimed_at !== row.claimed_at)
     return { final: true, reason: 'ga4_claim_no_longer_current' };
   const { data: booking, error: be } = await db.from('bookings')
-    .select('ga4_context,measurement_is_test,measurement_consent_withdrawn_at')
+    .select('ga4_context,measurement_is_test,measurement_consent_withdrawn_at,measurement_advertising_consent')
     .eq('id', row.booking_id).maybeSingle();
   if (be) throw new Ga4Error('ga4_consent_recheck_failed');
   if (!booking) return { reason: 'ga4_booking_missing' };
@@ -103,7 +105,16 @@ async function eligibility(db, row, now, measurementId) {
       booking.ga4_context.mode !== row.mode) return { reason: 'ga4_consent_or_identity_changed' };
   if (booking.ga4_context.measurement_id !== measurementId ||
       row.analytics_context?.measurement_id !== measurementId) return { reason: 'ga4_property_changed' };
-  return { eligible: true, advertising: booking.ga4_context.advertising === true };
+  if (row.event_name === 'purchase') {
+    // A refund or cancellation can arrive while the outbox is waiting or retrying.
+    // Recheck the original confirmation and this claim. Never infer revenue from the queue alone.
+    const { data: valid, error } = await db.rpc('booking_ga4_purchase_eligible', {
+      p_outbox_id: row.id, p_claimed_at: row.claimed_at, p_attempt: row.attempts,
+    });
+    if (error || typeof valid !== 'boolean') throw new Ga4Error('ga4_deposit_recheck_failed');
+    if (!valid) return { reason: 'ga4_deposit_no_longer_eligible' };
+  }
+  return { eligible: true, advertising: booking.measurement_advertising_consent === true && booking.ga4_context.advertising === true };
 }
 
 /** Disabled until independently configured. A 2xx response is submitted, not proof of GA4 ingestion. */

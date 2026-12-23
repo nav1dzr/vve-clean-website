@@ -12,7 +12,7 @@ const context = (extra = {}) => ({
 });
 const row = (extra = {}) => ({
   id: '22222222-2222-4222-8222-222222222222', booking_id: ID,
-  event_name: 'purchase', event_key: `booking:${ID}:purchase`, amount_pence: 4275,
+  event_name: 'purchase', event_key: `booking:${ID}:purchase`, amount_pence: 3000,
   currency: 'gbp', occurred_at: '2026-10-04T11:59:00.000Z',
   analytics_context: context(), is_test: false, mode: 'live', status: 'pending',
   claimed_at: null, attempts: 0, ...extra,
@@ -21,12 +21,13 @@ const checkout = (extra = {}) => row({ event_name: 'begin_checkout', event_key: 
 const request = (extra = {}) => row({ event_name: 'booking_request_submitted',
   event_key: `booking:${ID}:booking_request_submitted`, amount_pence: null, currency: null, ...extra });
 
-function fakeDb(initialRow = row(), bookingPatch = {}) {
+function fakeDb(initialRow = row(), bookingPatch = {}, depositCheck = { data: true }) {
   let outbox = { ...initialRow };
   let booking = { ga4_context: { ...initialRow.analytics_context, mode: initialRow.mode },
     measurement_is_test: false, measurement_consent_withdrawn_at: null, ...bookingPatch };
   const db = {
     rpc: vi.fn(async (name, args) => {
+      if (name === 'booking_ga4_purchase_eligible') return depositCheck;
       if (name === 'purge_expired_booking_ga4_measurement') return { error: null };
       if (!['pending', 'failed'].includes(outbox.status) || outbox.mode !== args.p_mode) return { data: [], error: null };
       outbox = { ...outbox, status: 'sending', claimed_at: NOW.toISOString(), attempts: outbox.attempts + 1 };
@@ -90,9 +91,9 @@ describe('GA4 authoritative request and payment payload', () => {
         landing_page: '/manage-booking#private-token', payment_reference: 'E11AA041026' }),
     }), { now: NOW });
     expect(payload.events[0]).toEqual({ name: 'purchase', params: {
-      currency: 'GBP', value: 42.75, transaction_id: `booking:${ID}:deposit`,
+      currency: 'GBP', value: 30, transaction_id: `booking:${ID}:deposit`,
       session_id: context().session_id,
-      items: [{ item_id: 'cleaning_deposit', item_name: 'Cleaning booking deposit', price: 42.75, quantity: 1 }],
+      items: [{ item_id: 'cleaning_deposit', item_name: 'Cleaning booking deposit', price: 30, quantity: 1 }],
     } });
     expect(payload.client_id).toBe(context().client_id);
     expect(payload.consent).toEqual({ ad_user_data: 'DENIED', ad_personalization: 'DENIED' });
@@ -128,6 +129,7 @@ describe('GA4 authoritative request and payment payload', () => {
 
   it.each([
     [{ is_test: true }, 'ga4_event_ineligible'],
+    [{ amount_pence: 4275 }, 'ga4_value_invalid'],
     [{ amount_pence: 0 }, 'ga4_value_invalid'],
     [{ amount_pence: 1.2 }, 'ga4_value_invalid'],
     [{ currency: 'usd' }, 'ga4_value_invalid'],
@@ -155,6 +157,27 @@ describe('GA4 separate delivery worker', () => {
     const db = fakeDb();
     expect(await deliverGa4Measurements(db)).toMatchObject({ status: 'disabled' });
     expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it('suppresses a purchase if the deposit was refunded or the agreement no longer matches', async () => {
+    configure();
+    const db = fakeDb(row(), {}, { data: false });
+    const fetchImpl = vi.fn();
+    expect(await deliverGa4Measurements(db, { fetchImpl, now: NOW })).toMatchObject({ suppressed: 1 });
+    expect(db.rpc).toHaveBeenCalledWith('booking_ga4_purchase_eligible', {
+      p_outbox_id: db.row.id, p_claimed_at: NOW.toISOString(), p_attempt: 1,
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(db.row).toMatchObject({ status: 'suppressed', analytics_context: {} });
+  });
+
+  it.each([{ error: {} }, { data: null }])('fails closed and can retry a missing deposit check', async result => {
+    configure();
+    const db = fakeDb(row(), {}, result);
+    const fetchImpl = vi.fn();
+    expect(await deliverGa4Measurements(db, { fetchImpl, now: NOW })).toMatchObject({ failed: 1 });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(db.row).toMatchObject({ status: 'failed', last_error: 'ga4_deposit_recheck_failed' });
   });
 
   it('submits once, does not claim ingestion, and does not replay on the next worker run', async () => {
@@ -226,6 +249,14 @@ describe('GA4 separate delivery worker', () => {
     configure(); const db = fakeDb(row(), booking); const fetchImpl = vi.fn();
     expect(await deliverGa4Measurements(db, { fetchImpl, now: NOW })).toMatchObject({ suppressed: 1 });
     expect(fetchImpl).not.toHaveBeenCalled(); expect(db.row.analytics_context).toEqual({});
+  });
+
+  it('blocks advertising if only the analytics snapshot claims advertising consent', async () => {
+    configure();
+    const db = fakeDb(row({ analytics_context: context({ advertising: true }) }), { measurement_advertising_consent: false });
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true });
+    await deliverGa4Measurements(db, { fetchImpl, now: NOW });
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).consent.ad_user_data).toBe('DENIED');
   });
 
   it('uses analytics consent independently and honours later advertising rejection', async () => {
