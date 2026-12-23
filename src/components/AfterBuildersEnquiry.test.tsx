@@ -203,19 +203,54 @@ describe('AfterBuildersEnquiry', () => {
     await contactDetails(user);
     const edits = [
       ['your project', 'Tell us about the property'],
-      ['core cleaning to confirm in your quote', 'What would you like cleaned?'],
+      ['project notes', 'Tell us about the property'],
       ['optional services requested', 'What would you like cleaned?'],
       ['condition and finishes', 'What would you like cleaned?'],
       ['timing, access and photos', 'Plan the visit and photos'],
     ];
     for (const [section, title] of edits) {
       await user.click(screen.getByRole('button', { name: 'Edit ' + section }));
-      expect(screen.getByRole('heading', { name: title })).toHaveFocus();
+      const stepHeading = screen.getByRole('heading', { name: title });
+      expect(stepHeading).toBeVisible();
+      if (section === 'project notes') {
+        expect(screen.getByLabelText('Rooms or work to tell us about')).toHaveFocus();
+      } else if (section === 'optional services requested') {
+        expect(screen.getByText(/Optional services — choose/)).toHaveFocus();
+      } else if (section === 'condition and finishes') {
+        expect(screen.getByText(/Anything that needs assessment/)).toHaveFocus();
+      } else {
+        expect(stepHeading).toHaveFocus();
+      }
       await user.click(screen.getByRole('button', { name: 'Return to review' }));
       expect(screen.getByRole('heading', { name: 'Check your enquiry' })).toHaveFocus();
       expect(screen.getByLabelText(/your name/i)).toHaveValue('VVE TEST');
       expect(screen.getByLabelText(/email address/i)).toHaveValue('test@example.com');
     }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('opens project notes on request, shows existing answers and reveals a collapsed invalid floor area', async () => {
+    const user = userEvent.setup();
+    render(<AfterBuildersEnquiry />);
+    await openReview(user);
+    await user.click(screen.getByRole('button', { name: 'Edit project notes' }));
+    const notes = screen.getByLabelText('Rooms or work to tell us about');
+    expect(notes).toBeVisible();
+    await user.type(notes, 'Skip the hallway');
+    const floor = screen.getByLabelText(/Approximate floor area/);
+    await user.type(floor, 'abc');
+    await user.click(screen.getByText('More about the property (optional)'));
+    expect(floor).not.toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Return to review' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/floor area/);
+    expect(floor).toBeVisible();
+    await user.clear(floor);
+    await user.type(floor, '14.5');
+    await user.click(screen.getByRole('button', { name: 'Return to review' }));
+    expect(screen.getByText('Project details: Skip the hallway')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Edit your project' }));
+    expect(screen.getByLabelText('Rooms or work to tell us about')).toBeVisible();
+    expect(screen.getByLabelText(/Approximate floor area/)).toHaveValue('14.5');
     expect(fetch).not.toHaveBeenCalled();
   });
 
