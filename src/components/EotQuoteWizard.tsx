@@ -4,8 +4,9 @@ import { readQuoteBasket, saveQuoteBasket, restoreShape } from '../lib/quoteBask
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { trackQuoteStepCompleted } from '../lib/analytics';
 import { useQuoteCalculated } from '../hooks/useQuoteCalculated';
+import '../styles/eot-quote.css';
 import {
-  BadgeCheck, Bath, Building2, CheckCircle2, ChevronLeft, ChevronRight, CircleOff, Home, Info,
+  Bath, Building2, CheckCircle2, ChevronLeft, ChevronRight, CircleOff, Home, Info,
   Layers3, ListChecks, Mail, MessageCircle, Minus, Plus, ShieldCheck, Sparkles, Waves, XCircle,
 } from 'lucide-react';
 import {
@@ -341,37 +342,21 @@ function makeInitialState(restore?: EotBookingResult['quoteConfig'] | null): Eot
 
 // ─── Small shared bits ────────────────────────────────────────────────────────
 
-// Connected four-step tracker. Completed steps use a filled royal-blue
-// circle with a check icon, the current step uses a white circle with a
-// gold/amber ring, and upcoming steps use a translucent outline — three
-// visually distinct cues (fill, icon, ring) so progress never depends on
-// colour alone.
-function StepTracker({ step }: { step: number }) {
+// Completed steps are editable, but moving forwards still goes through validation.
+function StepTracker({ step, edit }: { step: number; edit: (n: number) => void }) {
   return (
-    <div className="flex items-start w-full max-w-2xl" role="list" aria-label={`Step ${step} of ${TOTAL_STEPS}: ${STEP_LABELS[step - 1]}`}>
+    <div className="et-track" role="list" aria-label={`Step ${step} of ${TOTAL_STEPS}: ${STEP_LABELS[step - 1]}`}>
       {STEP_LABELS.map((label, i) => {
         const n = i + 1;
-        const state = n < step ? 'done' : n === step ? 'current' : 'upcoming';
         return (
-          <div key={label} role="listitem" className={`flex items-center ${i < STEP_LABELS.length - 1 ? 'flex-1' : ''}`}>
-            <div className="flex flex-col items-center gap-1 flex-shrink-0">
-              <div
-                aria-current={state === 'current' ? 'step' : undefined}
-                className={[
-                  'w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors duration-200',
-                  state === 'done' ? 'bg-royal-400 border-royal-400 text-navy-950' : '',
-                  state === 'current' ? 'bg-white border-white text-navy-900 ring-4 ring-royal-400/35' : '',
-                  state === 'upcoming' ? 'bg-white/[0.06] border-white/30 text-white/70' : '',
-                ].join(' ')}
-              >
-                {state === 'done' ? <CheckCircle2 size={14} /> : n}
-              </div>
-              <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.12em] whitespace-nowrap ${state === 'upcoming' ? 'text-white/50' : 'text-white'}`}>
-                {label}
-              </span>
-            </div>
-            {i < STEP_LABELS.length - 1 && (
-              <div className={`h-px flex-1 min-w-[10px] mx-1.5 sm:mx-3 rounded-full self-start mt-4 ${n < step ? 'bg-royal-400' : 'bg-white/20'}`} />
+          <div key={label} role="listitem" aria-current={n === step ? 'step' : undefined}>
+            {n < step ? (
+              <button type="button" onClick={() => edit(n)} aria-label={`Edit ${label.toLowerCase()}`}>
+                <CheckCircle2 size={17} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ) : (
+              <div><span className="et-number">{n}</span><span>{label}</span></div>
             )}
           </div>
         );
@@ -457,10 +442,10 @@ const TAILORED_ADD_LATER = [
   'Inside microwave', 'Inside fridge/freezer', 'Inside dishwasher', 'Inside washing machine', 'Cupboards, drawers and wardrobes',
 ];
 
-const FLOOR_CARE_OPTIONS: { key: 'professional' | 'standard' | 'none'; title: string; badge?: string; bullets: string[] }[] = [
-  { key: 'standard', title: 'Standard floor care', bullets: ['Vacuuming of carpets', 'Mopping of suitable hard floors', 'Included with the End of Tenancy clean', 'No additional charge'] },
-  { key: 'none', title: 'No carpeted areas', bullets: ['Property has hard floors only', 'Standard suitable floor cleaning remains included'] },
-  { key: 'professional', title: 'Professional carpet steam cleaning', badge: 'Popular', bullets: ['Deep hot-water extraction cleaning', 'Added to the same End of Tenancy visit', 'Select your areas to see the actual add-on price'] },
+const FLOOR_CARE_OPTIONS: { key: 'professional' | 'standard' | 'none'; title: string; badge?: string }[] = [
+  { key: 'standard', title: 'Standard floor care' },
+  { key: 'none', title: 'No carpeted areas' },
+  { key: 'professional', title: 'Professional carpet steam cleaning', badge: 'Popular' },
 ];
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -767,7 +752,7 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
     : isQuoteReviewCondition && step === 4
       ? 'Quote review'
       : penceToDisplay(totalP);
-  const propertySummary = `${sizeLabel} ${state.propertyType === 'flat' ? 'flat' : 'house / maisonette'} · ${state.fullBathrooms} bathroom${state.fullBathrooms !== 1 ? 's' : ''}${state.extraWcs > 0 ? ` · ${state.extraWcs} WC${state.extraWcs !== 1 ? 's' : ''}` : ''}`;
+  const propertySummary = `${sizeLabel.replace(/ beds?$/, '-bed')} ${state.propertyType === 'flat' ? 'flat' : 'house / maisonette'} · ${state.fullBathrooms} bathroom${state.fullBathrooms !== 1 ? 's' : ''}${state.extraWcs > 0 ? ` · ${state.extraWcs} WC${state.extraWcs !== 1 ? 's' : ''}` : ''}`;
   const packageSummary = state.pkg === 'complete' ? 'Complete' : 'Tailored';
   const floorSummary = needsCarpetSelection ? 'Choose carpet areas'
     : state.floorCareChoice === 'professional'
@@ -822,39 +807,34 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
   const rugContact = manualContact('rug');
   const conditionContact = manualContact('condition');
   const largeContact = manualContact('large');
+  const charges = [
+    { label: packageSummary + ' clean', amount: quote.basePriceP },
+    { label: 'Additional bathrooms', amount: quote.bathroomsAddP },
+    { label: 'Separate WCs', amount: quote.wcsAddP },
+    { label: 'Appliance and storage interiors', amount: quote.tailoredAddOnsP },
+    { label: 'Carpet cleaning', amount: quote.carpetAddonP },
+    { label: 'Upholstery and mattresses', amount: upholsteryTotalP },
+    { label: 'Other selected extras', amount: extrasTotalP - upholsteryTotalP },
+  ].filter(charge => charge.amount > 0);
   const footerSubtext = step === 1
-    ? !state.propertySizeChosen ? 'Complete clean · choose your property size to see its price' : state.is5Plus ? `5+ bedroom ${state.propertyType === 'flat' ? 'flat' : 'house / maisonette'} · tailored quote` : propertySummary
+    ? !state.propertySizeChosen ? 'Select your bedroom count above.' : state.is5Plus ? `5+ bedroom ${state.propertyType === 'flat' ? 'flat' : 'house / maisonette'} · tailored quote` : propertySummary
     : step === 2 ? `${propertySummary} · ${packageSummary}`
       : step === 3 ? `${packageSummary} · ${floorSummary}`
         : isQuoteReviewCondition ? 'Photo review required before a fixed price can be confirmed' : null;
 
   return (
-    <div onClickCapture={() => { basketChanged.current = true; }} onChangeCapture={() => { basketChanged.current = true; }} ref={wizardRootRef} className="rounded-[28px] bg-white shadow-[0_28px_80px_rgba(2,11,36,0.28)] ring-1 ring-white/20">
-      {/* Header / progress */}
-      <div className="quote-eot-progress rounded-t-[28px] bg-gradient-to-br from-sky-700 via-sky-700 to-royal-700 px-5 sm:px-8 lg:px-10 py-6 sm:py-7 relative overflow-hidden">
-        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(14,165,233,0.24),transparent_42%)]" />
-        <div className="relative">
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-5">
-            <div>
-              <p className="text-sky-300 text-[10px] font-bold uppercase tracking-[0.2em] mb-1.5">Instant online estimate</p>
-              <h2 className="text-white font-display font-bold text-xl sm:text-2xl tracking-tight">End of Tenancy Quote</h2>
-            </div>
-            <p className="text-white/60 text-xs">Step {step} of {TOTAL_STEPS} · about 2 minutes</p>
-          </div>
-          <StepTracker step={step} />
-          <PriceTaxNote className="mt-4" inverse />
+    <div onClickCapture={() => { basketChanged.current = true; }} onChangeCapture={() => { basketChanged.current = true; }} ref={wizardRootRef} className="et-quote">
+      <div className="quote-eot-progress">
+        <div className="et-heading">
+          <h2 className="font-display">End of Tenancy Quote</h2>
+          {onChangeService
+            ? <button type="button" onClick={onChangeService}>Choose a different service</button>
+            : <span>Step {step} of {TOTAL_STEPS}</span>}
         </div>
+        <StepTracker step={step} edit={n => { setBookError(''); setStep(n); }} />
       </div>
 
-      {onChangeService && (
-        <div className="px-5 sm:px-8 lg:px-10 pt-5 max-w-3xl mx-auto">
-          <button type="button" onClick={onChangeService} className="text-xs font-semibold text-royal-700 hover:text-navy-800 underline underline-offset-4 min-h-[44px]">
-            Not an end of tenancy clean? Choose a different service
-          </button>
-        </div>
-      )}
-
-      <div className="px-5 sm:px-8 lg:px-10 py-7 sm:py-9 max-w-3xl mx-auto w-full">
+      <div className="et-body">
         {bookError && (
           <div ref={bookErrorRef} role="alert" tabIndex={-1}
             className="mb-4 scroll-mt-28 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-amber-600">
@@ -864,16 +844,10 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
         {hasExtraFridgeFreezers && (step === 2 || step === 4) && <p id="extra-fridge-scope" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Your selection includes an additional fridge/freezer. Keep Tailored for this estimate and ask us to confirm the Complete scope before switching. Your additional units remain selected.</p>}
         {/* ══ Step 1: Property ══ */}
         {step === 1 && (
-          <div className="space-y-7">
+          <div className="et-property">
             <div>
-              <p className="text-royal-700 text-[10px] font-bold uppercase tracking-[0.18em] mb-2">Your property</p>
-              <h3 data-step-heading className="font-display text-2xl sm:text-3xl font-bold text-navy-900 tracking-tight">Tell us what we’re cleaning</h3>
-              <p className="text-muted text-sm sm:text-base leading-relaxed mt-2 max-w-xl">Choose your property size to see its Complete clean price. You can compare Complete with selected-task cleaning on the next step.</p>
-            </div>
-
-            <div>
-              <h4 className="text-navy-900 font-bold text-sm mb-3">What type of property is it?</h4>
-              <div className="grid grid-cols-2 gap-3" role="group" aria-label="Property type">
+              <h3 data-step-heading className="font-display">What type of property is it?</h3>
+              <div className="et-property-types" role="group" aria-label="Property type">
                 {(['flat', 'house'] as PropertyType[]).map((t) => (
                   <button key={t} type="button" onClick={() => changePropertyType(t)}
                     aria-label={t === 'flat' ? 'Flat' : 'House / Maisonette'}
@@ -881,23 +855,21 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
                     className={`relative p-4 sm:p-5 rounded-2xl border-2 text-left transition-all duration-200 min-h-[96px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600 ${
                       state.propertyType === t ? 'border-royal-500 bg-royal-50 text-royal-700 shadow-[0_10px_30px_rgba(14,165,233,0.12)]' : 'border-line bg-white text-navy-700 hover:border-sky-300 hover:bg-surface'
                     }`}>
-                    <span className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${state.propertyType === t ? 'bg-royal-500 text-white' : 'bg-surface text-navy-700'}`}>
+                    <span className="et-property-icon">
                       {t === 'flat' ? <Building2 size={20} /> : <Home size={20} />}
                     </span>
                     <span className="block text-sm font-bold">{t === 'flat' ? 'Flat' : 'House / Maisonette'}</span>
-                    <span className="block text-[11px] font-medium text-muted mt-0.5">{t === 'flat' ? 'Single-level or apartment' : 'House or split-level home'}</span>
-                    {state.propertyType === t && <CheckCircle2 size={18} className="absolute top-4 right-4 text-royal-600" aria-hidden="true" />}
+                    {state.propertyType === t && <CheckCircle2 size={18} className="et-type-check" aria-hidden="true" />}
                   </button>
                 ))}
               </div>
             </div>
-
-            <div data-testid="property-size-section">
-              <div className="flex items-end justify-between gap-4 mb-3">
-                <h4 className="text-navy-900 font-bold text-sm">Property size</h4>
-                <span className="text-muted text-[11px]">Bedrooms, excluding reception rooms</span>
+            <div className="et-size" data-testid="property-size-section">
+              <div className="et-section-name">
+                <h4>Property size</h4>
+                <span>Count bedrooms only</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5" role="group" aria-label="Property size" data-testid="property-size-options">
+              <div className="et-size-options" role="group" aria-label="Property size" data-testid="property-size-options">
                 {availableSizeOptions.map((s) => (
                   <button key={s.key} type="button" onClick={() => changeSize(s.key)}
                     aria-pressed={state.propertySizeChosen && !state.is5Plus && state.size === s.key}
@@ -941,18 +913,18 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
               </div>
             )}
 
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="eot-room-counter rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5 flex items-center justify-between gap-4">
+            <div className="et-baths">
+              <div className="et-bath-row">
                 <div className="flex items-center gap-3">
                   <span className="w-10 h-10 rounded-xl bg-white border border-line flex items-center justify-center text-navy-700"><Bath size={19} /></span>
-                  <div><h4 className="text-navy-900 font-bold text-sm">Full bathrooms</h4><p className="text-muted text-[11px]">Bath or shower rooms</p></div>
+                  <div><h4 className="text-navy-900 font-bold text-sm">Full bathrooms</h4><p className="text-muted text-xs">Bath or shower</p></div>
                 </div>
                 <Counter value={state.fullBathrooms} min={1} max={6} label="full bathrooms" onChange={(v) => setState((p) => ({ ...p, fullBathrooms: v }))} />
               </div>
-              <div className="eot-room-counter rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5 flex items-center justify-between gap-4">
+              <div className="et-bath-row">
                 <div className="flex items-center gap-3">
                   <span className="w-10 h-10 rounded-xl bg-white border border-line flex items-center justify-center text-navy-700"><Layers3 size={19} /></span>
-                  <div><h4 className="text-navy-900 font-bold text-sm">Separate WCs</h4><p className="text-muted text-[11px]">Toilet only, no bath</p></div>
+                  <div><h4 className="text-navy-900 font-bold text-sm">Separate WCs</h4><p className="text-muted text-xs">Toilet only</p></div>
                 </div>
                 <Counter value={state.extraWcs} min={0} max={6} label="separate WCs" onChange={(v) => setState((p) => ({ ...p, extraWcs: v }))} />
               </div>
@@ -965,112 +937,53 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
           <div className="eot-package-step space-y-6">
             <div>
               <h3 data-step-heading className="font-display text-2xl sm:text-3xl font-bold text-navy-900 tracking-tight">Choose your cleaning package</h3>
-              <p className="text-muted text-sm sm:text-base leading-relaxed mt-2 max-w-xl">Both packages include the oven, hob, grill and extractor. Complete includes the other listed appliance and storage interiors. With Tailored, you choose which of those to add.</p>
+              <p className="et-explain">Both include the oven, hob, grill and extractor. Prices include your selected bathrooms and WCs.</p>
             </div>
-            <div className="eot-package-options grid gap-5 items-start" role="group" aria-label="Cleaning package">
-              {/* Complete */}
-              <article className={`rounded-3xl border-2 overflow-hidden transition-all duration-200 ${state.pkg === 'complete' ? 'border-royal-500 shadow-[0_18px_50px_rgba(14,165,233,0.16)]' : 'border-line hover:border-sky-300'}`}>
-                <div className="bg-sky-700 text-white px-5 py-2.5 flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.16em]"><BadgeCheck size={14} className="text-amber-300" /> Full move-out checklist</span>
-                  <span className="text-[10px] font-semibold text-white/80">Most comprehensive</span>
-                </div>
-                <button type="button" onClick={() => selectPackage('complete')} disabled={hasExtraFridgeFreezers} aria-describedby={hasExtraFridgeFreezers ? 'extra-fridge-scope' : undefined}
-                  aria-pressed={state.pkg === 'complete'}
-                  className={`relative w-full text-left p-5 sm:p-6 transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-royal-600 ${
-                    state.pkg === 'complete' ? 'border-royal-500 bg-royal-50' : 'border-transparent bg-white hover:bg-surface'
-                  }`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-display font-bold text-navy-900 text-xl">Complete Clean</div>
-                      <p className="text-muted text-xs mt-1">For your selected property and bathroom count</p>
-                    </div>
-                    <span className={`w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${state.pkg === 'complete' ? 'bg-royal-500 border-royal-500 text-white' : 'border-line text-transparent'}`}><CheckCircle2 size={16} /></span>
-                  </div>
-                  <div className="flex items-end gap-2 mt-5">
-                    <div data-testid="complete-price" className="font-display font-bold text-4xl text-navy-900 tracking-tight">{penceToDisplay(quote.completeEquivalentP)}</div>
-                    <span className="text-muted text-xs font-medium mb-1.5">package price</span>
-                  </div>
-                  <p className="text-navy-700 text-xs leading-relaxed mt-3"><strong>Best for:</strong> tenants, landlords and agents preparing for final inspection.</p>
-                  <div className="mt-4 rounded-xl bg-white border border-green-200 px-3 py-2.5 flex items-start gap-2 text-green-800 text-xs font-bold">
-                    <ShieldCheck size={16} className="flex-shrink-0" /> {EOT_GUARANTEE_HOURS / 24}-day reporting window on the agreed checklist
-                  </div>
-                  <div className="mt-5">
-                    <p className="text-navy-800 text-xs font-bold uppercase tracking-[0.12em] mb-2.5">Included in your price</p>
-                    <div className="grid grid-cols-1 gap-2">
-                      {COMPLETE_KEY_BENEFITS.map((i) => (
-                        <div key={i} className="flex items-start gap-2 text-xs text-navy-800 leading-snug"><CheckCircle2 size={14} className="text-green-600 mt-0.5 flex-shrink-0" />{i}</div>
-                      ))}
-                    </div>
-                  </div>
-                </button>
-                <details className="group border-t border-line bg-white">
-                  <summary className="text-royal-700 text-xs font-bold cursor-pointer list-none flex items-center justify-between gap-2 px-5 sm:px-6 py-4 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-royal-600">
-                    See full details <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
-                  </summary>
-                  <div className="px-5 sm:px-6 pb-5 grid grid-cols-1 gap-2">
-                    {COMPLETE_MORE_INCLUDED.map((i) => (
-                      <div key={i} className="flex items-start gap-2 text-xs text-navy-800"><CheckCircle2 size={14} className="text-green-600 mt-0.5 flex-shrink-0" />{i}</div>
-                    ))}
-                    <div className="h-px bg-line my-1.5" />
-                    <p className="text-muted text-[11px] font-bold uppercase tracking-[0.12em] mb-0.5">Not included</p>
-                    {COMPLETE_NOT_INCLUDED.map((i) => (
-                      <div key={i} className="flex items-start gap-2 text-xs text-muted"><XCircle size={14} className="text-silver-500 mt-0.5 flex-shrink-0" />{i}</div>
-                    ))}
-                  </div>
-                </details>
-              </article>
-              {/* Tailored */}
-              <article className={`rounded-3xl border-2 overflow-hidden transition-all duration-200 ${state.pkg === 'tailored' ? 'border-royal-500 shadow-[0_18px_50px_rgba(14,165,233,0.14)]' : 'border-line hover:border-sky-300'}`}>
-                <div className="bg-surface border-b border-line px-5 py-2.5 flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-1.5 text-navy-800 text-[10px] font-bold uppercase tracking-[0.16em]"><ListChecks size={14} className="text-royal-600" /> Build your own</span>
-                  <span className="text-[10px] font-semibold text-muted">Core clean + choices</span>
-                </div>
-                <button type="button" onClick={() => selectPackage('tailored')}
-                  aria-pressed={state.pkg === 'tailored'}
-                  className={`relative w-full text-left p-5 sm:p-6 transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-royal-600 ${
-                    state.pkg === 'tailored' ? 'border-royal-500 bg-royal-50' : 'border-transparent bg-white hover:bg-surface'
-                  }`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-display font-bold text-navy-900 text-xl">Tailored Checklist Clean</div>
-                      <p className="text-muted text-xs mt-1">Core checklist with optional internal tasks</p>
-                    </div>
-                    <span className={`w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${state.pkg === 'tailored' ? 'bg-royal-500 border-royal-500 text-white' : 'border-line text-transparent'}`}><CheckCircle2 size={16} /></span>
-                  </div>
-                  <div className="flex items-end gap-2 mt-5">
-                    <div data-testid="tailored-price" className="font-display font-bold text-4xl text-navy-900 tracking-tight">Starts at {penceToDisplay(tailoredAtConfigP)}</div>
-                  </div>
-                  <p className="text-navy-700 text-xs leading-relaxed mt-3">A core checklist clean you build up with only the internal tasks you actually need.</p>
-                  <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 flex items-start gap-2 text-amber-900 text-xs font-bold">
-                    <Info size={16} className="flex-shrink-0" /> Guarantee applies only to included and selected tasks
-                  </div>
-                  <p className="text-navy-700 text-xs leading-relaxed mt-3">Other appliance and storage interiors are optional. Choose them in the review step; each price is shown before you add it.</p>
-                  <div className="mt-5">
-                    <p className="text-navy-800 text-xs font-bold uppercase tracking-[0.12em] mb-2.5">Included in the core clean</p>
-                    <div className="grid grid-cols-1 gap-2">
-                      {TAILORED_CORE_INCLUDED.map((i) => (
-                        <div key={i} className="flex items-start gap-2 text-xs text-navy-800 leading-snug"><CheckCircle2 size={14} className="text-green-600 mt-0.5 flex-shrink-0" />{i}</div>
-                      ))}
-                    </div>
-                  </div>
-                </button>
-                <details className="group border-t border-line bg-white">
-                  <summary className="text-royal-700 text-xs font-bold cursor-pointer list-none flex items-center justify-between gap-2 px-5 sm:px-6 py-4 min-h-[44px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-royal-600">
-                    See full details <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
-                  </summary>
-                  <div className="px-5 sm:px-6 pb-5 grid grid-cols-1 gap-2">
-                    {TAILORED_MORE_INCLUDED.map((i) => (
-                      <div key={i} className="flex items-start gap-2 text-xs text-navy-800"><CheckCircle2 size={14} className="text-green-600 mt-0.5 flex-shrink-0" />{i}</div>
-                    ))}
-                    <div className="h-px bg-line my-1.5" />
-                    <p className="text-muted text-[11px] font-bold uppercase tracking-[0.12em] mb-0.5">Add back what you need next</p>
-                    {TAILORED_ADD_LATER.map((i) => (
-                      <div key={i} className="flex items-start gap-2 text-xs text-muted"><XCircle size={14} className="text-silver-500 mt-0.5 flex-shrink-0" />{i}</div>
-                    ))}
-                  </div>
-                </details>
-              </article>
-
+            <div className="eot-package-options grid gap-3 items-start" role="group" aria-label="Cleaning package">
+              {(['complete', 'tailored'] as const).map(pkg => {
+                const full = pkg === 'complete';
+                const selected = state.pkg === pkg;
+                const locked = full && hasExtraFridgeFreezers;
+                const checklist = full
+                  ? [...COMPLETE_KEY_BENEFITS, ...COMPLETE_MORE_INCLUDED]
+                  : [...TAILORED_CORE_INCLUDED, ...TAILORED_MORE_INCLUDED];
+                const outside = full ? COMPLETE_NOT_INCLUDED : TAILORED_ADD_LATER;
+                return (
+                  <article key={pkg} className={`et-plan ${selected ? 'et-selected' : ''}`}>
+                    <button type="button" onClick={() => selectPackage(pkg)}
+                      disabled={locked} aria-describedby={locked ? 'extra-fridge-scope' : undefined}
+                      aria-pressed={selected}
+                      className={selected ? 'border-royal-500' : ''}>
+                      <span className="et-plan-head">
+                        <span className="et-choice" aria-hidden="true">{selected && <CheckCircle2 size={21} />}</span>
+                        <span className="font-display">{full ? 'Complete Clean' : 'Tailored Checklist Clean'}</span>
+                        <span className="et-amount" data-testid={full ? 'complete-price' : 'tailored-price'}>
+                          {!full && <small>Starts at </small>}{penceToDisplay(full ? quote.completeEquivalentP : tailoredAtConfigP)}
+                        </span>
+                      </span>
+                      <span className="et-plan-note">
+                        {full ? 'Includes the inside of listed kitchen appliances, cupboards, drawers and wardrobes.'
+                          : 'Other appliance and storage interiors are optional. Pick them at Review.'}
+                      </span>
+                      <span className="et-cover">
+                        <ShieldCheck size={16} aria-hidden="true" />
+                        {EOT_GUARANTEE_HOURS / 24}-day reporting window on {full ? 'the agreed checklist' : 'included and selected tasks'}
+                      </span>
+                    </button>
+                    <details>
+                      <summary aria-label={`See full details for ${full ? 'Complete' : 'Tailored'}`}>
+                        See full details <ChevronRight size={16} aria-hidden="true" />
+                      </summary>
+                      <div className="et-scope">
+                        <b>{full ? 'Included in your price' : 'Included in the core clean'}</b>
+                        {checklist.map(item => <p key={item}><CheckCircle2 size={15} aria-hidden="true" />{item}</p>)}
+                        <b>{full ? 'Not included' : 'Optional at Review'}</b>
+                        {outside.map(item => <p key={item}><XCircle size={15} aria-hidden="true" />{item}</p>)}
+                      </div>
+                    </details>
+                  </article>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1079,11 +992,10 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
         {step === 3 && (
           <div className="space-y-6">
             <div>
-              <p className="text-royal-700 text-[10px] font-bold uppercase tracking-[0.18em] mb-2">Floors and carpets</p>
               <h3 data-step-heading className="font-display text-2xl sm:text-3xl font-bold text-navy-900 tracking-tight">What floor care do you need?</h3>
-              <p className="text-muted text-sm sm:text-base leading-relaxed mt-2 max-w-xl">Standard vacuuming and suitable hard-floor mopping are already included. Upgrade only if you want professional carpet cleaning.</p>
+              <p className="text-muted text-sm sm:text-base leading-relaxed mt-2 max-w-xl">Standard vacuuming and suitable hard-floor mopping are already included. Choose hot-water extraction if you need a deeper carpet clean on this visit.</p>
             </div>
-            <div className="grid sm:grid-cols-2 gap-3" role="group" aria-label="Floor care">
+            <div className="et-floor grid sm:grid-cols-2 gap-3" role="group" aria-label="Floor care">
               {FLOOR_CARE_OPTIONS.map((opt) => (
                 <button key={opt.key} type="button" onClick={() => setFloorCareChoice(opt.key)}
                   aria-pressed={state.floorCareChoice === opt.key}
@@ -1104,13 +1016,8 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
                       <p className={`text-xs font-semibold mt-1 ${state.floorCareChoice === opt.key || opt.key === 'professional' ? 'text-royal-700' : 'text-muted'}`}>
                         {opt.key === 'professional' ? 'See the price for your selected carpet areas' : opt.key === 'standard' ? 'Included · £0 extra' : 'Hard floors only · £0 extra'}
                       </p>
-                      <ul className={`mt-3 grid ${opt.key === 'professional' ? 'sm:grid-cols-3' : 'grid-cols-1'} gap-1.5`}>
-                        {opt.bullets.map((b) => (
-                          <li key={b} className="text-xs flex items-start gap-1.5 text-navy-700"><CheckCircle2 size={13} className="text-green-600 mt-0.5 flex-shrink-0" />{b}</li>
-                        ))}
-                      </ul>
                     </div>
-                    <span className={`absolute top-4 right-4 sm:static w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${state.floorCareChoice === opt.key ? 'bg-royal-500 border-royal-500 text-white' : 'border-line text-transparent'}`}><CheckCircle2 size={16} /></span>
+                    <span className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${state.floorCareChoice === opt.key ? 'bg-royal-500 border-royal-500 text-white' : 'border-line text-transparent'}`}><CheckCircle2 size={16} /></span>
                   </div>
                 </button>
               ))}
@@ -1239,8 +1146,8 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
 
         {/* ══ Step 4: Add-ons and final review ══ */}
         {step === 4 && (
-          <div className="space-y-6">
-            <h3 data-step-heading className="sr-only">Review and adjust your quote</h3>
+          <div className="et-review space-y-6">
+            <h3 data-step-heading className="font-display">Review and adjust your quote</h3>
             {state.pkg === 'tailored' ? (
               <div>
                 <h3 className="text-navy-900 font-bold text-base mb-1">Add back the internal tasks you need</h3>
@@ -1301,7 +1208,7 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
             {state.pkg === 'complete' && <button type="button" onClick={() => selectPackage('tailored')} className="min-h-[44px] text-sm font-semibold text-royal-700 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-royal-600">Choose Tailored instead</button>}
 
             <div>
-              <h3 className="text-navy-900 font-bold text-base mb-3">Other add-ons</h3>
+              <h3 className="text-navy-900 font-bold text-base mb-3">Optional extras</h3>
               <div className="space-y-2">
                 {[
                   { key: 'ext_windows' as const, label: 'Exterior windows', price: ADDON_PRICES_P.ext_windows, help: 'Tell us which windows and floors need cleaning so we can check access.' },
@@ -1310,13 +1217,13 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
                   { key: 'key_collect' as const, label: 'Key collection/return', price: ADDON_PRICES_P.key_collect, help: 'Tell us where to collect the keys and where to return them.' },
                   { key: 'rubbish' as const, label: 'Rubbish removal (small load)', price: ADDON_PRICES_P.rubbish, help: 'Describe the items and amount so we can agree what can be taken.' },
                 ].map((item) => (
-                  <div key={item.key} className="flex items-center justify-between gap-2 rounded-xl bg-silver-100 border border-silver-300 px-4 py-3 min-h-[44px]">
+                  <div key={item.key} className="et-extra">
                     <div>
-                      <div className="text-navy-800 text-sm font-medium">{item.label}</div>
-                      <div className="text-royal-700 text-[11px] font-bold">+{penceToDisplay(item.price)}</div>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.help}</p>
+                      <div className="text-navy-800 text-sm font-semibold">{item.label}</div>
+                      <div className="text-royal-700 text-sm font-bold">+{penceToDisplay(item.price)}</div>
                     </div>
                     <Counter value={state.extras[item.key]} label={item.label} onChange={(v) => setState((p) => ({ ...p, extras: { ...p.extras, [item.key]: v } }))} />
+                    <p>{item.help}</p>
                   </div>
                 ))}
 
@@ -1491,6 +1398,13 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
                 // ── Final quote card ── one clear total, guarantee and next step.
                 <div className="rounded-2xl bg-white border border-silver-300 shadow-sm px-5 py-5 mt-4">
                   <p className="text-navy-500 text-[10px] font-bold uppercase tracking-widest mb-2">Your quote</p>
+                  {charges.length > 1 && (
+                    <dl className="et-costs" aria-label="Cleaning price breakdown">
+                      {charges.map(({label, amount}) => (
+                        <div key={label}><dt>{label}</dt><dd>{penceToDisplay(amount)}</dd></div>
+                      ))}
+                    </dl>
+                  )}
                   <div className="flex items-baseline justify-between">
                     <span className="text-navy-800 text-sm font-semibold">Total</span>
                     <span data-testid="final-total" className="text-navy-900 font-display font-bold text-3xl">{penceToDisplay(totalP)}</span>
@@ -1520,7 +1434,7 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
           back-only footer stays in flow so it cannot cover the request button. */}
       <div className={`${step < TOTAL_STEPS ? 'sticky bottom-[calc(var(--vve-cookie-banner-h,0px)+env(safe-area-inset-bottom,0px))]' : ''} z-30 border-t border-line bg-white/95 backdrop-blur-xl rounded-b-[28px] shadow-[0_-14px_34px_rgba(2,11,36,0.10)]`}>
         <div
-          className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-3 gap-x-4 px-5 sm:px-8 lg:px-10 py-4 max-w-3xl mx-auto"
+          className="et-controls flex-wrap sm:flex-nowrap"
           data-testid="footer-nav"
         >
           <button type="button" onClick={goBack} disabled={step === 1}
@@ -1529,12 +1443,12 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
           </button>
 
           {!hideFooterTotal && (
-            <div className="order-1 sm:order-2 w-full sm:w-auto sm:flex-1 text-left sm:text-center" data-testid="footer-price-summary" aria-live="polite">
+            <div className="et-subtotal w-full sm:w-auto order-1 sm:order-2" data-testid="footer-price-summary" aria-live="polite">
               <div className="flex items-baseline justify-between sm:justify-center gap-3">
-                <div className="text-[10px] uppercase tracking-[0.16em] text-muted font-bold">{footerPriceLabel}</div>
+                <div className="text-[10px] uppercase tracking-[0.16em] text-muted font-bold">{footerPriceLabel} <PriceTaxNote compact className="et-tax" /></div>
                 <div data-testid="footer-total" className="text-navy-900 font-display font-bold text-2xl tabular-nums">{footerPriceValue}</div>
               </div>
-              {footerSubtext && <div className="text-[11px] text-muted mt-0.5 truncate" title={footerSubtext}>{footerSubtext}</div>}
+              {footerSubtext && <div className="et-caption">{footerSubtext}</div>}
             </div>
           )}
 

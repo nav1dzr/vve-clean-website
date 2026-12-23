@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EotQuoteWizard, { type EotBookingResult } from './EotQuoteWizard';
 import {
-  EOT_PRICES_P, EOT_EXTRA_BATH_P, CARPET_ITEM_PRICES_P,
+  EOT_PRICES_P, EOT_EXTRA_BATH_P, EOT_EXTRA_WC_P, CARPET_ITEM_PRICES_P,
 } from '../data/pricing';
 
 const existingTailoredQuote: EotBookingResult['quoteConfig'] = {
@@ -44,6 +44,22 @@ async function toStep4(user: ReturnType<typeof userEvent.setup>) {
 const flatBed2Cheapest = Math.min(EOT_PRICES_P.flat.bed2.complete, EOT_PRICES_P.flat.bed2.tailored) / 100;
 
 describe('EotQuoteWizard — header progress tracker', () => {
+  it('lets customers edit a completed section without skipping validation or losing their selections', async () => {
+    const user = userEvent.setup();
+    renderWizard();
+    expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+    await toStep4(user);
+    await user.click(screen.getByRole('button', { name: 'Edit property' }));
+    expect(screen.getByRole('button', { name: '2 beds' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Edit floor care' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Increase separate WCs' }));
+    await toStep4(user);
+    const charges = screen.getByLabelText('Cleaning price breakdown');
+    expect(charges).toHaveTextContent('Tailored clean');
+    expect(charges).toHaveTextContent(`Separate WCs£${EOT_EXTRA_WC_P / 100}`);
+    expect(screen.getByTestId('final-total')).toHaveTextContent(`£${(EOT_PRICES_P.flat.bed2.tailored + EOT_EXTRA_WC_P) / 100}`);
+  });
+
   it('shows a connected four-step tracker with Property/Package/Floor care/Review labels', () => {
     renderWizard();
     expect(screen.getByText('Property')).toBeInTheDocument();
@@ -81,7 +97,7 @@ describe('EotQuoteWizard — Step 1: Property (no pricing breakdown shown)', () 
     renderWizard();
     expect(screen.getByText('Current total')).toBeInTheDocument();
     expect(footerTotal()).toHaveTextContent(`£${flatBed2Cheapest}`);
-    expect(screen.getByText('2 beds flat · 1 bathroom')).toBeInTheDocument();
+    expect(screen.getByText('2-bed flat · 1 bathroom')).toBeInTheDocument();
   });
 
   it('keeps 5+ bedrooms inside the property-size selector, before bathroom and WC controls', () => {
