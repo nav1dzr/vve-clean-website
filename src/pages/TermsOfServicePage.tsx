@@ -1,3 +1,4 @@
+import { COMPANY_DETAILS_HREF } from '../data/companyDisclosure';
 import { VAT_NOTE, CANCELLATION_NOTICE, RESCHEDULING_NOTICE, LATE_CHANGE_NOTICE, CANCELLATION_RIGHTS, COMMERCIAL_PAYMENT_NOTE } from '../data/businessPolicy';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
@@ -286,6 +287,7 @@ const sections: Section[] = [
         If you have any questions about these terms, please contact us:
         <br /><br />
         <strong>VVE LIMITED (trading as VVE Clean)</strong><br />
+        <Link to={COMPANY_DETAILS_HREF} className="text-royal-600 underline">View company details</Link><br />
         Email: <a href={`mailto:${CONTACT_EMAIL}`} className="text-royal-600 hover:underline">{CONTACT_EMAIL}</a><br />
         Phone: <a href="tel:02080502233" className="text-royal-600 hover:underline">020 8050 2233</a>
       </p>
@@ -320,15 +322,15 @@ export default function TermsOfServicePage() {
         {/* Quick nav */}
         <div className="bg-white rounded-2xl border border-silver-200 shadow-sm p-6 mb-10">
           <h2 className="font-semibold text-navy-900 text-sm uppercase tracking-widest mb-4">Contents</h2>
-          <nav className="space-y-2">
+          <nav aria-label="Page contents" className="space-y-2">
             {sections.map((s) => (
-              <a
+              <Link
                 key={s.id}
-                href={`#${s.id}`}
+                to={`#${s.id}`}
                 className="block text-sm text-royal-600 hover:text-royal-800 hover:underline transition-colors"
               >
                 {s.title}
-              </a>
+              </Link>
             ))}
           </nav>
         </div>
@@ -339,13 +341,21 @@ export default function TermsOfServicePage() {
             <section
               key={s.id}
               id={s.id}
-              className="bg-white rounded-2xl border border-silver-200 shadow-sm p-6 md:p-8"
+              className="scroll-mt-28 bg-white rounded-2xl border border-silver-200 shadow-sm p-6 md:p-8"
             >
               <h2 className="font-display text-xl font-bold text-navy-900 mb-4">{s.title}</h2>
               <div className="text-silver-700 text-sm leading-relaxed">{s.content}</div>
             </section>
           ))}
         </div>
+
+        {/* Website attribution is separate from the versioned booking agreement. */}
+        <aside aria-labelledby="maps-terms" className="mt-10 text-silver-700 text-sm leading-relaxed">
+          <h2 id="maps-terms" className="mb-2 font-semibold text-navy-900">Google Maps reviews</h2>
+          The Google rating and review count come from Google Maps. Use of this content is subject to{' '}
+          <a href="https://policies.google.com/terms" className="text-royal-600 underline">Google’s Terms of Service</a> and{' '}
+          <a href="https://www.google.com/help/terms_maps/" className="text-royal-600 underline">Google Maps’ additional terms</a>.
+        </aside>
 
         {/* Back link */}
         <div className="mt-10 flex gap-6 text-sm">

@@ -226,7 +226,7 @@ export default function LeafletPage() {
               style={{ color: 'rgba(255,255,255,0.65)' }}>CLEAN</div>
           </div>
           <nav className="flex gap-4 flex-wrap justify-center">
-            {[['/', 'Home'], ['/pricing', 'Pricing'], ['/commercial', 'Commercial'], ['/#contact', 'Contact']].map(([href, label]) => (
+            {[['/', 'Home'], ['/pricing', 'Pricing'], ['/commercial', 'Commercial'], ['/contact', 'Contact'], ['/about#company-details', 'Company details']].map(([href, label]) => (
               <a key={href} href={href}
                 className="text-xs transition-colors hover:text-white"
                 style={{ color: 'rgba(255,255,255,0.8)' }}>

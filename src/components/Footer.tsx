@@ -1,3 +1,4 @@
+import { COMPANY_DETAILS_HREF, MOBILE_SERVICE } from '../data/companyDisclosure';
 import { Phone, Mail, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
@@ -137,9 +138,8 @@ export default function Footer() {
               <li className="flex items-start gap-3">
                 <MapPin className="text-royal-400 flex-shrink-0 mt-0.5" size={15} />
                 <div>
-                  <span className="text-silver-300 text-sm block">23-25 Queensway</span>
-                  <span className="text-silver-300 text-sm block">London, W2 4QP</span>
-                  <span className="text-silver-400 text-xs mt-1 block">Registered office. Services are delivered at customer premises.</span>
+                  <span className="text-silver-300 text-sm">{MOBILE_SERVICE}</span>
+                  <Link to={COMPANY_DETAILS_HREF} className="flex items-center min-h-[44px] text-sm text-white underline underline-offset-4">Company details</Link>
                 </div>
               </li>
             </ul>
@@ -154,7 +154,7 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} VVE Limited trading as VVE Clean.{' '}
             <span className="text-silver-300">Registered in England and Wales. Company No. 17234391.</span>
           </p>
-          <div className="flex items-center gap-4 flex-shrink-0">
+          <div className="flex flex-wrap justify-center items-center gap-x-4 flex-shrink-0">
             <Link to="/privacy-policy" className="min-h-[44px] flex items-center hover:text-white transition-colors">Privacy</Link>
             <Link to="/terms-of-service" className="min-h-[44px] flex items-center hover:text-white transition-colors">Terms</Link>
             <button

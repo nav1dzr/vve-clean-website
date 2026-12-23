@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CookieConsentProvider } from './CookieConsentContext';
 import Footer from '../components/Footer';
 import { CONSENT_STORAGE_KEY, type ConsentCategories, type ConsentChoice } from '../lib/consent';
@@ -35,6 +35,29 @@ beforeEach(() => {
 });
 
 describe('CookieConsentProvider — first visit', () => {
+  it('opens the cookies policy without leaving a dialog over it or applying unsaved toggles', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CookieConsentProvider>
+          <Routes>
+            <Route path="/" element={<Footer />} />
+            <Route path="/privacy-policy" element={<section id="cookies">Cookies and tracking</section>} />
+          </Routes>
+        </CookieConsentProvider>
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Manage choices' }));
+    await user.click(screen.getByRole('switch', { name: 'Analytics' }));
+    const link = screen.getByRole('link', { name: 'Privacy Policy' });
+    expect(link).toHaveAttribute('href', '/privacy-policy#cookies');
+    await user.click(link);
+    expect(screen.getByText('Cookies and tracking')).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(localStorage.getItem(CONSENT_STORAGE_KEY)).toBeNull();
+    expect(screen.getByRole('region', { name: 'Cookie consent' })).toBeVisible();
+  });
+
   it('shows the banner with Accept all, Reject optional and Manage choices', () => {
     renderApp();
     expect(screen.getByRole('region', { name: /cookie consent/i })).toBeInTheDocument();

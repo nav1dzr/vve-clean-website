@@ -5,7 +5,7 @@ import { COMMERCIAL_CARPET_ENQUIRY } from './commercialCarpetContent';
 // redesigned Contact page.
 export const CONTACT_FAQS = [
   { q: 'What details should I send for a quote?', a: 'Send the service you need, the property postcode, property size or items to clean, its current condition and your preferred date. Photos are helpful for unusual staining or after-builders work.' },
-  { q: 'Is the Queensway address a walk-in office?', a: 'No. It is the registered office. Cleaning services are delivered at customer premises, so contact VVE Clean before arranging anything in person.' },
+  { q: 'Can I visit your office?', a: 'We work at your property by appointment and have no walk-in office. Send us your postcode and the service you need so we can check availability.' },
   { q: 'How do I confirm a booking?', a: BOOKING_REQUEST_NOTE },
 ];
 

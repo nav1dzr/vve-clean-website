@@ -1,3 +1,4 @@
+import { COMPANY_DETAILS_HREF } from '../data/companyDisclosure';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookingProvider } from '../context/BookingContext';
 import Contact from '../components/Contact';
@@ -83,7 +84,7 @@ export default function WorkBehindContactPage() {
             <div className="wb-w">
               <h2 className="wb-h2" id="wbc-faq">Questions</h2>
               <div className="wb-faq">{CONTACT_FAQS.map(faq => <details key={faq.q}><summary>{faq.q}</summary><p>{faq.a}</p></details>)}</div>
-              <p className="wb-cap">Registered office: 23-25 Queensway, London W2 4QP. Registered office only, no walk-ins; our teams work at your property across East and North London.</p>
+              <p className="wb-cap">Looking for our registration information? <Link to={COMPANY_DETAILS_HREF}>Company details</Link></p>
             </div>
           </section>
         </main>

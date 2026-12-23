@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { assertCompanyDisclosure } from './src/data/companyDisclosure';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -33,7 +34,21 @@ function eotGalleryManifest() {
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), eotGalleryManifest()],
+  plugins: [
+    react(),
+    eotGalleryManifest(),
+    {
+      name: 'vve-company-disclosure',
+      apply: 'build',
+      buildStart() {
+        const { VERCEL, VERCEL_ENV, VERCEL_TARGET_ENV } = process.env;
+        assertCompanyDisclosure({ VERCEL, VERCEL_ENV, VERCEL_TARGET_ENV });
+        if ((VERCEL_ENV === 'production' || VERCEL_TARGET_ENV === 'production') && process.env.VITE_OFFERS_PREVIEW === 'draft') {
+          throw new Error('Draft packages are for private review only.');
+        }
+      },
+    },
+  ],
   build: { manifest: true },
   optimizeDeps: {
     exclude: ['lucide-react'],

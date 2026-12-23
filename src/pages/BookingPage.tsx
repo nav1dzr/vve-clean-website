@@ -1665,7 +1665,8 @@ export default function BookingPage() {
               ["/", "Home"],
               ["/pricing", "Pricing"],
               ["/commercial", "Commercial"],
-              ["/#contact", "Contact"],
+              ["/contact", "Contact"],
+              ["/about#company-details", "Company details"],
             ].map(([href, label]) => (
               <a
                 key={href}

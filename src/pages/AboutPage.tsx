@@ -1,3 +1,4 @@
+import { COMPANY_IDENTITY, PUBLIC_REGISTERED_OFFICE } from '../data/companyDisclosure';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { BOOKING_REQUEST_NOTE } from '../data/businessPolicy';
 import { Link } from 'react-router-dom';
@@ -118,11 +119,22 @@ export default function AboutPage() {
           </div>
         </section>
 
-        <section className="bg-surface px-4 py-16">
+        <section id="company-details" aria-labelledby="company-details-title" className="scroll-mt-28 bg-surface px-4 py-16">
           <div className="mx-auto max-w-5xl rounded-3xl border border-line bg-white p-7 sm:p-10">
             <ShieldCheck className="text-royal-500" size={30} aria-hidden="true" />
-            <h2 className="mt-4 font-display text-2xl font-bold text-navy-900">Company details</h2>
-            <p className="mt-4 leading-7 text-muted">VVE Limited trading as VVE Clean. Registered in England and Wales, company number 17234391. Registered office: 23-25 Queensway, London W2 4QP. Cleaning services are delivered at customer premises.</p>
+            <h2 id="company-details-title" className="mt-4 font-display text-2xl font-bold text-navy-900">Company details</h2>
+            <p className="mt-4 leading-7 text-muted">{COMPANY_IDENTITY}</p>
+            {PUBLIC_REGISTERED_OFFICE ? (
+              <div className="mt-5">
+                <h3 className="font-semibold text-navy-900">Registered office</h3>
+                <p className="mt-1 leading-7 text-muted">{PUBLIC_REGISTERED_OFFICE}</p>
+                <p className="mt-2 text-sm text-muted">For correspondence only. Our team visits your property by appointment.</p>
+              </div>
+            ) : (
+              <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                <strong>Preview only.</strong> The registered office address is awaiting verification before publication.
+              </p>
+            )}
           </div>
         </section>
       </main>
