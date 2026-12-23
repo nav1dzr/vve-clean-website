@@ -3,6 +3,7 @@
 // cannot be read is reported as null (shown as unavailable), never as zero,
 // and never stops the others from loading.
 import { invoiceEmailQueueEnabled } from './invoiceEmailOutbox.js';
+import { DEPOSIT_PLAN } from './bookingDeposit.js';
 
 const RECENT_JOB_DAYS = 30;
 const REVIEW_SCAN_LIMIT = 200;
@@ -22,41 +23,84 @@ async function count(query) {
   }
 }
 
-// Website and manual requests the owner has not yet agreed with the customer.
-// A request already offered or confirmed in the booking workflow is excluded.
-async function requestsToReview(supabase) {
+// An owner-facing warning only. The agreed hold and reminder rules are unchanged.
+const SOON_MS = 6 * 60 * 60 * 1000;
+function followUpKind(row, journey, today, now) {
+  const state = journey?.state;
+  if (state && !['draft', 'offered', 'expired'].includes(state)) return null;
+  if (journey?.paid_pence > 0 || journey?.refunded_pence > 0) return null;
+  if (journey?.request_kind) return 'customerRequest';
+  const deadline = Date.parse(journey?.hold_until);
+  // An expired hold stays "new" on the underlying booking. Don't chase
+  // deposits for those, even if the expiry worker hasn't updated state yet.
+  if (state === 'expired' || (state === 'offered' && deadline <= now)) return 'expired';
+  if (row.service_date && row.service_date < today) return 'pastDate';
+  if (!state || state === 'draft') return 'unsent';
+  if (journey.payment_plan !== DEPOSIT_PLAN || !Number.isFinite(deadline)) return 'checkTerms';
+  return deadline - now <= SOON_MS ? 'expiring' : 'waiting';
+}
+
+// Keep this list limited to the same open requests that staff can see.
+// Return only internal IDs, booking references and dates. Never transfer
+// agreement snapshots, private payment links or customer messages to Home.
+async function bookingFollowUps(supabase, today, now) {
   try {
-    const { data, error } = await supabase.from('bookings').select('id')
+    const { data, error } = await supabase.from('bookings').select('id,booking_ref,service_date,created_at')
       .eq('payment_status', 'pending_payment').eq('deposit_amount', 0).eq('status', 'new')
-      .order('created_at', { ascending: false }).limit(REVIEW_SCAN_LIMIT);
+      .eq('measurement_is_test', false)
+      .order('created_at', { ascending: false }).limit(REVIEW_SCAN_LIMIT + 1);
     if (error) return null;
-    const ids = (data || []).map((row) => row.id);
-    if (!ids.length) return 0;
-    const journeys = await supabase.from('booking_journeys').select('booking_id,state').in('booking_id', ids);
-    if (journeys.error) return null;
-    const progressed = new Set((journeys.data || []).filter((j) => j.state !== 'draft').map((j) => j.booking_id));
-    return ids.filter((id) => !progressed.has(id)).length;
+    const rows = (data || []).slice(0, REVIEW_SCAN_LIMIT);
+    const byId = new Map();
+    // Keep PostgREST request URLs short even with UUIDs.
+    for (let i = 0; i < rows.length; i += 50) {
+      const ids = rows.slice(i, i + 50).map(row => row.id);
+      const journeys = await supabase.from('booking_journeys')
+        .select('booking_id,state,hold_until,paid_pence,refunded_pence,request_kind:customer_request->>kind,payment_plan:snapshot->>paymentPlan')
+        .in('booking_id', ids);
+      if (journeys.error) return null;
+      for (const j of journeys.data || []) byId.set(j.booking_id, j);
+    }
+    const cutoff = shiftDate(today, -RECENT_JOB_DAYS);
+    const priorities = ['customerRequest', 'expiring', 'unsent', 'checkTerms', 'waiting', 'expired', 'pastDate'];
+    const items = [];
+    for (const row of rows) {
+      const journey = byId.get(row.id);
+      const kind = followUpKind(row, journey, today, now);
+      if (!kind) continue;
+      if (['expired', 'pastDate', 'unsent'].includes(kind) &&
+          (row.service_date || row.created_at?.slice(0, 10)) < cutoff) continue;
+      items.push({
+        id: row.id, reference: row.booking_ref || null, kind,
+        serviceDate: row.service_date || null, received: row.created_at || null,
+        deadline: journey?.hold_until || null,
+      });
+    }
+    const date = item => item.kind === 'waiting' || item.kind === 'expiring' ? item.deadline : item.received;
+    items.sort((a, b) => priorities.indexOf(a.kind) - priorities.indexOf(b.kind)
+      || (Date.parse(date(a)) - Date.parse(date(b))) * (a.kind === 'expired' || a.kind === 'pastDate' ? -1 : 1));
+    return { items, truncated: data.length > REVIEW_SCAN_LIMIT, asOf: new Date(now).toISOString() };
   } catch {
     return null;
   }
 }
 
-export async function attentionSummary(supabase, today) {
+export async function attentionSummary(supabase, today, now = Date.now()) {
   const head = { count: 'exact', head: true };
   const liveInvoices = () => supabase.from('invoices').select('id', head)
     .eq('document_status', 'issued').is('superseded_by_invoice_id', null);
   const queueOn = invoiceEmailQueueEnabled();
 
   const [
-    newEnquiries, toReview, depositsAwaited, jobsToComplete,
+    newEnquiries, followUps, jobsToComplete,
     invoicesNotEmailed, invoicesOverdue, invoicesUnpaid, emailsNeedingAttention, emailsScheduled,
   ] = await Promise.all([
     count(supabase.from('contact_enquiries').select('id', head).eq('status', 'new')),
-    requestsToReview(supabase),
-    count(supabase.from('booking_journeys').select('booking_id', head).eq('state', 'offered')),
+    bookingFollowUps(supabase, today, now),
     count(supabase.from('bookings').select('id', head)
       .gte('service_date', shiftDate(today, -RECENT_JOB_DAYS)).lt('service_date', today)
-      .in('status', ['new', 'confirmed', 'scheduled', 'in_progress', 'rescheduled'])),
+      .eq('measurement_is_test', false)
+      .in('status', ['confirmed', 'scheduled', 'in_progress', 'rescheduled'])),
     count(liveInvoices().neq('payment_status', 'paid').is('sent_at', null)),
     count(liveInvoices().gt('amount_due', 0).lt('due_date', today)),
     count(liveInvoices().gt('amount_due', 0)),
@@ -69,8 +113,12 @@ export async function attentionSummary(supabase, today) {
     recentJobsFrom: shiftDate(today, -RECENT_JOB_DAYS),
     yesterday: shiftDate(today, -1),
     emailQueueEnabled: queueOn,
+    followUps,
     counts: {
-      newEnquiries, requestsToReview: toReview, depositsAwaited, jobsToComplete,
+      newEnquiries,
+      requestsToReview: followUps?.items.filter(item => item.kind === 'unsent').length ?? null,
+      depositsAwaited: followUps?.items.filter(item => ['expiring', 'waiting'].includes(item.kind)).length ?? null,
+      jobsToComplete,
       invoicesNotEmailed, invoicesOverdue, invoicesUnpaid, emailsNeedingAttention, emailsScheduled,
     },
   };
