@@ -1,5 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { matchesArea } from './areaMatch';
+import { matchesArea, matchesNamedArea } from './areaMatch';
+
+describe('explicit neighbourhood labels', () => {
+  it.each([
+    ['Bow Road', 'Bow'],
+    ['Bow, E2', 'Bow'],
+    ['Rainbow', 'Bow'],
+    ['Hackney Wick, E9', 'Hackney'],
+    ['Dalston, Hackney', 'Hackney'],
+    ['Angel, Islington, N1', 'Angel'],
+    ['Islington, N1 1AA', 'Islington'],
+    ['N16', 'Stoke Newington'],
+    ['18 Example Street, Angel', 'Angel'],
+  ])('rejects %s as proof for %s', (location, areaName) => {
+    expect(matchesNamedArea(location, areaName)).toBe(false);
+  });
+
+  it('keeps full neighbourhoods with optional matching districts', () => {
+    expect(matchesNamedArea('  Stoke   NEWINGTON, n16 ', 'Stoke Newington')).toBe(true);
+    expect(matchesNamedArea('Bow', 'Bow')).toBe(true);
+  });
+});
 
 describe('matchesArea', () => {
   it('matches a postcode that appears as a standalone token', () => {

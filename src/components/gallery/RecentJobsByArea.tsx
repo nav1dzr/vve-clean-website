@@ -1,48 +1,8 @@
 import BeforeAfterTile from './BeforeAfterTile';
 import VideoTile from './VideoTile';
-import { GALLERY_MEDIA, type GalleryItem, type GalleryVideoItem } from '../../data/galleryMedia';
-import { CARPET_RESULT_VIDEOS, CARPET_PROCESS_VIDEO, type CarpetVideo } from '../../data/carpetMedia';
-import { matchesNamedArea } from '../../lib/areaMatch';
+import { collectAreaJobs, AREA_MEDIA, publicJobNotes } from '../../lib/localEvidence';
 import { useResolvedWebsiteMedia } from '../../lib/websiteMediaPositions';
 import { useAreaGallery } from '../../lib/useAreaGallery';
-
-const DEFAULT_MEDIA: GalleryItem[] = Object.values(GALLERY_MEDIA).flat();
-const DEFAULT_CARPET_CLIPS: CarpetVideo[] = [
-  ...CARPET_RESULT_VIDEOS,
-  ...(CARPET_PROCESS_VIDEO ? [CARPET_PROCESS_VIDEO] : []),
-];
-
-function carpetVideoToGalleryItem(clip: CarpetVideo): GalleryVideoItem {
-  return {
-    type: 'video',
-    id: clip.id,
-    label: clip.label,
-    src: clip.src,
-    poster: clip.poster,
-    description: clip.description,
-  };
-}
-
-/**
- * Collects gallery items and carpet clips explicitly tagged with this area's
- * name. A postcode district can span several neighbourhoods and cannot prove
- * that a job took place in any one of them.
- *
- * Nothing here invents a location: an item with no `location` set never
- * matches, so an area with no tagged jobs today returns an empty array —
- * exactly what happens across all 15 areas until real jobs are tagged.
- */
-export function collectAreaJobs(
-  areaName: string,
-  media: GalleryItem[] = DEFAULT_MEDIA,
-  carpetClips: CarpetVideo[] = DEFAULT_CARPET_CLIPS,
-): GalleryItem[] {
-  const galleryMatches = media.filter((item) => matchesNamedArea(item.location, areaName));
-  const carpetMatches = carpetClips
-    .filter((clip) => matchesNamedArea(clip.location, areaName))
-    .map(carpetVideoToGalleryItem);
-  return [...galleryMatches, ...carpetMatches];
-}
 
 export interface RecentJobsByAreaProps {
   areaName: string;
@@ -56,11 +16,11 @@ export interface RecentJobsByAreaProps {
  * that implies a local job that hasn't actually happened.
  */
 export default function RecentJobsByArea({ areaName, section, jobNotes = [] }: RecentJobsByAreaProps) {
-  const resolved = useResolvedWebsiteMedia(DEFAULT_MEDIA);
+  const resolved = useResolvedWebsiteMedia(AREA_MEDIA);
   const published = useAreaGallery(areaName);
   // A newly chosen job must not inherit the original photograph's location.
-  const items = [...published, ...collectAreaJobs(areaName, resolved, [])];
-  const notes = jobNotes.filter(note => note.trim());
+  const items = [...published, ...collectAreaJobs(areaName, resolved)];
+  const notes = publicJobNotes(jobNotes);
   if (!items.length && !notes.length) return null;
 
   const gallery = items.length > 0 && (

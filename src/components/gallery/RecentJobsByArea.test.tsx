@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
-import RecentJobsByArea, { collectAreaJobs } from './RecentJobsByArea';
+import RecentJobsByArea from './RecentJobsByArea';
+import { collectAreaJobs } from '../../lib/localEvidence';
 import type { GalleryPhotoItem, GalleryBeforeAfterItem } from '../../data/galleryMedia';
 import type { CarpetVideo } from '../../data/carpetMedia';
 
