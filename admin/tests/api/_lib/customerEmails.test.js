@@ -1,13 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
-import { previewCustomerEmail, sendCustomerEmail } from '../../../api/_lib/customerEmails.js';
+import { listCustomerEmails, previewCustomerEmail, sendCustomerEmail } from '../../../api/_lib/customerEmails.js';
+import { GOOGLE_REVIEW_URL } from '../../../../shared/googleReview.js';
 const id = 'd8fcd148-106b-434e-98df-450a69eeabf1';
 const input = { id, recipient: 'client@example.com', subject: 'Quotation', body: 'An agreed quotation.', style: 'simple' };
 function database() {
   const rows = new Map();
   let failUpdate = 0;
   const db = { rows, failNextUpdate() { failUpdate++; }, from() {
-    let insert, update, filters = [];
-    const q = { select() { return q; }, insert(value) { insert = value; return q; }, update(value) { update = value; return q; },
+    let insert, update, fields, limit, filters = [], clauses = [], sort = [];
+    const q = { select(value) { fields = value; return q; }, insert(value) { insert = value; return q; }, update(value) { update = value; return q; },
+      neq(key, value) { clauses.push(row => row[key] !== value); return q; },
+      like(key, value) { clauses.push(row => row[key].includes(value.slice(1, -1))); return q; },
+      order(key) { sort.push(key); return q; }, limit(n) { limit = n; return q; },
       eq(key, value) { filters.push([key,value]); return q; }, single() { return q; }, maybeSingle() { return q; },
       then(resolve) {
         if (insert) {
@@ -16,7 +20,14 @@ function database() {
           rows.set(row.id, row); return Promise.resolve({ data: { ...row }, error: null }).then(resolve);
         }
         if (update && failUpdate) { failUpdate--; return Promise.resolve({ data: null, error: {} }).then(resolve); }
-        const row = [...rows.values()].find(value => filters.every(([key,v]) => value[key] === v));
+        const matches = [...rows.values()].filter(value => filters.every(([key,v]) => value[key] === v));
+        if (limit) {
+          const sorted = matches.filter(row => clauses.every(fn => fn(row)));
+          for (const key of sort.reverse()) sorted.sort((a, b) => (b[key] || '').localeCompare(a[key] || ''));
+          const page = sorted.slice(0, limit).map(row => Object.fromEntries(fields.split(',').map(key => [key, row[key]])));
+          return Promise.resolve({ data: limit === 1 ? (page[0] || null) : page, error: null }).then(resolve);
+        }
+        const row = matches[0];
         if (row && update) Object.assign(row, update);
         return Promise.resolve({ data: row ? { ...row } : null, error: null }).then(resolve);
       }
@@ -25,6 +36,30 @@ function database() {
   return db;
 }
 describe('manual correspondence sends', () => {
+  it('checks older review attempts separately from the 20 latest drafts, scoped to this customer', async () => {
+    const db = database();
+    const older = { id: 'older', status: 'uncertain', attempted_at: '2026-01-01', created_at: '2026-01-01' };
+    db.rows.set('older', { ...older, customer_id: 'customer-a', body: 'See ' + GOOGLE_REVIEW_URL });
+    db.rows.set('other', { ...older, id: 'other', attempted_at: '2026-05-01', customer_id: 'customer-b', body: GOOGLE_REVIEW_URL });
+    for (let i = 0; i < 21; i++) db.rows.set(String(i), {
+      id: String(i), created_at: '2026-02-02', customer_id: 'customer-a', status: 'draft', body: GOOGLE_REVIEW_URL,
+    });
+    const history = await listCustomerEmails(db, 'customer-a');
+    expect(history.emails).toHaveLength(20);
+    expect(history.emails.every(row => row.status === 'draft')).toBe(true);
+    expect(history.previousReview).toEqual(older);
+    const preview = await previewCustomerEmail(db, 'customer-a', 'owner', { ...input, body: GOOGLE_REVIEW_URL });
+    expect(preview.previousReview).toEqual(older);
+    const deps = { send: vi.fn(async () => ({ ok: true })), isConfigured: () => true };
+    const action = { id, confirmedRecipient: input.recipient, previousReviewId: older.id };
+    db.rows.set('recent', { ...older, id: 'recent', attempted_at: '2026-03-01', customer_id: 'customer-a', status: 'accepted', body: GOOGLE_REVIEW_URL });
+    expect((await sendCustomerEmail(db, 'customer-a', action, deps)).status).toBe(412);
+    expect(deps.send).not.toHaveBeenCalled();
+    expect(db.rows.get(id).status).toBe('draft');
+    const result = await sendCustomerEmail(db, 'customer-a', { ...action, previousReviewId: 'recent' }, deps);
+    expect(result.email.status).toBe('accepted');
+    expect(deps.send).toHaveBeenCalledTimes(1);
+  });
   it('saving/replaying a preview never sends and preserves the stored snapshot', async () => {
     const db = database();
     const a = await previewCustomerEmail(db, 'customer-a', 'owner', input);

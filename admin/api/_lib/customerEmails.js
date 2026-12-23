@@ -3,6 +3,7 @@ import { isValidUuid } from './normalise.js';
 import { validateCustomerEmail, buildCustomerEmail } from './customerEmailTemplate.js';
 import { getBusinessSettings } from './businessSettings.js';
 import { isMailerConfigured, sendMail } from './mailer.js';
+import { GOOGLE_REVIEW_URL } from '../../../shared/googleReview.js';
 
 const PUBLIC_FIELDS = 'id,recipient,subject,body,style,status,created_at,attempted_at,accepted_at';
 const fail = (status, error) => ({ ok: false, status, error });
@@ -10,16 +11,31 @@ function unavailable() { return fail(503, 'Customer email storage is not ready. 
 function publicEmail(row) {
   return Object.fromEntries(PUBLIC_FIELDS.split(',').map(key => [key, row[key]]));
 }
+// Filter before limiting. A review request may be years older than the most
+// recent drafts. Never return an older message or its recipient to the UI.
+async function latestReviewAttempt(db, customerId) {
+  const { data, error } = await db.from('customer_emails')
+    .select('id,status,attempted_at,created_at')
+    .eq('customer_id', customerId).neq('status', 'draft').like('body', '%' + GOOGLE_REVIEW_URL + '%')
+    .order('attempted_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  return error ? { reviewHistoryUnavailable: true } : { previousReview: data || null };
+}
 export async function listCustomerEmails(db, customerId) {
-  const { data, error } = await db.from('customer_emails').select(PUBLIC_FIELDS).eq('customer_id', customerId).order('created_at', { ascending: false }).limit(20);
+  const [{ data, error }, reviewHistory] = await Promise.all([
+    db.from('customer_emails').select(PUBLIC_FIELDS).eq('customer_id', customerId).order('created_at', { ascending: false }).limit(20),
+    latestReviewAttempt(db, customerId),
+  ]);
   if (error) return unavailable();
-  return { ok: true, emails: data || [], sendingConfigured: isMailerConfigured() };
+  return { ok: true, emails: data || [], ...reviewHistory, sendingConfigured: isMailerConfigured() };
 }
 export async function previewCustomerEmail(db, customerId, adminId, input) {
   if (!isValidUuid(input?.id)) return fail(400, 'A valid draft reference is required.');
   const parsed = validateCustomerEmail(input);
   if (!parsed.ok) return fail(400, parsed.error);
   const message = parsed.value;
+  const reviewHistory = message.body.includes(GOOGLE_REVIEW_URL) ? await latestReviewAttempt(db, customerId) : {};
+  if (reviewHistory.reviewHistoryUnavailable) return fail(503, 'Could not check past review requests. Refresh email history before trying again.');
   const hash = createHash('sha256').update(JSON.stringify(message)).digest('hex');
   const rendered = buildCustomerEmail(message, getBusinessSettings());
   const record = { id: input.id, customer_id: customerId, created_by: adminId, ...message, content_hash: hash, html_snapshot: rendered.html, text_snapshot: rendered.text };
@@ -29,9 +45,9 @@ export async function previewCustomerEmail(db, customerId, adminId, input) {
     const existing = await db.from('customer_emails').select('*').eq('id', input.id).eq('customer_id', customerId).maybeSingle();
     if (existing.error || !existing.data || existing.data.content_hash !== hash) return fail(409, 'This draft reference already belongs to different content. Review a new draft.');
     if (existing.data.status !== 'draft') return fail(409, 'This email has already been submitted. Check its history before creating another.');
-    return { ok: true, email: publicEmail(existing.data), html: existing.data.html_snapshot.split('<body style="margin:0">')[1].split('</body>')[0], text: existing.data.text_snapshot };
+    return { ok: true, ...reviewHistory, email: publicEmail(existing.data), html: existing.data.html_snapshot.split('<body style="margin:0">')[1].split('</body>')[0], text: existing.data.text_snapshot };
   }
-  return { ok: true, email: publicEmail(data), html: rendered.fragment, text: rendered.text };
+  return { ok: true, ...reviewHistory, email: publicEmail(data), html: rendered.fragment, text: rendered.text };
 }
 export async function sendCustomerEmail(db, customerId, input, deps = {}) {
   if (!isValidUuid(input?.id)) return fail(400, 'Choose a saved preview first.');
@@ -40,6 +56,12 @@ export async function sendCustomerEmail(db, customerId, input, deps = {}) {
   if (!draft) return fail(404, 'Email draft not found.');
   if (input.confirmedRecipient !== draft.recipient) return fail(409, 'Check the recipient in the preview before sending.');
   if (draft.status !== 'draft') return { ok: true, email: publicEmail(draft), duplicatePrevented: true };
+  if (draft.body.includes(GOOGLE_REVIEW_URL)) {
+    const check = await latestReviewAttempt(db, customerId);
+    if (check.reviewHistoryUnavailable || (check.previousReview?.id || null) !== (input.previousReviewId || null)) {
+      return fail(412, 'Review request history changed or could not be verified. Refresh the history and preview the draft again before sending.');
+    }
+  }
   if (!(deps.isConfigured || isMailerConfigured)()) return fail(503, 'Email sending is not configured. Your draft is saved.');
   const attemptedAt = new Date().toISOString();
   const claimed = await db.from('customer_emails').update({ status: 'sending', attempted_at: attemptedAt }).eq('id', draft.id).eq('customer_id', customerId).eq('status', 'draft').select('*').maybeSingle();
