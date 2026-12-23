@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { scrollToHashTarget } from '../lib/scrollToHash';
 import { applyRouteMetadata } from '../lib/routeMetadata';
 import { ROUTE_READY_EVENT } from '../lib/routeReady';
@@ -8,8 +8,17 @@ import { ROUTE_READY_EVENT } from '../lib/routeReady';
 // including a Link/navigate() to a same-page or cross-page "#quote" anchor,
 // which React Router intercepts and never lets the browser scroll natively.
 export default function ScrollToTop() {
-  const { pathname, hash, key } = useLocation();
+  const { pathname, hash, key, search } = useLocation();
+  const navigate = useNavigate();
   const hashNavigationKey = hash ? key : null;
+
+  useEffect(() => {
+    // Legacy contact links include a fragment, invisible to a server redirect.
+    if (pathname === '/' && (hash === '#contact' || hash === '#contact-form')) {
+      navigate({ pathname: '/contact', search, hash: '#enquiry' }, { replace: true });
+      return;
+    }
+  }, [pathname, hash, navigate, search]);
 
   useEffect(() => {
     applyRouteMetadata(pathname);
