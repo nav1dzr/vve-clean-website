@@ -17,6 +17,10 @@ declare
   b public.bookings;
   h public.invoices;
   chosen jsonb;
+  owner_id uuid;
+  contact record;
+  customer_ids uuid[] := '{}';
+  customers jsonb := '[]';
   deposit bigint := 0;
   gross numeric;
   result_id uuid;
@@ -46,11 +50,20 @@ begin
     -- deposit can be applied, never a balance, refund, or guessed amount.
     select * into j from public.booking_journeys where booking_id = q.booking_id for update;
     select * into b from public.bookings where id = q.booking_id for update;
+    -- Older manual bookings may only have a bookings row. A zero deposit
+    -- and pending_payment do not establish that the balance is still owed.
     if not found or b.booking_ref is distinct from q.booking_ref
+      or b.status in ('cancelled','no_show')
+      or b.balance_status in ('paid','waived')
+      or b.balance_paid_at is not null or b.balance_payment_method is not null
       or exists(select 1 from public.invoices i
          where (i.booking_id = b.id or (q.booking_ref is not null and i.booking_ref_snapshot = q.booking_ref))
          and i.document_status in ('draft', 'issued'))
-      or j.state in ('cancelled','payment_review') or j.refunded_pence <> 0 then
+      or exists(select 1 from public.receipts r where r.booking_id=b.id)
+      or j.state in ('cancelled','payment_review','expired','offered','change_pending')
+      or (j.state='completed') <> (b.status='completed')
+      or (j.state='confirmed' and b.status='new')
+      or j.checkout_id is not null or j.checkout_creating_at is not null or j.refunded_pence <> 0 then
       raise exception 'quotation_booking_review' using errcode='40001';
     end if;
     select case when count(*) = 0 then 0
@@ -59,18 +72,52 @@ begin
                 else -1 end into deposit
       from public.booking_journey_payments where booking_id = q.booking_id;
     if deposit < 0 or deposit <> coalesce(j.paid_pence,0) or deposit is distinct from b.deposit_amount * 100
-      or (deposit = 0 and b.payment_status <> 'pending_payment')
-      or (deposit > 0 and (b.payment_status <> 'paid' or j.state not in ('confirmed','completed'))) then
+      or (deposit = 0 and (b.payment_status is distinct from 'pending_payment'
+          or b.stripe_payment_intent_id is not null or j.snapshot->>'paymentPlan' = 'deposit_after_agreement'))
+      or (deposit > 0 and (b.payment_status is distinct from 'paid' or j.state not in ('confirmed','completed'))) then
       raise exception 'quotation_booking_review' using errcode='40001';
+    end if;
+
+    -- Match isStaffBooking. Never use public quote configuration, names,
+    -- phone numbers or email addresses to associate financial documents.
+    if b.first_source = 'admin_manual' and b.request_key is null
+       and b.quote_config->>'manualCustomerId' is not null then
+      for contact in
+        select * from (values
+          ('owner', b.quote_config->>'manualCustomerId'),
+          ('payer', b.quote_config#>>'{bookingContactRoles,payer}'),
+          ('tenant', b.quote_config#>>'{bookingContactRoles,tenant}'),
+          ('agent', b.quote_config#>>'{bookingContactRoles,agent}')
+        ) as linked(role,customer_id) where customer_id is not null
+      loop
+        if contact.customer_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+          raise exception 'quotation_customer_review' using errcode='40001';
+        end if;
+        if contact.role = 'owner' then owner_id := contact.customer_id::uuid; end if;
+        select customers || jsonb_build_object('id',c.id,'name',c.name,'role',contact.role)
+          into customers from public.customers c where c.id=contact.customer_id::uuid for share;
+        if not found then raise exception 'quotation_customer_review' using errcode='40001'; end if;
+        customer_ids := array_append(customer_ids,contact.customer_id::uuid);
+      end loop;
     end if;
   elsif q.booking_ref is not null then
     raise exception 'quotation_booking_review' using errcode='40001';
   end if;
 
   if p_invoice is null and p_items is null then
-    return jsonb_build_object('depositPence', deposit);
+    return jsonb_build_object('depositPence', deposit) ||
+      case when owner_id is null then '{}'::jsonb else jsonb_build_object('bookingCustomers',customers) end;
   end if;
   h := jsonb_populate_record(null::public.invoices, p_invoice);
+  -- Require the reviewed owner and explicit selections on the locked booking.
+  -- A separate party can have no saved record. Never attach a guessed ID.
+  if p_invoice->>'reviewed_owner_id' is distinct from owner_id::text
+      or (owner_id is not null and (not (p_invoice ?& array['billing_customer_id','service_customer_id'])
+          or (h.billing_customer_id is null and h.service_customer_id is null)))
+      or (h.billing_customer_id is not null and h.billing_customer_id <> all(customer_ids))
+      or (h.service_customer_id is not null and h.service_customer_id <> all(customer_ids)) then
+    raise exception 'quotation_customer_review' using errcode='40001';
+  end if;
   if h.booking_id is distinct from q.booking_id or h.booking_ref_snapshot is distinct from q.booking_ref
       or h.deposit_applied * 100 is distinct from deposit or h.document_discount is distinct from 0
       or h.tax_total is distinct from 0 or jsonb_typeof(p_items) is distinct from 'array'

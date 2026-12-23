@@ -6,7 +6,7 @@ import type { BookingDetail } from '../types/booking';
 import type { Quotation } from '../types/quotation';
 import { quotationUrl } from '../lib/quotation';
 import type { CustomerDetail } from '../types/customer';
-import InvoiceItemsForm, { emptyFormValue, type InvoiceItemsFormValue } from '../components/InvoiceItemsForm';
+import InvoiceItemsForm, { emptyFormValue, type BookingCustomer, type InvoiceItemsFormValue } from '../components/InvoiceItemsForm';
 import ErrorState from '../components/ErrorState';
 import { CardListSkeleton } from '../components/Skeleton';
 import { useAuth } from '../auth/useAuth';
@@ -17,7 +17,7 @@ type PrefillState =
   | { status: 'none' }
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; sourceKey: string; value: InvoiceItemsFormValue; bookingId: string | null; bookingRefSnapshot: string | null; quotationRevision?: number; acceptedOption?: number };
+  | { status: 'ready'; sourceKey: string; value: InvoiceItemsFormValue; bookingId: string | null; bookingRefSnapshot: string | null; quotationRevision?: number; acceptedOption?: number; bookingCustomers?: BookingCustomer[] };
 
 // /invoices/new — optionally prefilled from a booking via ?bookingId=, or
 // from an existing customer via ?customerId= (used by the "Create invoice"
@@ -39,7 +39,8 @@ export default function InvoiceEditorPage() {
   const documentKey = quotationId ? 'quotation:' + quotationId : bookingId ? 'booking:' + bookingId : customerId ? 'customer:' + customerId : 'new';
   const [prefill, setPrefill] = useState<PrefillState>(quotationId || bookingId || customerId ? { status: 'loading' } : { status: 'none' });
   const baseVersion = quotationId && prefill.status === 'ready'
-    ? ['quote', prefill.quotationRevision, prefill.acceptedOption, prefill.value.depositApplied].join(':') : 'new';
+    ? ['quote', prefill.quotationRevision, prefill.acceptedOption, prefill.value.depositApplied,
+      ...(prefill.bookingCustomers ?? []).map(c => c.role + '-' + c.id)].join(':') : 'new';
   const recovery = admin ? { userId: admin.id, documentKey, baseVersion } : undefined;
   const [submitting, setSubmitting] = useState(false);
   const [prefillRetry, setPrefillRetry] = useState(0);
@@ -49,8 +50,8 @@ export default function InvoiceEditorPage() {
     let cancelled = false;
     if (quotationId) {
       setPrefill({ status: 'loading' });
-      authFetch<{ quotation: Quotation; invoiceId?: string; depositPence?: number }>(quotationUrl({ id: quotationId, invoice: '1' }))
-        .then(({ quotation, invoiceId, depositPence }) => {
+      authFetch<{ quotation: Quotation; invoiceId?: string; depositPence?: number; bookingCustomers?: BookingCustomer[] }>(quotationUrl({ id: quotationId, invoice: '1' }))
+        .then(({ quotation, invoiceId, depositPence, bookingCustomers }) => {
           if (cancelled) return;
           if (invoiceId) {
             navigate('/invoices/' + invoiceId, { replace: true });
@@ -72,7 +73,7 @@ export default function InvoiceEditorPage() {
           const paymentTerms = doc.paymentTerms ?? doc.terms;
           setPrefill({
             sourceKey: 'quotation:' + quotationId, status: 'ready', bookingId: quotation.bookingId,
-            bookingRefSnapshot: quotation.bookingRef, quotationRevision: quotation.revision, acceptedOption: selected,
+            bookingRefSnapshot: quotation.bookingRef, quotationRevision: quotation.revision, acceptedOption: selected, bookingCustomers,
             value: emptyFormValue({
               customer: {
                 name: doc.billingName || doc.customerName,
@@ -164,6 +165,7 @@ export default function InvoiceEditorPage() {
           ...input,
           ...(quotationId && prefill.status === 'ready' ? {
             quotationRevision: prefill.quotationRevision, acceptedOption: prefill.acceptedOption,
+            reviewedOwnerId: prefill.bookingCustomers?.find(c => c.role === 'owner')?.id,
           } : {}),
           bookingId: prefill.status === 'ready' ? prefill.bookingId ?? undefined : undefined,
           bookingRefSnapshot: prefill.status === 'ready' ? prefill.bookingRefSnapshot ?? undefined : undefined,
@@ -200,6 +202,7 @@ export default function InvoiceEditorPage() {
           key={(admin?.id || '') + ':' + documentKey}
           recovery={recovery}
           acceptedQuotation={Boolean(quotationId)}
+          bookingCustomers={prefill.status === 'ready' ? prefill.bookingCustomers : undefined}
           initial={prefill.status === 'ready' ? prefill.value : emptyFormValue()}
           onSubmit={handleSubmit}
           submitLabel="Save draft"

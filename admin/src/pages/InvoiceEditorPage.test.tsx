@@ -137,6 +137,48 @@ describe('InvoiceEditorPage', () => {
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['payer', 'owner'], ['owner', 'owner'], ['none', 'owner'], ['owner', 'none'],
+  ])('requires explicit billing and service links (%s, %s) without changing recipients', async (billing, service) => {
+    const user = userEvent.setup();
+    authFetchMock.mockImplementation(async (url: string, options?: RequestInit) => {
+      if (options?.method === 'POST') return { id: 'draft-1' };
+      if (url.endsWith('?action=journey')) return { journey: null };
+      return { depositPence: 0, bookingCustomers: [
+        { id: 'owner', role: 'owner', name: 'Test service' }, { id: 'payer', role: 'payer', name: 'Accounts' },
+        { id: 'owner', role: 'tenant', name: 'Test service' },
+      ], quotation: {
+        id: 'q-1', revision: 4, bookingId: 'b-1', bookingRef: 'TEST-ONLY', reference: 'Q-0001', status: 'accepted', acceptedOption: 0,
+        document: { customerName: 'Test service', customerEmail: 'shared@example.invalid', address: 'Test property',
+          options: [{ name: 'First', items: [{ description: 'Test service', quantity: 1, unitPence: 25050 }] }] },
+      } };
+    });
+    renderEditor(['/invoices/new?quotationId=q-1&customerId=unrelated']);
+    const billTo = await screen.findByRole('combobox', { name: 'Billing customer record' });
+    const serviceFor = screen.getByRole('combobox', { name: 'Service customer record' });
+    const save = screen.getByRole('button', { name: 'Save draft' });
+    expect(billTo).toHaveValue('');
+    expect(within(serviceFor).getByRole('option', { name: 'Test service (booking customer, tenant)' })).toBeInTheDocument();
+    expect(serviceFor).toHaveValue('');
+    expect(save).toBeDisabled();
+    await user.selectOptions(billTo, 'none');
+    await user.selectOptions(serviceFor, 'none');
+    expect(save).toBeDisabled();
+    await user.selectOptions(billTo, billing);
+    await user.selectOptions(serviceFor, service);
+    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/invoices/draft-1', { replace: true }));
+    const calls = authFetchMock.mock.calls.filter(([, options]) => options?.method === 'POST');
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0][1].body)).toMatchObject({
+      reviewedOwnerId: 'owner', billingCustomerId: billing === 'none' ? null : billing,
+      serviceCustomerId: service === 'none' ? null : service,
+      customer: { name: 'Test service', email: 'shared@example.invalid' }, serviceContact: null,
+      invoiceRecipientEmail: null, receiptRecipientEmail: null, depositApplied: 0,
+    });
+  });
+
   it('keeps the invoice editor closed until the customer’s choice is recorded', async () => {
     authFetchMock.mockResolvedValue({ quotation: { status: 'sent', acceptedOption: null, document: { options: [] } } });
     renderEditor(['/invoices/new?quotationId=q-2']);

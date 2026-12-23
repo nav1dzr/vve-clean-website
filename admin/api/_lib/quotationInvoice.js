@@ -5,6 +5,7 @@ import { getQuotation } from './quotations.js';
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const stale = () => fail(409, 'The quotation or payment details have changed. Reopen the quotation before saving.');
 const unavailable = () => fail(503, 'Could not verify the draft. Reopen this quotation to check before trying again.');
+const reviewCustomers = () => fail(409, 'Check the saved booking contacts and reopen the quotation to confirm the billing and service records.');
 
 // A GET reads the same ledger checks as a save. Only POST supplies validated
 // invoice fields and enters the write part of the transaction.
@@ -24,6 +25,14 @@ export async function quotationInvoice(db, id, adminId, input = null) {
         (input.bookingId ?? null) !== bookingId) stale();
     prepared = prepareDraftInvoice({ ...input, bookingId, bookingRefSnapshot: bookingRef }, adminId);
     if (!prepared.ok) fail(400, prepared.error);
+    const choices = [input.billingCustomerId, input.serviceCustomerId];
+    if (input.reviewedOwnerId != null || choices.some(id => id != null)) {
+      if (!bookingId || !isValidUuid(input.reviewedOwnerId) || !choices.some(isValidUuid)
+          || choices.some(id => id !== null && !isValidUuid(id))) reviewCustomers();
+      // The RPC compares this review with the locked booking's current owner
+      // and revalidates each selected ID against its saved contact list.
+      prepared.invoice.reviewed_owner_id = input.reviewedOwnerId;
+    }
     if (prepared.invoice.document_discount !== 0 || prepared.itemRows.length !== items.length ||
         prepared.itemRows.some((row, index) => row.description !== items[index].description ||
           row.quantity !== items[index].quantity || row.unit_price !== items[index].unitPence / 100 ||
@@ -39,13 +48,19 @@ export async function quotationInvoice(db, id, adminId, input = null) {
       p_invoice: prepared?.invoice ?? null, p_items: prepared?.itemRows ?? null,
     });
   } catch { unavailable(); }
+  if (result?.error?.message === 'quotation_customer_review') reviewCustomers();
   if (result?.error?.message === 'quotation_booking_review') {
-    fail(409, 'Review the linked booking, existing invoices and payment history before creating this draft.');
+    fail(409, 'Review the booking status, balance, existing invoices and payment history before creating this draft.');
   }
   if (['40001', '23505'].includes(result?.error?.code)) stale();
   if (!result?.data || result.error) unavailable();
-  const { invoiceId, depositPence } = result.data;
+  const { invoiceId, depositPence, bookingCustomers } = result.data;
   if (isValidUuid(invoiceId)) return input === null ? { quotation, invoiceId } : { id: invoiceId };
   if (input !== null || !Number.isSafeInteger(depositPence) || depositPence < 0) unavailable();
-  return { quotation, depositPence };
+  if (bookingCustomers === undefined) return { quotation, depositPence };
+  if (!bookingId || !Array.isArray(bookingCustomers) || bookingCustomers.length > 4
+      || bookingCustomers.some(c => !isValidUuid(c?.id) || typeof c.name !== 'string' || !c.name.trim()
+        || !['owner', 'payer', 'tenant', 'agent'].includes(c.role))
+      || bookingCustomers.filter(c => c.role === 'owner').length !== 1) unavailable();
+  return { quotation, depositPence, bookingCustomers: bookingCustomers.map(({ id, name, role }) => ({ id, name, role })) };
 }

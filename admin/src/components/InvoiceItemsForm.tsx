@@ -44,6 +44,24 @@ function emptyItem(): FormItem {
 
 const emptyServiceContact: InvoiceServiceContact = { name: '', email: '', phone: '', address: '', postcode: '' };
 
+export interface BookingCustomer {
+  id: string;
+  name: string;
+  role: 'owner' | 'payer' | 'tenant' | 'agent';
+}
+
+function customerOptions(customers: BookingCustomer[]) {
+  const records = new Map<string, { name: string; roles: string[] }>();
+  for (const { id, name, role } of customers) {
+    const record = records.get(id) ?? { name, roles: [] };
+    record.roles.push(role === 'owner' ? 'booking customer' : role);
+    records.set(id, record);
+  }
+  return Array.from(records, ([id, { name, roles }]) => (
+    <option key={id} value={id}>{name} ({roles.join(', ')})</option>
+  ));
+}
+
 export interface InvoiceItemsFormValue {
   customer: InvoiceCustomer;
   items: FormItem[];
@@ -114,6 +132,7 @@ interface Props {
   error: string | null;
   recovery?: InvoiceRecoveryContext;
   acceptedQuotation?: boolean;
+  bookingCustomers?: BookingCustomer[];
   onDirtyChange?: (dirty: boolean) => void;
   submissionBlocked?: boolean;
   secondaryAction?: { label: string; onClick: () => void; disabled?: boolean };
@@ -155,7 +174,7 @@ function recoveryText(snapshot: InvoiceRecoverySnapshot): string {
 }
 
 export default function InvoiceItemsForm({
-  initial, onSubmit, submitLabel, submitting, error, secondaryAction, recovery, onDirtyChange, submissionBlocked = false, acceptedQuotation = false,
+  initial, onSubmit, submitLabel, submitting, error, secondaryAction, recovery, onDirtyChange, submissionBlocked = false, acceptedQuotation = false, bookingCustomers,
 }: Props) {
   // Parents key this form by authenticated user, document and server version.
   // Recovery is read only after the current document has loaded and passed auth.
@@ -319,6 +338,11 @@ export default function InvoiceItemsForm({
   }
 
   const totals = previewTotals(value, acceptedQuotation);
+  // Null is unanswered. The empty string is an explicit "No saved record".
+  const needsCustomerReview = bookingCustomers && (
+    [value.billingCustomerId, value.serviceCustomerId].some(id => id !== '' && !bookingCustomers.some(c => c.id === id))
+    || (!value.billingCustomerId && !value.serviceCustomerId)
+  );
   const referencePostcode = serviceContactEnabled && value.serviceContact.postcode?.trim()
     ? value.serviceContact.postcode : value.customer.postcode;
 
@@ -383,7 +407,7 @@ export default function InvoiceItemsForm({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setValidationError(null);
-    if (submitting || submissionBlocked || olderCopy) return;
+    if (submitting || submissionBlocked || olderCopy || needsCustomerReview) return;
 
     if (!value.customer.name.trim()) {
       setValidationError('Customer name is required.');
@@ -446,8 +470,9 @@ export default function InvoiceItemsForm({
       serviceContact,
       invoiceRecipientEmail: value.invoiceRecipientEmail.trim() || null,
       receiptRecipientEmail: value.receiptRecipientEmail.trim() || null,
-      billingCustomerId: value.billingCustomerId,
-      serviceCustomerId: serviceContactEnabled ? value.serviceCustomerId : null,
+      // History links are independent of the optional printed service address.
+      billingCustomerId: value.billingCustomerId || null,
+      serviceCustomerId: value.serviceCustomerId || null,
     };
 
     try {
@@ -501,6 +526,26 @@ export default function InvoiceItemsForm({
         </div>
       )}
       <fieldset disabled={submitting || Boolean(olderCopy)} className="min-w-0">
+      {bookingCustomers && (
+        <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
+          <h2 className="text-sm font-semibold text-navy-950">Confirm customer records</h2>
+          <p className="mt-1 text-sm text-navy-700">Choose where to show this invoice and its receipt. Select the same record twice if one customer fills both roles. This does not change the contact details below.</p>
+          <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            {(['billingCustomerId', 'serviceCustomerId'] as const).map(field => (
+              <label key={field} className="min-w-0">
+                <span className={labelClass}>{field === 'billingCustomerId' ? 'Billing customer record' : 'Service customer record'}</span>
+                <select className={inputClass} required value={value[field] === '' ? 'none' : value[field] ?? ''}
+                  onChange={e => setValue({ ...value, [field]: e.target.value === 'none' ? '' : e.target.value })}>
+                  <option disabled value="">Choose a record</option>
+                  {customerOptions(bookingCustomers)}
+                  <option value="none">No saved record</option>
+                </select>
+              </label>
+            ))}
+          </div>
+          {needsCustomerReview && <p className="mt-2 text-sm text-amber-900">Confirm both choices and link at least one saved record before saving.</p>}
+        </section>
+      )}
       <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-navy-500">Customer</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -832,7 +877,7 @@ export default function InvoiceItemsForm({
         )}
         <button
           type="submit"
-          disabled={submitting || submissionBlocked}
+          disabled={submitting || submissionBlocked || needsCustomerReview}
           className="min-h-11 flex-1 rounded-lg bg-navy-950 px-4 text-sm font-semibold text-white transition-colors hover:bg-navy-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? 'Saving…' : submitLabel}
