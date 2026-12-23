@@ -1,3 +1,4 @@
+import { saveConsent, ACCEPT_ALL_CATEGORIES, CONSENT_STORAGE_KEY } from '../lib/consent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 import ContactLinkTracking from './ContactLinkTracking';
@@ -6,6 +7,7 @@ type GtagWindow = Window & { gtag?: (...args: unknown[]) => void };
 const originalWindow = window;
 let testLocation: URL;
 beforeEach(() => {
+  saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all');
   testLocation = new URL('https://www.vveclean.co.uk/');
   vi.stubGlobal('window', new Proxy(originalWindow, {
     get(target, key) { return key === 'location' ? testLocation : Reflect.get(target, key, target); },
@@ -13,6 +15,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.removeItem(CONSENT_STORAGE_KEY);
   delete (window as GtagWindow).gtag;
   document.body.innerHTML = '';
   vi.unstubAllGlobals();

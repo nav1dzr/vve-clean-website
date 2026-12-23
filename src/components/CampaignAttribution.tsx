@@ -1,4 +1,3 @@
-import { initialiseOptionalAnalytics } from '../lib/analytics';
 import { useEffect } from 'react';
 import { rememberEntry } from '../lib/attribution';
 
@@ -6,7 +5,6 @@ import { rememberEntry } from '../lib/attribution';
 export default function CampaignAttribution() {
   useEffect(() => {
     rememberEntry();
-    initialiseOptionalAnalytics();
   }, []);
 
   return null;

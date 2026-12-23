@@ -1,6 +1,6 @@
 import { hasAdvertisingConsent } from './attribution';
 import { canUseGoogleTags } from './privatePage';
-import { getStoredConsent } from './consent';
+import { getMeasurementConsent } from './consent';
 // Safe gtag event helper — no-ops silently if gtag is not loaded yet.
 // Google Consent Mode v2 (configured in index.html and src/lib/consent.ts)
 // controls storage and signal processing. In denied mode Google may still
@@ -17,7 +17,6 @@ import { getStoredConsent } from './consent';
 // | booking_validation_failed | Submit blocked by form or arrival window | BookingPage            | service_type, reason           |
 // | booking_request_response_received | Browser receives saved response   | BookingPage            | service_type, opaque UUID      |
 // | contact_form_submitted  | Contact form POST succeeds                 | Contact                | —                              |
-// | legacy paid conversion | Verified historic Stripe payment only       | confirmation.html      | value, currency, transaction_id|
 //
 // Existing Google Ads labels are retained. Account-side goal/bidding settings
 // must be reviewed separately; source code cannot establish their current state.
@@ -33,15 +32,23 @@ const SECONDARY_ADS_CONVERSIONS = {
 
 type GtagEventParams = Record<string, string | number | boolean | undefined>;
 
-function canMeasure(): boolean {
-  return canUseGoogleTags() && typeof (window as unknown as { gtag?: unknown }).gtag === 'function';
+function readTag() {
+  if (!canUseGoogleTags()) return;
+  try {
+    const tag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
+    return typeof tag === 'function' ? tag : undefined;
+  } catch { return undefined; }
 }
 
 function safeGtag(event: string, params?: GtagEventParams): void {
-  if (!canMeasure()) return;
-  const gtagFn = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
+  const gtagFn = readTag();
   if (typeof gtagFn !== 'function') return;
-  try { gtagFn('event', event, params); } catch { /* Measurement cannot turn a saved enquiry into a failed form. */ }
+  const consent = getMeasurementConsent();
+  const isAds = event === 'conversion';
+  if (isAds ? !consent?.advertising : !consent?.analytics) return;
+  const id = import.meta.env.VITE_GA4_MEASUREMENT_ID;
+  const destination = !isAds && /^G-[A-Z0-9]+$/.test(id || '') ? { ...params, send_to: id } : params;
+  try { gtagFn('event', event, destination); } catch { /* Measurement cannot turn a saved enquiry into a failed form. */ }
 }
 
 function safeAdsConversion(sendTo: string, params?: GtagEventParams): void {
@@ -57,21 +64,27 @@ export function trackWhatsAppClick(location: string): void {
   safeAdsConversion(SECONDARY_ADS_CONVERSIONS.whatsappContact, { event_label: location });
 }
 
+// Values restored from browser storage are untrusted, even when a request succeeds.
+function safeService(label: string): string {
+  return QUOTE_SERVICES.find(code => code === label) ??
+    (['Window cleaning', 'Carpet cleaning'].includes(label) ? label : 'other');
+}
+
 export function trackBookingInitiated(serviceType: string): void {
-  safeGtag('booking_initiated', { event_category: 'funnel', event_label: serviceType });
-  safeAdsConversion(SECONDARY_ADS_CONVERSIONS.bookingInitiated, { event_label: serviceType });
+  safeGtag('booking_initiated', { event_category: 'funnel', event_label: safeService(serviceType) });
+  safeAdsConversion(SECONDARY_ADS_CONVERSIONS.bookingInitiated, { event_label: safeService(serviceType) });
 }
 
 export function trackBookingRequestSubmitted(serviceType: string, requestId?: string): void {
-  if (!canMeasure() || !requestId || !UUID.test(requestId)) return;
+  if (!readTag() || !requestId || !UUID.test(requestId)) return;
   if (!once('request', requestId)) return;
-  safeGtag('booking_request_response_received', { event_category: 'diagnostic', event_label: serviceType, transaction_id: requestId });
+  safeGtag('booking_request_response_received', { event_category: 'diagnostic', event_label: safeService(serviceType), transaction_id: requestId });
   // No direct Ads label: Google Ads receives booking_request_submitted from
   // the committed server record, so this acknowledgement cannot count it twice.
 }
 
 export function trackContactFormSubmitted(enquiryId?: string): void {
-  if (!canMeasure() || (enquiryId !== undefined && !UUID.test(enquiryId))) return;
+  if (!readTag() || (enquiryId !== undefined && !UUID.test(enquiryId))) return;
   if (enquiryId && !once('enquiry', enquiryId)) return;
   safeGtag('contact_form_submitted', { event_category: 'engagement' });
   safeAdsConversion(SECONDARY_ADS_CONVERSIONS.contactFormSubmitted, enquiryId ? { transaction_id: enquiryId } : undefined);
@@ -88,17 +101,22 @@ function once(kind: string, id: string): boolean {
   try { const key = `vve_measured_${kind}_${id}`; if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, '1'); } catch { /* Measurement remains best effort. */ }
   return true;
 }
-export function trackFunnelStep(step: 'quote_start' | 'quote_complete' | 'form_error', service: string): void {
-  safeGtag(step, { event_category: 'funnel', event_label: service });
+export function trackFunnelStep(step: 'form_error', service: string): void {
+  safeGtag(step, { event_category: 'funnel', event_label: service === 'contact' ? service : safeService(service) });
 }
 export function trackEmailClick(location: string): void { safeGtag('email_click', { event_category: 'engagement', event_label: location }); }
 
 let ga4Started = false;
 export function initialiseOptionalAnalytics(): void {
-  if (ga4Started || !canMeasure()) return;
+  if (!canUseGoogleTags()) return;
   const id = import.meta.env.VITE_GA4_MEASUREMENT_ID;
   if (!/^G-[A-Z0-9]+$/.test(id || '')) return;
-  const gtag = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
+  const enabled = getMeasurementConsent()?.analytics === true;
+  // The GA4 stream already measures History API changes. No router listener,
+  // and no second config on StrictMode replay or after re-enabling analytics.
+  (window as unknown as Record<string, unknown>)[`ga-disable-${id}`] = !enabled;
+  if (!enabled || ga4Started) return;
+  const gtag = readTag();
   if (typeof gtag !== 'function') return;
   try { gtag('config', id, { send_page_view: true }); ga4Started = true; } catch { /* Analytics is optional. */ }
 }
@@ -112,7 +130,7 @@ export type QuoteAnalyticsService = typeof QUOTE_SERVICES[number];
 export function trackBookingFormDiagnostic(step: 'start' | 'invalid_fields' | 'arrival_window', service: unknown): void {
   try {
     const id = import.meta.env.VITE_GA4_MEASUREMENT_ID;
-    if (!canUseGoogleTags() || !/^G-[A-Z0-9]+$/.test(id || '') || !getStoredConsent()?.analytics) return;
+    if (!canUseGoogleTags() || !/^G-[A-Z0-9]+$/.test(id || '') || !getMeasurementConsent()?.analytics) return;
     const serviceType = QUOTE_SERVICES.find(code => code === service) ?? 'other';
     const params = { send_to: id, event_category: 'funnel', service_type: serviceType };
     if (step === 'start') safeGtag('booking_request_started', params);

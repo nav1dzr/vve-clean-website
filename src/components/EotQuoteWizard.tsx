@@ -734,6 +734,7 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
         condition: state.condition,
       },
     };
+    recordQuoteStart('handoff');
     recordStepCompleted(TOTAL_STEPS);
     onBook(sel);
   }

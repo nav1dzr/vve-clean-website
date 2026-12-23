@@ -90,8 +90,19 @@ export function saveConsent(categories: ConsentCategories, choice: ConsentChoice
   return consent;
 }
 
+// A blocked storage write can leave an old grant on disk after a withdrawal.
+let currentChoice: ConsentCategories | undefined;
+export function getMeasurementConsent(): StoredConsent | null {
+  const saved = getStoredConsent();
+  if (!saved || !currentChoice) return saved;
+  return { ...saved, analytics: saved.analytics && currentChoice.analytics,
+    advertising: saved.advertising && currentChoice.advertising };
+}
+
 export function applyConsentToGtag(categories: ConsentCategories): void {
-  const gtagFn = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
-  if (typeof gtagFn !== 'function') return;
-  gtagFn('consent', 'update', categoriesToGtagUpdate(categories));
+  currentChoice = { ...categories };
+  try {
+    const gtagFn = (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag;
+    if (typeof gtagFn === 'function') gtagFn('consent', 'update', categoriesToGtagUpdate(categories));
+  } catch { /* A blocked tag must not prevent the visitor changing their choice. */ }
 }

@@ -1,4 +1,4 @@
-import { getStoredConsent } from './consent';
+import { getMeasurementConsent } from './consent';
 import { isPrivatePage } from './privatePage';
 
 export interface Ga4BookingContext {
@@ -21,7 +21,7 @@ const SESSION_ID = /^\d{1,20}$/;
 export async function getGa4BookingContext(): Promise<Ga4BookingContext | null> {
   if (import.meta.env.VITE_GA4_BOOKING_MEASUREMENT_ENABLED !== 'true' || isPrivatePage()) return null;
   const measurementId = import.meta.env.VITE_GA4_MEASUREMENT_ID;
-  const consent = getStoredConsent();
+  const consent = getMeasurementConsent();
   const gtag = (window as unknown as { gtag?: Gtag }).gtag;
   if (!/^G-[A-Z0-9]+$/.test(measurementId || '') || !consent?.analytics || typeof gtag !== 'function') return null;
 
@@ -42,7 +42,7 @@ export async function getGa4BookingContext(): Promise<Ga4BookingContext | null> 
 
   const [client, session] = await Promise.all([read('client_id'), read('session_id')]);
   // A withdrawal or changed choice while the callbacks were pending wins.
-  const current = getStoredConsent();
+  const current = getMeasurementConsent();
   if (!current?.analytics || current.version !== consent.version ||
       current.timestamp !== consent.timestamp || current.advertising !== consent.advertising ||
       typeof client !== 'string' || !CLIENT_ID.test(client)) return null;

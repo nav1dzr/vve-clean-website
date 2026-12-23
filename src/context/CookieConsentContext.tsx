@@ -10,6 +10,7 @@ import {
   type ConsentChoice,
   type StoredConsent,
 } from '../lib/consent';
+import { initialiseOptionalAnalytics } from '../lib/analytics';
 import { setConsentRecord } from '../lib/attribution';
 import CookieConsentBanner from '../components/CookieConsentBanner';
 import CookieSettingsModal from '../components/CookieSettingsModal';
@@ -47,6 +48,7 @@ export function CookieConsentProvider({ children }: { children: ReactNode }) {
     // Publish synchronously; payloads must never mix a new choice with old proof.
     setConsentRecord(record, continuousFrom);
     applyConsentToGtag(next);
+    initialiseOptionalAnalytics();
     setCategories(next);
     setDecided(record !== null);
   }, []);

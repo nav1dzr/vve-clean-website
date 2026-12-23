@@ -11,7 +11,7 @@ import ServiceDecisionTrust from './ServiceDecisionTrust';
 import { readQuoteBasket, saveQuoteBasket, clearQuoteBasket, restoreShape, QUOTE_BASKET_RESUME_EVENT } from '../lib/quoteBasket';
 import { type ReactNode, useState, useCallback, useRef, useEffect, useId, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { trackBookingInitiated, trackFunnelStep, trackQuoteStepCompleted, type QuoteAnalyticsService } from '../lib/analytics';
+import { trackBookingInitiated, trackQuoteStepCompleted, type QuoteAnalyticsService } from '../lib/analytics';
 import { useQuoteCalculated } from '../hooks/useQuoteCalculated';
 import { Calculator, CheckCircle2, Plus, Minus, Info, AlertCircle, ChevronDown, ShieldCheck } from 'lucide-react';
 import { useBookingCtx } from '../context/BookingContext';
@@ -398,7 +398,8 @@ function QuoteCalculatorForm({
   const completedQuoteServices = useRef(new Set<QuoteAnalyticsService>());
   const recordQuoteStart = (event: {target: EventTarget}) => {
     if (event.target instanceof Element && event.target.closest('[data-offer-hint]')) return;
-    if (!quoteStarted.current) { quoteStarted.current = true; trackFunnelStep('quote_start', mode); }
+    // This flag only enables draft recovery. The quote hook measures meaningful changes.
+    quoteStarted.current = true;
   };
   const { ref, visible } = useReveal();
   const contentVisible = aboveFold || visible || locationHashIsQuote();
@@ -770,13 +771,12 @@ function QuoteCalculatorForm({
         ...(isCarpet ? { carpetCounts, carpetCondition, promoCode } : {}),
       },
     };
-    recordCalculatedQuoteStart();
+    recordCalculatedQuoteStart('handoff');
     if (quoteAnalyticsService && !completedQuoteServices.current.has(quoteAnalyticsService)) {
       completedQuoteServices.current.add(quoteAnalyticsService);
       trackQuoteStepCompleted(quoteAnalyticsService, 1);
+      trackBookingInitiated(quoteAnalyticsService);
     }
-    trackFunnelStep('quote_complete', bookingServiceName);
-    trackBookingInitiated(bookingServiceName);
     // Navigation state only, never part of the payload: lets "Back to quote"
     // return to the page the quote was built on rather than the homepage.
     // Recorded before the branch, because /leaflet supplies its own onBook and
@@ -993,8 +993,10 @@ function QuoteCalculatorForm({
 
     const handleWizardBook = (result: EotBookingResult) => {
       rememberQuoteOrigin();
-      trackFunnelStep('quote_complete', result.serviceName);
-      trackBookingInitiated(result.serviceName);
+      if (!completedQuoteServices.current.has('end_of_tenancy')) {
+        completedQuoteServices.current.add('end_of_tenancy');
+        trackBookingInitiated('end_of_tenancy');
+      }
       if (onBook) {
         onBook({ serviceName: result.serviceName, price: result.price, quoteConfig: result.quoteConfig });
       } else {

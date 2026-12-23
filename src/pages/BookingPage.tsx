@@ -839,7 +839,7 @@ export default function BookingPage() {
       // A successful request must not re-open its old quote on refresh.
       try { navigate('/booking', { replace: true, state: null }); } catch { /* The saved request is authoritative. */ }
       try {
-        trackBookingRequestSubmitted(selection.serviceName, data.requestId);
+        trackBookingRequestSubmitted(diagnosticService ?? 'other', data.requestId);
       } catch {
         /* The saved request is authoritative. */
       }
@@ -853,7 +853,7 @@ export default function BookingPage() {
       setSubmitError(
         "Sorry, something went wrong. Please try again or message us on WhatsApp.",
       );
-      trackFunnelStep("form_error", selection.serviceName);
+      trackFunnelStep("form_error", diagnosticService ?? 'other');
       if (
         err instanceof Error &&
         !/fetch|network|json|timeout|abort/i.test(err.message)

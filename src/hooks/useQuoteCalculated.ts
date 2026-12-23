@@ -8,7 +8,7 @@ export function useQuoteCalculated(
   amountPence: number,
   eligible: boolean,
   signature: string,
-): () => void {
+): (action?: 'handoff') => void {
   const seen = useRef(new Set([signature]));
   const initialSignature = useRef(signature);
   const started = useRef(new Set<QuoteAnalyticsService>());
@@ -17,16 +17,21 @@ export function useQuoteCalculated(
     started.current.add(service);
     trackQuoteStarted(service);
   }, [service]);
+  const recordCalculation = useCallback(() => {
+    if (!service || !eligible || seen.current.has(signature) || document.visibilityState !== 'visible' ||
+        !Number.isSafeInteger(amountPence) || amountPence <= 0) return;
+    seen.current.add(signature);
+    trackQuoteCalculated(service, amountPence);
+  }, [service, eligible, signature, amountPence]);
   useEffect(() => {
     if (signature !== initialSignature.current) recordStart();
-    if (!service || !eligible || seen.current.has(signature) ||
-        !Number.isSafeInteger(amountPence) || amountPence <= 0) return;
-    const timer = window.setTimeout(() => {
-      if (document.visibilityState !== 'visible' || seen.current.has(signature)) return;
-      seen.current.add(signature);
-      trackQuoteCalculated(service, amountPence);
-    }, 600);
+    if (!eligible || seen.current.has(signature)) return;
+    const timer = window.setTimeout(recordCalculation, 600);
     return () => window.clearTimeout(timer);
-  }, [service, amountPence, eligible, signature, recordStart]);
-  return recordStart;
+  }, [eligible, signature, recordStart, recordCalculation]);
+  return useCallback((action?: 'handoff') => {
+    recordStart();
+    // A quick tap can navigate away before the debounce expires.
+    if (action === 'handoff') recordCalculation();
+  }, [recordStart, recordCalculation]);
 }
