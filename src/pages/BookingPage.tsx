@@ -584,7 +584,10 @@ export default function BookingPage() {
     window.scrollTo({ top: 0, behavior: requestedScrollBehavior() });
   };
 
+  const carpetQuote = selection?.quoteConfig?.service === 'deep' && selection.quoteConfig.deepService === 'carpet_upholstery'
+    ? selection.quoteConfig : undefined;
   const handleChangeService = () => {
+    if (carpetQuote) setRequestedService(null);
     setShowSelector(true);
     window.scrollTo({ top: 0, behavior: requestedScrollBehavior() });
   };
@@ -1000,7 +1003,7 @@ export default function BookingPage() {
             </div>
           )}
           <QuoteCalculator key={requestedService ?? "choose-service"} onBook={handleBook} aboveFold homepageMode
-            promoCode={selection?.quoteConfig?.promoCode === 'LEAFLET20' ? 'LEAFLET20' : undefined}
+            editingQuote={carpetQuote}
             homepageService={requestedService} onHomepageServiceChange={setRequestedService} />
         </main>
       </div>

@@ -201,6 +201,7 @@ export interface BookingSelection {
 interface Props {
   onBook?:    (sel: BookingSelection) => void;
   promoCode?: string;
+  editingQuote?: BookingSelection['quoteConfig'];
   // The standalone booking route begins with this component. Its selector
   // must be visible in prerendered HTML, including on short landscape screens
   // where IntersectionObserver may not cross the reveal threshold.
@@ -338,7 +339,20 @@ function getRestoreConfig(routeState: unknown): BookingSelection['quoteConfig'] 
   if (draft?.kind !== 'standard') return null;
   const config = draft.config;
   if (!['carpet_upholstery', 'move_in', 'after_builders'].includes(String(config.deepService))) return null;
-  return restoreShape({ service: 'deep', deepService: 'carpet_upholstery', deepSize: 'bed2', deepBaths: 1, deepWcs: 0, addOnCounts: Object.fromEntries(addOnDefs.map(a => [a.key, 0])), carpetCounts: Object.fromEntries(CARPET_GROUPS.flatMap(g => g.items).map(i => [i.key, 0])), carpetCondition: 'normal', windowSize: 'small', gutterType: 'terraced', officeHours: 2, propertyType: 'flat' }, config) as BookingSelection['quoteConfig'];
+  const restored = restoreShape({
+    service: 'deep', deepService: 'carpet_upholstery', deepSize: 'bed2', deepBaths: 1, deepWcs: 0,
+    addOnCounts: Object.fromEntries(addOnDefs.map(a => [a.key, 0])),
+    carpetCounts: Object.fromEntries(CARPET_GROUPS.flatMap(g => g.items).map(i => [i.key, 0])),
+    carpetCondition: 'normal', windowSize: 'small', gutterType: 'terraced', officeHours: 2, propertyType: 'flat',
+  }, config) as NonNullable<BookingSelection['quoteConfig']>;
+  // Earlier baskets recorded the leaflet page but omitted the code. Never
+  // infer eligibility from a past visit, campaign attribution or stored price.
+  const legacyLeaflet = draft.href === '/leaflet#quote' && config.promoCode === undefined;
+  if (config.service === 'deep' && config.deepService === 'carpet_upholstery'
+    && (config.promoCode === 'LEAFLET20' || legacyLeaflet)) {
+    restored.promoCode = 'LEAFLET20';
+  }
+  return restored;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -360,6 +374,7 @@ export default function QuoteCalculator(props: Props = {}) {
   // Remount just the calculator when the basket is deliberately resumed. A
   // document reload would discard the only copy when browser storage is blocked.
   return <QuoteCalculatorForm {...props} key={resume}
+    editingQuote={resume ? undefined : props.editingQuote}
     chooseFresh={!resume && props.chooseFresh}
     homepageService={resume ? null : props.homepageService} />;
 }
@@ -370,7 +385,8 @@ function locationHashIsQuote() {
 
 function QuoteCalculatorForm({
   onBook,
-  promoCode,
+  promoCode: pagePromoCode,
+  editingQuote,
   aboveFold = false,
   mode = 'all-services',
   homepageMode = false,
@@ -400,7 +416,7 @@ function QuoteCalculatorForm({
     // An explicit service choice starts that selection; ordinary navigation and
     // the basket's resume link still restore the saved quote.
     if (homepageService !== null || chooseFresh) return null;
-    const saved = normaliseMoveInCarpetBundle(getRestoreConfig(location.state));
+    const saved = normaliseMoveInCarpetBundle(editingQuote ?? getRestoreConfig(location.state));
     if (mode === 'eot' && saved?.deepService !== 'end_of_tenancy') return null;
     if ((mode === 'carpet' || mode === 'upholstery') && saved?.deepService !== 'carpet_upholstery') return null;
     if (mode === 'move-in' && saved?.deepService !== 'move_in') return null;
@@ -532,7 +548,13 @@ function QuoteCalculatorForm({
   const isMoveIn = service === 'deep' && deepService === 'move_in';
   const moveInWcSummary = isMoveIn && moveInWcs > 0 ? `${moveInWcs} separate WC${moveInWcs === 1 ? '' : 's'}` : '';
 
-  // Carpet price (computed only when isCarpet). promoCode enables discount (e.g. LEAFLET20).
+  // A restored offer follows this selection through edits, including at the
+  // minimum. Only the leaflet page itself can start a new discounted quote.
+  const [restoredPromo, setRestoredPromo] = useState(() =>
+    _restore?.service === 'deep' && _restore.deepService === 'carpet_upholstery'
+      && _restore.promoCode === 'LEAFLET20' ? _restore.promoCode : undefined,
+  );
+  const promoCode = isCarpet ? pagePromoCode ?? restoredPromo : undefined;
   const carpetResult = isCarpet
     ? computeCarpetPrice(carpetCounts, carpetCondition, 1, promoCode)
     : null;
@@ -716,8 +738,13 @@ function QuoteCalculatorForm({
     return `${DEEP_SERVICE_LABELS[deepService]} — ${deepSizeLabel}`;
   })();
 
+  // Visiting the leaflet may itself change the offer on an existing basket,
+  // even if the visitor leaves again without touching a quantity.
+  const applyingPageOffer = isCarpet && pagePromoCode === 'LEAFLET20' && !!carpetResult?.totalItems
+    && _restore?.deepService === 'carpet_upholstery' && _restore.promoCode !== pagePromoCode;
   useEffect(() => {
-    if (isEot || !quoteStarted.current) return;
+    if (!carpetResult?.totalItems) setRestoredPromo(undefined);
+    if (isEot || (!quoteStarted.current && !applyingPageOffer)) return;
     if (isCarpet && !carpetResult?.totalItems) {
       if (readQuoteBasket()?.kind === 'standard') clearQuoteBasket();
       return;
@@ -725,9 +752,11 @@ function QuoteCalculatorForm({
     saveQuoteBasket({ kind: 'standard', label: bookingServiceName, href: '', config: {
       service, deepService, deepSize, deepBaths, addOnCounts, windowSize, gutterType, officeHours,
       ...(isMoveIn ? { deepWcs: moveInWcs } : {}),
-      propertyType, carpetCounts, carpetCondition,
+      propertyType, carpetCounts, carpetCondition, ...(promoCode ? { promoCode } : {}),
     } });
-  }, [isEot, isCarpet, isMoveIn, moveInWcs, carpetResult?.totalItems, bookingServiceName, service, deepService, deepSize, deepBaths, addOnCounts, windowSize, gutterType, officeHours, propertyType, carpetCounts, carpetCondition]);
+  }, [isEot, isCarpet, isMoveIn, moveInWcs, carpetResult?.totalItems, bookingServiceName, service, deepService,
+    deepSize, deepBaths, addOnCounts, windowSize, gutterType, officeHours, propertyType, carpetCounts, carpetCondition,
+    promoCode, applyingPageOffer]);
 
   const handleBookNow = () => {
     const sel: BookingSelection = {
