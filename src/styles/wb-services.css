@@ -141,7 +141,7 @@
 .wbs-rates th small { display: block; font-size: 13.5px; color: var(--wb-mute); font-weight: 500; margin-top: 2px; }
 .wbs-rates td { font-size: 20px; }
 .wbs-routes { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
-.wbs-routes .wb-btn { width: 100%; }
+.wbs-routes .wb-btn { width: 100%; max-width: 100%; white-space: normal; line-height: 1.15; text-align: center; }
 .wbs-send li { border-bottom-color: rgba(255, 255, 255, .2); }
 .wb-sec--ink .wbo-ticks { border-top-color: #fff; }
 .wb-sec--ink .wbo-ticks li::before { border-color: var(--wb-gold); }
@@ -178,6 +178,7 @@
 .wbp-text { margin: 0; font-size: 16.5px; line-height: 1.5; color: var(--wb-soft); }
 .wbp-example { margin-top: 22px; }
 .wbp-cta { margin-top: 26px; }
+.wb .wbp-cta .wb-btn { white-space: normal; max-width: 100%; text-align: center; line-height: 1.15; }
 .wbp-top { display: inline-flex; align-items: center; min-height: 44px; color: var(--wb-carpet); font-weight: 600; text-underline-offset: 4px; }
 
 /* ── Area pages ──────────────────────────────────────────────────────────── */

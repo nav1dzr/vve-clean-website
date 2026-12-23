@@ -104,7 +104,7 @@ export default function WorkBehindPricingPage() {
     <BookingProvider>
       <FaqSchema items={PRICING_FAQS} />
       <WbPage>
-        <WbHeader ctaHref="#services" ctaLabel="Choose a service" />
+        <WbHeader ctaHref="/#quote" />
         <main id="main-content">
           <section className="wbs-open wbs-open--movein" aria-labelledby="wbp-title">
             <div className="wb-w">
@@ -258,7 +258,7 @@ export default function WorkBehindPricingPage() {
           </section>
         </main>
         <WbFooter />
-        <WbDock quoteHref="#services" label="Choose a service" />
+        <WbDock quoteHref="/#quote" />
       </WbPage>
     </BookingProvider>
   );

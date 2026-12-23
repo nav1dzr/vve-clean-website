@@ -6,7 +6,7 @@ import { BUILDERS_GUIDE_HREF, BUILDERS_QUOTE_HREF } from '../../shared/afterBuil
 import GoogleBadge from './GoogleBadge';
 import ServiceDecisionTrust from './ServiceDecisionTrust';
 import { readQuoteBasket, saveQuoteBasket, clearQuoteBasket, restoreShape, QUOTE_BASKET_RESUME_EVENT } from '../lib/quoteBasket';
-import { useState, useCallback, useRef, useEffect, useId, useMemo } from 'react';
+import { type ReactNode, useState, useCallback, useRef, useEffect, useId, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { trackBookingInitiated, trackFunnelStep, trackQuoteStepCompleted, type QuoteAnalyticsService } from '../lib/analytics';
 import { useQuoteCalculated } from '../hooks/useQuoteCalculated';
@@ -212,6 +212,10 @@ interface Props {
   // and then renders on a light background instead of the dark gradient the
   // service pages use. None of these change pricing or the booking payload.
   homepageMode?:            boolean;
+  /** Alternative entry and edit controls for the Work Behind layout only. */
+  entryPanel?: ReactNode;
+  changeControl?: ReactNode;
+  chooseFresh?: boolean;
   homepageService?:         HomepageQuoteService | null;
   onHomepageServiceChange?: (service: HomepageQuoteService | null) => void;
 }
@@ -263,7 +267,7 @@ function CarpetItemRows({
   onChange: React.Dispatch<React.SetStateAction<CarpetCounts>>;
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="quote-item-rows space-y-1.5">
       {items.map((item) => {
         const qty = counts[item.key] ?? 0;
         const lp  = itemLinePrice(item, qty);
@@ -352,7 +356,12 @@ export default function QuoteCalculator(props: Props = {}) {
   // Remount just the calculator when the basket is deliberately resumed. A
   // document reload would discard the only copy when browser storage is blocked.
   return <QuoteCalculatorForm {...props} key={resume}
+    chooseFresh={!resume && props.chooseFresh}
     homepageService={resume ? null : props.homepageService} />;
+}
+
+function locationHashIsQuote() {
+  return typeof window !== 'undefined' && ['#quote', '#quote-start'].includes(window.location.hash);
 }
 
 function QuoteCalculatorForm({
@@ -361,6 +370,7 @@ function QuoteCalculatorForm({
   aboveFold = false,
   mode = 'all-services',
   homepageMode = false,
+  entryPanel, changeControl, chooseFresh = false,
   homepageService = null,
   onHomepageServiceChange,
 }: Props = {}) {
@@ -368,7 +378,7 @@ function QuoteCalculatorForm({
   const completedQuoteServices = useRef(new Set<QuoteAnalyticsService>());
   const recordQuoteStart = () => { if (!quoteStarted.current) { quoteStarted.current = true; trackFunnelStep('quote_start', mode); } };
   const { ref, visible } = useReveal();
-  const contentVisible = aboveFold || visible;
+  const contentVisible = aboveFold || visible || locationHashIsQuote();
   const navigate = useNavigate();
   const location = useLocation();
   const { setCtx }      = useBookingCtx();
@@ -382,7 +392,7 @@ function QuoteCalculatorForm({
   const [_restore] = useState<BookingSelection['quoteConfig'] | null>(() => {
     // An explicit service choice starts that selection; ordinary navigation and
     // the basket's resume link still restore the saved quote.
-    if (homepageService !== null) return null;
+    if (homepageService !== null || chooseFresh) return null;
     const saved = normaliseMoveInCarpetBundle(getRestoreConfig(location.state));
     if (mode === 'eot' && saved?.deepService !== 'end_of_tenancy') return null;
     if ((mode === 'carpet' || mode === 'upholstery') && saved?.deepService !== 'carpet_upholstery') return null;
@@ -804,6 +814,7 @@ function QuoteCalculatorForm({
   // which is what makes "Back to quote" reopen the detailed calculator directly
   // without showing this step first.
   if (homepageMode && !homepageService && !_restore) {
+    if (entryPanel) return <>{entryPanel}</>;
     const homepageOptions: Array<{ value: HomepageQuoteService; label: string }> = [
       { value: 'carpet', label: 'Carpet cleaning' },
       { value: 'upholstery', label: 'Sofa or upholstery cleaning' },
@@ -948,8 +959,8 @@ function QuoteCalculatorForm({
     return (
       <section id="quote" onChangeCapture={recordQuoteStart} onClickCapture={recordQuoteStart} ref={ref} className={`${homepageMode ? 'bg-surface pb-20 pt-24 sm:pt-28' : 'bg-gradient-to-br from-sky-50 via-white to-royal-50 py-20'} scroll-mt-24`}>
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className={`text-center mb-8 transition-all duration-700 ${contentVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
-            {homepageMode ? (
+          <div className={`quote-eot-title text-center mb-8 transition-all duration-700 ${contentVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
+            {changeControl ?? (homepageMode ? (
               <>
                 <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-royal-700">Your cleaning price</p>
                 <h2 className="mb-3 font-display text-4xl font-bold text-navy-900 md:text-5xl">Get your cleaning price</h2>
@@ -964,13 +975,13 @@ function QuoteCalculatorForm({
                   Get Your <span className="text-royal-700">Instant Quote</span>
                 </h2>
               </>
-            )}
+            ))}
           </div>
 
           <div className={`transition-all duration-700 delay-200 ${contentVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
             <EotQuoteWizard
               onBook={handleWizardBook}
-              onChangeService={() => {
+              onChangeService={changeControl ? undefined : () => {
                 setDeepService('carpet_upholstery');
                 setAddOnCounts(Object.fromEntries(addOnDefs.map((a) => [a.key, 0])));
                 onHomepageServiceChange?.('carpet_upholstery');
@@ -1001,7 +1012,7 @@ function QuoteCalculatorForm({
 
         {/* Header */}
         <div className={`text-center mb-10 transition-all duration-700 ${contentVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
-          {homepageMode ? (
+          {changeControl ?? (homepageMode ? (
             <>
               <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-royal-700">Your cleaning price</p>
               <h2 className="mb-3 font-display text-4xl font-bold text-navy-900 md:text-5xl">Get your cleaning price</h2>
@@ -1040,7 +1051,7 @@ function QuoteCalculatorForm({
                         : 'Choose your service and property details to see your estimate.'}
               </p>
             </>
-          )}
+          ))}
         </div>
 
         <PriceTaxNote className="mb-5 text-center" inverse={!homepageMode} />
@@ -1117,6 +1128,10 @@ function QuoteCalculatorForm({
                       {/* Condition selector */}
                       <fieldset>
                         <legend className="block text-navy-900 font-semibold text-sm mb-2">Condition</legend>
+                        <p className="text-[13px] leading-snug mb-3 text-silver-700">
+                          <strong>£{CARPET_MIN_BOOKING} minimum per visit</strong> across carpets and upholstery.
+                          {' '}This condition applies to the whole quote.
+                        </p>
                         <div className="grid grid-cols-3 gap-1.5">
                           {([
                             ['normal',   'Normal'],
@@ -1140,7 +1155,7 @@ function QuoteCalculatorForm({
                           <div className="flex items-start gap-2 mt-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5">
                             <AlertCircle size={13} className="text-amber-600 flex-shrink-0 mt-0.5" />
                             <p className="text-amber-800 text-xs leading-relaxed font-medium">
-                              Estimated price only — final price confirmed from photos or on arrival before work starts.
+                              If only one item is stained, please send us a photo. We’ll confirm the price before work starts.
                             </p>
                           </div>
                         )}

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { BookingProvider } from '../context/BookingContext';
 import FAQ from '../components/FAQ';
+import QuickQuote from '../components/workbehind/QuickQuote';
 import { HOME_COMPARISONS, WB_PAIRS } from '../data/workBehindPhotos';
 import { usePositionPair, usePositionStill } from '../components/workbehind/usePositionStill';
 import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_HREF, WB_WHATSAPP_HREF } from '../components/workbehind/WbChrome';
@@ -101,7 +102,7 @@ export default function WorkBehindHomePage() {
   return (
     <BookingProvider>
       <WbPage>
-        <WbHeader ctaHref="#services" />
+        <WbHeader ctaHref="#quote" />
         <main id="main-content">
           <section id="cleaning-photos" className="wb-hero" aria-labelledby="wb-hero-title">
             <div className="wb-hero__stage">
@@ -120,12 +121,19 @@ export default function WorkBehindHomePage() {
               <div className="wb-hero__pitch">
                 <p>Carpet, sofa and end of tenancy cleaning across East and North London.</p>
                 <div className="wb-acts">
-                  <WbLink className="wb-btn" href="#services">Get my price</WbLink>
+                  <WbLink className="wb-btn" href="#quote">Get my price</WbLink>
                   <GoogleBadge variant="inline" />
                 </div>
               </div>
             </div>
           </section>
+
+          <QuickQuote />
+          {import.meta.env.VITE_OFFERS_PREVIEW === 'draft' && (
+            <Link className="qq-promo" to="/offers">
+              <span className="wb-w"><strong>This week’s cleaning packages</strong><span>Explore our weekly offers →</span></span>
+            </Link>
+          )}
 
           <section className="wb-sec wb-sec--strip" id="work" aria-labelledby="wb-work-title">
             <div className="wb-w">
@@ -160,41 +168,41 @@ export default function WorkBehindHomePage() {
                   <h3>Carpets</h3>
                   <p className="wb-price"><b>Bedroom {gbp(CARPET_ITEM_PRICES_P.bedroom)}</b><span>{gbp(CARPET_MIN_BOOKING_P)} minimum visit</span></p>
                   <p className="wb-xs">Living room {gbp(CARPET_ITEM_PRICES_P.living_room)}. Hallway {gbp(CARPET_ITEM_PRICES_P.hallway)}. Stairs {gbp(STAIRS_FIRST_P)} a flight.</p>
-                  <Link className="wb-link" to="/carpet-cleaning-london" aria-label="Get my carpet cleaning price">Get my price</Link>
+                  <Link className="wb-link" to="/carpet-cleaning-london#quote-start" aria-label="Get my carpet cleaning price">Get my price</Link>
                 </article>
                 <article className="wb-job">
                   <JobPhoto still={sofaPhoto} />
                   <h3>Sofas and upholstery</h3>
                   <p className="wb-price"><b>2-seater {gbp(CARPET_ITEM_PRICES_P.sofa_2)}</b><span>{gbp(CARPET_MIN_BOOKING_P)} minimum visit</span></p>
                   <p className="wb-xs">Armchair {gbp(CARPET_ITEM_PRICES_P.armchair)}. 3-seater {gbp(CARPET_ITEM_PRICES_P.sofa_3)}. Corner sofa {gbp(CARPET_ITEM_PRICES_P.sofa_corner)}.</p>
-                  <Link className="wb-link" to="/sofa-cleaning-london" aria-label="Get my sofa cleaning price">Get my price</Link>
+                  <Link className="wb-link" to="/sofa-cleaning-london#quote-start" aria-label="Get my sofa cleaning price">Get my price</Link>
                 </article>
                 <article className="wb-job">
                   <JobPhoto still={eotPhoto} after={eotPhoto === WB_PHOTO.jobOven} />
                   <h3>End of tenancy</h3>
                   <p className="wb-price"><b>Studio flat {gbp(EOT_BASE_PRICES_P.studio)}</b></p>
                   <p className="wb-xs">1 bedroom {gbp(EOT_BASE_PRICES_P.bed1)}. 2 bedrooms {gbp(EOT_BASE_PRICES_P.bed2)}. Tell us within {GUARANTEE_DAYS} days if we missed agreed work and we return once to re-clean it.</p>
-                  <Link className="wb-link" to="/end-of-tenancy-cleaning-london" aria-label="Get my end of tenancy price">Get my price</Link>
+                  <Link className="wb-link" to="/end-of-tenancy-cleaning-london#quote" aria-label="Get my end of tenancy price">Get my price</Link>
                 </article>
                 <article className="wb-job">
                   <JobPhoto still={office} after={office === WB_PHOTO.jobOffice} />
                   <h3>Offices and communal areas</h3>
                   <p className="wb-price"><b>From {gbp(COMMERCIAL_REGULAR_MIN_CHARGE_P)} a visit</b></p>
                   <p className="wb-xs">We visit first, free of charge, then send a fixed written quote.</p>
-                  <Link className="wb-link" to="/commercial" aria-label="Request a tailored commercial quote">Request a tailored quote</Link>
+                  <Link className="wb-link" to="/commercial#enquiry" aria-label="Request a tailored commercial quote">Request a tailored quote</Link>
                 </article>
                 <article className="wb-job wb-job--type wb-job--carpet">
                   {builders && <JobPhoto still={builders} />}
                   <h3>After builders</h3>
                   <p className="wb-price"><b>Written quote</b></p>
                   <p className="wb-xs">Guide: {gbp(BUILDERS_FLAT.standard.minP)} to {gbp(BUILDERS_FLAT.standard.maxP)} for a one or two bedroom flat. Tell us which rooms the builders worked in and what they left behind.</p>
-                  <Link className="wb-link" to="/after-builders-cleaning-london" aria-label="Get my after builders cleaning quote">Get my cleaning quote</Link>
+                  <Link className="wb-link" to="/after-builders-cleaning-london#builders-quote" aria-label="Get my after builders cleaning quote">Get my cleaning quote</Link>
                 </article>
                 <article className="wb-job wb-job--type wb-job--wall">
                   <h3>Moving in</h3>
                   <p className="wb-price"><b>Studio {gbp(MOVEIN_BASE_PRICES_P.studio)}</b></p>
                   <p className="wb-xs">A move-in deep clean before your boxes arrive. 1 bedroom {gbp(MOVEIN_BASE_PRICES_P.bed1)}. 2 bedrooms {gbp(MOVEIN_BASE_PRICES_P.bed2)}.</p>
-                  <Link className="wb-link" to="/move-in-cleaning-london" aria-label="Get my move-in cleaning price">Get my price</Link>
+                  <Link className="wb-link" to="/move-in-cleaning-london#quote-start" aria-label="Get my move-in cleaning price">Get my price</Link>
                 </article>
               </div>
             </div>
@@ -278,7 +286,7 @@ export default function WorkBehindHomePage() {
                   <li><span>End-of-lease commercial clean</span><span>from {gbp(COMMERCIAL_EOL_FROM_P)}</span></li>
                 </ul>
                 <div className="wb-acts">
-                  <Link className="wb-btn" to="/commercial">Request a tailored quote</Link>
+                  <Link className="wb-btn" to="/commercial#enquiry">Request a tailored quote</Link>
                   <a className="wb-btn wb-btn--line" href="mailto:contact@vveclean.co.uk?subject=Commercial%20cleaning%20requirements">Email your requirements</a>
                 </div>
               </div>
@@ -306,7 +314,7 @@ export default function WorkBehindHomePage() {
             <div className="wb-w">
               <h2 className="wb-h2" id="wb-last-title">What needs cleaning?</h2>
               <div className="wb-acts">
-                <WbLink className="wb-btn" href="#services">Get my price</WbLink>
+                <WbLink className="wb-btn" href="#quote">Get my price</WbLink>
                 <a className="wb-btn wb-btn--line" href={WB_WHATSAPP_HREF} target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a>
                 <a className="wb-last__tel" href={WB_PHONE_HREF}>{WB_PHONE_DISPLAY}</a>
               </div>
@@ -314,7 +322,7 @@ export default function WorkBehindHomePage() {
           </section>
         </main>
         <WbFooter />
-        <WbDock quoteHref="#services" />
+        <WbDock quoteHref="#quote" />
       </WbPage>
     </BookingProvider>
   );

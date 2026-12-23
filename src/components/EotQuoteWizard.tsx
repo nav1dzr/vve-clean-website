@@ -831,7 +831,7 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
   return (
     <div onClickCapture={() => { basketChanged.current = true; }} onChangeCapture={() => { basketChanged.current = true; }} ref={wizardRootRef} className="rounded-[28px] bg-white shadow-[0_28px_80px_rgba(2,11,36,0.28)] ring-1 ring-white/20">
       {/* Header / progress */}
-      <div className="rounded-t-[28px] bg-gradient-to-br from-sky-700 via-sky-700 to-royal-700 px-5 sm:px-8 lg:px-10 py-6 sm:py-7 relative overflow-hidden">
+      <div className="quote-eot-progress rounded-t-[28px] bg-gradient-to-br from-sky-700 via-sky-700 to-royal-700 px-5 sm:px-8 lg:px-10 py-6 sm:py-7 relative overflow-hidden">
         <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(14,165,233,0.24),transparent_42%)]" />
         <div className="relative">
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-5">

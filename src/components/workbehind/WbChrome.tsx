@@ -1,6 +1,8 @@
+import { COMPANY_DETAILS_HREF, COMPANY_IDENTITY, MOBILE_SERVICE } from '../../data/companyDisclosure';
 import { useEffect, useId, useState, type AnchorHTMLAttributes, type ImgHTMLAttributes, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import BrandLogo from '../BrandLogo';
+import { formatQuotePrice } from '../../lib/formatQuotePrice';
 import { useBookingCtx } from '../../context/BookingContext';
 import { useCookieConsent } from '../../context/CookieConsentContext';
 import '../../styles/work-behind.css';
@@ -15,6 +17,7 @@ export const WB_WHATSAPP_HREF = 'https://wa.me/447845451111?text=Hi%20VVE%20Clea
 const NAV = [
   { href: '/#services', label: 'Services' },
   { href: '/pricing', label: 'Prices' },
+  ...(import.meta.env.VITE_OFFERS_PREVIEW === 'draft' ? [{ href: '/offers', label: 'Offers' }] : []),
   { href: '/gallery', label: 'Our work' },
   { href: '/commercial', label: 'Commercial' },
   { href: '/contact', label: 'Contact' },
@@ -82,7 +85,9 @@ export function WbFooter() {
       <div className="wb-w wb-foot__grid">
         <div>
           <b>VVE Clean</b>
-          <p>VVE Limited trading as VVE Clean. Registered in England and Wales, company number 17234391. Registered office: 23-25 Queensway, London W2 4QP. No walk-ins; our teams work at your property.</p>
+          <p>{MOBILE_SERVICE}</p>
+          <p>{COMPANY_IDENTITY}</p>
+          <Link style={{ minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 4 }} to={COMPANY_DETAILS_HREF}>Company details</Link>
         </div>
         <div>
           <b>Services</b>
@@ -133,7 +138,7 @@ export function WbDock({ quoteHref, label = 'Get my price', watch, whatsappHref,
   /** A page-specific WhatsApp message (After Builders photos, Commercial site visit). */
   whatsappHref?: string; whatsappTrack?: string;
 }) {
-  const { state, waLink, onBook } = useBookingCtx();
+  const { state, price, waLink, onBook } = useBookingCtx();
   // On a page whose quote owns a step bar (End of Tenancy), keep the dock until
   // the quote reaches the screen, then step aside for the quote's own bar.
   const [quoteOnScreen, setQuoteOnScreen] = useState(false);
@@ -153,11 +158,16 @@ export function WbDock({ quoteHref, label = 'Get my price', watch, whatsappHref,
     return () => { window.clearTimeout(timer); observer.disconnect(); };
   }, [watch]);
   if (watch ? quoteOnScreen : state === 'hidden') return null;
-  const whatsapp = state === 'manual' && waLink ? waLink : whatsappHref ?? WB_WHATSAPP_HREF;
+  const whatsapp = (state === 'manual' || state === 'bookable') && waLink
+    ? waLink
+    : whatsappHref ?? WB_WHATSAPP_HREF;
   return (
     <div className="wb-dock" role="region" aria-label="Quick actions">
       {state === 'bookable' && !watch
-        ? <button type="button" className="wb-btn" onClick={onBook}>Request a time</button>
+        ? <button type="button" className="wb-btn wb-priced-action" onClick={onBook}>
+            <span>Request a time</span>
+            {price > 0 && <span aria-live="polite">{formatQuotePrice(price)}</span>}
+          </button>
         : <WbLink className="wb-btn" href={quoteHref}>{label}</WbLink>}
       <a className="wb-btn wb-btn--line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location={whatsappTrack}>WhatsApp</a>
     </div>

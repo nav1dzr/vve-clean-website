@@ -61,7 +61,7 @@ export function SofaOpening() {
             <p>{MINIMUM}</p>
             <p className="wbo-fine">{CARE}</p>
           </div>
-          <div className="wb-acts"><WbLink className="wb-btn" href="#quote">Get my price</WbLink><GoogleBadge variant="inline" /></div>
+          <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><GoogleBadge variant="inline" /></div>
         </div>
       </div>
       <div className="wb-under wbo-wide"><div className="wb-w">{stripe.caption}</div></div>

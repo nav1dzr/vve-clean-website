@@ -13,7 +13,7 @@ export interface QuoteBasket {
   config: Record<string, unknown>;
   step?: number;
 }
-const paths = new Set(['/', '/booking', '/leaflet', '/carpet-cleaning-london', '/sofa-cleaning-london', '/commercial-carpet-cleaning-london', '/end-of-tenancy-cleaning-london', '/after-builders-cleaning-london']);
+const paths = new Set(['/', '/booking', '/leaflet', '/carpet-cleaning-london', '/sofa-cleaning-london', '/commercial-carpet-cleaning-london', '/move-in-cleaning-london', '/end-of-tenancy-cleaning-london', '/after-builders-cleaning-london']);
 let memory: QuoteBasket | null = null;
 let useMemory = false;
 

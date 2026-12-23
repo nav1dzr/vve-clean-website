@@ -43,6 +43,8 @@ const INTENTIONAL_SUPPRESSIONS: Record<string, RegExp> = {
   // Private appointment actions replace public quote acquisition.
   'BookingManagementPage.tsx': /Pay.*deposit|Manage your booking/,
   // Sets state 'hidden' via BookingContext and renders its own fixed bar.
+  // Draft packages are read-only. The primary action compares the offer details.
+  'OffersPage.tsx': /Check package [\s\S]*?ArrowUpRight/,
   'LeafletPage.tsx': /wa\.me|tel:/,
   // Not a conversion page; offers a route back plus a quote link.
   'NotFoundPage.tsx': /to="\/#quote"/,
@@ -54,17 +56,17 @@ const INTENTIONAL_SUPPRESSIONS: Record<string, RegExp> = {
   'TermsOfServicePage.tsx': /fixed bottom-0[\s\S]*?lg:hidden/,
   // "The Work Behind" redesign renders its own dock (WbDock), which follows the
   // same booking context: price first, then request once a quote is ready.
-  'WorkBehindHomePage.tsx': /<WbDock quoteHref="#services"/,
+  'WorkBehindHomePage.tsx': /<WbDock quoteHref="#quote"/,
   'WorkBehindEndOfTenancyPage.tsx': /<WbDock quoteHref="#quote" watch="#quote"/,
-  'WorkBehindSofaPage.tsx': /<WbDock quoteHref="#quote"/,
+  'WorkBehindSofaPage.tsx': /<WbDock quoteHref="#quote-start"/,
   'WorkBehindCarpetPage.tsx': /<WbDock quoteHref="#quote-start"/,
   'WorkBehindMoveInPage.tsx': /<WbDock quoteHref="#quote-start" watch="#quote"/,
   'WorkBehindAfterBuildersPage.tsx': /<WbDock quoteHref="#builders-quote"/,
   'WorkBehindCommercialPage.tsx': /<WbDock quoteHref="#enquiry"/,
   'WorkBehindCommercialCarpetPage.tsx': /<WbDock quoteHref="#enquiry"/,
-  'WorkBehindPricingPage.tsx': /<WbDock quoteHref="#services"/,
+  'WorkBehindPricingPage.tsx': /<WbDock quoteHref="\/#quote"/,
   'WorkBehindContactPage.tsx': /<WbDock quoteHref="#enquiry"/,
-  'WorkBehindAreaPage.tsx': /<WbDock quoteHref="#area-services"[\s\S]*<WbDock quoteHref="#postcode"/,
+  'WorkBehindAreaPage.tsx': /<WbDock quoteHref="\/#quote"[\s\S]*<WbDock quoteHref="#postcode"/,
 };
 
 /** Pages carrying their own fixed bottom bar instead of the shared one. */

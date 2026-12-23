@@ -67,7 +67,7 @@ export default function MobileStickyFooter({ fallbackAction, landingAction, seco
     }, 500);
   };
 
-  const helpLink = state === 'manual' ? waLink : WA_HELP;
+  const helpLink = (state === 'manual' || state === 'bookable') && waLink ? waLink : WA_HELP;
   // A service page uses its canonical /service#quote URL, while a process
   // page links to another service's calculator. Only the current page's
   // quote target belongs on the scroll-and-validation button.
