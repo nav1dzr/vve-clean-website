@@ -19,6 +19,7 @@ describe("website media page browser", () => {
     render(<WebsitePhotoInventory library={{ ...library, gallerySlots: [local, linked] }} assets={new Map()} onReplaceGallery={onReplaceGallery} onReplaceWebsite={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Website page"), { target: { value: "Commercial cleaning" } });
     const card = within(screen.getByRole("article", { name: /Commercial cleaning · Opening before and after/ }));
+    expect(card.getByText("6 linked pages")).toBeVisible();
     expect(card.getByText(/Gallery · Carpet cleaning · How we clean carpets · Homepage · Commercial carpet · Commercial cleaning/)).toBeVisible();
     expect(onReplaceGallery).not.toHaveBeenCalled();
     fireEvent.click(card.getByRole("button", { name: /^This page only:/ }));
@@ -28,6 +29,20 @@ describe("website media page browser", () => {
     fireEvent.change(screen.getByLabelText("Website page"), { target: { value: "Gallery" } });
     expect(screen.getByText("These pages change together")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^This page only:/ })).not.toBeInTheDocument();
+  });
+
+  it("counts all local uses of shared video positions and filters out standalone items", () => {
+    const key = "builtin-carpet-carpet-stairs";
+    const video = { ...library.websiteSlots[0], id: key, key, usages: [{ key, pageKey: key, pageLabel: "Carpet cleaning", componentLabel: "Cleaning videos" }] };
+    render(<WebsitePhotoInventory library={{ ...library, websiteSlots: [...library.websiteSlots, video] }} assets={new Map()} onReplaceGallery={vi.fn()} onReplaceWebsite={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Website page"), { target: { value: "Carpet cleaning" } });
+    fireEvent.click(screen.getByText("More filters"));
+    fireEvent.click(screen.getByLabelText("Only positions linked across pages"));
+    expect(screen.getByText("8 linked pages")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Change video across linked pages/ })).toBeVisible();
+    expect(screen.getByText(/Islington · Shoreditch/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByLabelText("Only positions linked across pages")).not.toBeChecked();
   });
 
   it("shows built-in photos and opens the exact supported position without pretending static cards are editable", () => {

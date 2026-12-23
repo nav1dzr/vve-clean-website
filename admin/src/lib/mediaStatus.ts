@@ -46,13 +46,13 @@ export function mediaStatusSummary(
     return {
       label: "Upload not finished",
       tone: "problem",
-      help: "Choose Retry file and select the same file again.",
+      help: "Retry processing checks the stored file first. Use Retry file only if the original is missing.",
     };
   if (asset.status === "failed")
     return {
       label: "Needs attention",
       tone: "problem",
-      help: "This did not finish. Use Retry file or Retry processing below.",
+      help: "Retry processing checks the stored file first. Use Retry file only if the original is missing.",
     };
   return {
     label: "Archived",

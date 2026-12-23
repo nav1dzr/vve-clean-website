@@ -12,6 +12,29 @@ const asset = (id: string, extra: Partial<MediaAsset> = {}): MediaAsset => ({ id
 const slot = (id: string, assetId: string, extra: Partial<GallerySlot> = {}): GallerySlot => ({ id, topicKey: "carpet", code: id, kind: "photo", label: id, sortOrder: 1, assignments: [{ role: "primary", assetId }], usages: [{ key: id, pageKey: "carpet-main-results", pageLabel: "Carpet", componentLabel: "Results" }], ...extra });
 
 describe("website photograph inventory", () => {
+  it("changes and restores the homepage and tenancy hero independently even when both use the same upload", () => {
+    const home = "homepage-work-behind-opening";
+    const tenancy = "service-end-of-tenancy-hero";
+    const library = empty();
+    const assets = new Map(["common", "new-home"].map(id => [id, asset(id)]));
+    library.websiteSlots = [home, tenancy].map(key => ({
+      id: key, key, pageLabel: key, purposeLabel: "Opening", description: "", sortOrder: 1,
+      assignments: [{ role: "primary", assetId: "common" }],
+      usages: [{ key, pageKey: key, pageLabel: key, componentLabel: "Opening" }],
+    }));
+    const position = (key: string) => buildWebsiteMediaInventory(library, assets).find(item => item.websiteSlot?.key === key)!;
+    expect(position(home).shared).toBeUndefined();
+    expect(position(tenancy).shared).toBeUndefined();
+    library.websiteSlots[0].assignments[0].assetId = "new-home";
+    expect(position(home).media).toMatchObject({ src: "https://images.example/new-home.jpg" });
+    expect(position(tenancy).media).toMatchObject({ src: "https://images.example/common.jpg" });
+    library.websiteSlots[1].assignments = [];
+    expect(position(tenancy).source).toBe("built-in");
+    expect(position(home).media).toMatchObject({ src: "https://images.example/new-home.jpg" });
+    library.websiteSlots[0].assignments = [];
+    expect(position(home).source).toBe("built-in");
+  });
+
   it("keeps the old homepage assignment out of the new opening and lets staff reuse or remove the very same photo", () => {
     const previousKeys = ["homepage-hero", "homepage-hero-image"];
     const newKey = "homepage-work-behind-opening";

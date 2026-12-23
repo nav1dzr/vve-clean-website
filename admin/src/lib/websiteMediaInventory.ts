@@ -101,14 +101,15 @@ export function linkedDestinations(entry: WebsiteMediaPosition, library: MediaLi
 }
 
 function sharedPlacement(entry: WebsiteMediaPosition, local: GallerySlot | undefined, library: MediaLibrary, assets: Map<string, MediaAsset>): InventoryPosition["shared"] {
-  if (!local) return;
-  const source = entry.fallbackKey ? findWebsiteMediaPosition(entry.fallbackKey) : entry;
-  if (!source || source.kind !== local.kind) return;
+  // Videos can be shared across the gallery, a service and several local
+  // pages even though they are website slots rather than gallery pairs.
+  const source = entry.fallbackKey && local ? findWebsiteMediaPosition(entry.fallbackKey) : entry;
+  if (!source || (local && source.kind !== local.kind)) return;
   const linked = linkedDestinations(source, library, assets);
   const pages = [...new Set(linked.map(page => page.label === "Local area pages" ? page.section.split(" · ")[0] : page.label))];
   if (pages.length < 2) return;
   if (source === entry) return { pages };
-  if (local.assignments.length || !linked.some(page => page.overriddenBy === entry.key)) return;
+  if (!local || local.assignments.length || !linked.some(page => page.overriddenBy === entry.key)) return;
   const { gallerySlot: slot } = positionSlots(source, library);
   if (slot && slot.id !== local.id && slot.kind === local.kind && slot.topicKey === local.topicKey) return { pages, slot };
 }
@@ -121,7 +122,7 @@ export function buildWebsiteMediaInventory(library: MediaLibrary, assets: Map<st
     const inherited = inheritedPositionMedia(entry, library, assets);
     const underlying = inherited ?? entry.defaultMedia;
     const media = current ?? underlying;
-    const shared = sharedPlacement(entry, gallerySlot, library, assets);
+    const shared = websiteSlot || gallerySlot ? sharedPlacement(entry, gallerySlot, library, assets) : undefined;
     for (const page of entry.pages) {
       // A replacement has no verified location from the original job.
       if (current && page.label === "Local area pages" && page.section.endsWith(" · Tagged job")) continue;

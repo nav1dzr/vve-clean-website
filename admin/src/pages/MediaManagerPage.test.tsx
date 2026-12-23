@@ -414,6 +414,16 @@ describe("media manager guidance and caption suggestions", () => {
     expect(mocks.fetch.mock.calls.every(([, init]) => !init)).toBe(true);
   });
 
+  it("uses only a manually chosen subject, with no API request or edit until accepted", async () => {
+    const editor = await openCaptionEditor();
+    fireEvent.change(editor.getByLabelText(/What’s visible/), { target: { value: "Stair carpet" } });
+    expect(editor.getByText("Stair carpet before cleaning.")).toBeVisible();
+    expect(editor.getByLabelText("Title shown on the website")).toHaveValue("");
+    fireEvent.click(editor.getByRole("button", { name: "Use this wording" }));
+    expect(editor.getByLabelText("Title shown on the website")).toHaveValue("Stair carpet before cleaning");
+    expect(mocks.fetch.mock.calls.every(([, init]) => !init)).toBe(true);
+  });
+
   it("saves a ready-to-use suggestion through the existing metadata endpoint", async () => {
     const editor = await openCaptionEditor();
     expect(editor.getByRole("heading", { name: "Describe this media" })).toHaveFocus();
