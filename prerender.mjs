@@ -34,7 +34,8 @@ const HEAD_DATE = (() => {
 function lastModified(sources) {
   if (!sources?.length) return HEAD_DATE;
   try {
-    const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', ...sources], {
+    const files = sources.map(source => `:(top)${source}`);
+    const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', ...files], {
       cwd: __dirname,
     }).toString().trim();
     return out || HEAD_DATE;
@@ -46,24 +47,9 @@ function lastModified(sources) {
 const { render, ROUTE_METADATA: routes, NOT_FOUND_METADATA: notFoundRoute } = await import('./dist/server/entry-server.js');
 const template = readFileSync(resolve(distDir, 'index.html'), 'utf-8');
 const clientManifest = JSON.parse(readFileSync(resolve(distDir, '.vite/manifest.json'), 'utf-8'));
-// Pages whose stylesheets live in their own lazily loaded chunk. Without these
-// links the prerendered HTML would paint unstyled until the page's JavaScript
-// arrives, which on a slow phone is a visible flash of the bare layout.
-const PAGE_MODULES = {
-  '/': 'src/pages/WorkBehindHomePage.tsx',
-  '/end-of-tenancy-cleaning-london': 'src/pages/WorkBehindEndOfTenancyPage.tsx',
-  '/sofa-cleaning-london': 'src/pages/WorkBehindSofaPage.tsx',
-  '/carpet-cleaning-london': 'src/pages/WorkBehindCarpetPage.tsx',
-  '/after-builders-cleaning-london': 'src/pages/WorkBehindAfterBuildersPage.tsx',
-  '/move-in-cleaning-london': 'src/pages/WorkBehindMoveInPage.tsx',
-  '/commercial': 'src/pages/WorkBehindCommercialPage.tsx',
-  '/booking': 'src/pages/BookingPage.tsx',
-  '/pricing': 'src/pages/WorkBehindPricingPage.tsx',
-  '/offers': 'src/pages/OffersPage.tsx',
-  '/commercial-carpet-cleaning-london': 'src/pages/WorkBehindCommercialCarpetPage.tsx',
-  '/contact': 'src/pages/WorkBehindContactPage.tsx',
-};
-const AREA_MODULE = 'src/pages/WorkBehindAreaPage.tsx';
+// Reuse the same page files as the sitemap. A second list had drifted apart
+// from the live routes and missed the leaflet calculator's first-paint CSS.
+const pageModules = new Map([...routes, notFoundRoute].map(route => [route.path, route.sources[0]]));
 /** A page chunk's stylesheets, including those of the shared chunks it imports. */
 function pageStyles(path) {
   const seen = new Set();
@@ -76,7 +62,9 @@ function pageStyles(path) {
     for (const file of entry.css ?? []) css.add(file);
     for (const child of entry.imports ?? []) visit(child);
   };
-  visit(PAGE_MODULES[path] ?? (path.startsWith('/cleaning-') ? AREA_MODULE : undefined));
+  const module = pageModules.get(path);
+  if (!clientManifest[module]) throw new Error(`Missing client page module for ${path}`);
+  visit(module);
   return [...css];
 }
 // The first HTML response includes the after-builders price table, so its
