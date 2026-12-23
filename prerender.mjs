@@ -59,6 +59,7 @@ const PAGE_MODULES = {
   '/commercial': 'src/pages/WorkBehindCommercialPage.tsx',
   '/booking': 'src/pages/BookingPage.tsx',
   '/pricing': 'src/pages/WorkBehindPricingPage.tsx',
+  '/offers': 'src/pages/OffersPage.tsx',
   '/commercial-carpet-cleaning-london': 'src/pages/WorkBehindCommercialCarpetPage.tsx',
   '/contact': 'src/pages/WorkBehindContactPage.tsx',
 };

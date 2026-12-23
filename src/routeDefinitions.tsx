@@ -5,6 +5,7 @@ import { AREAS, type AreaInfo } from './data/areas';
 export interface RoutePages {
   HomePage: ComponentType;
   PricingPage: ComponentType;
+  OffersPage: ComponentType;
   CommercialPage: ComponentType;
   BookingPage: ComponentType;
   BookingManagementPage: ComponentType;
@@ -37,6 +38,7 @@ export function createRouteElements(pages: RoutePages) {
     <>
       <Route path="/" element={<HomePage />} />
       <Route path="/pricing" element={<PricingPage />} />
+      {import.meta.env.VITE_OFFERS_PREVIEW === 'draft' && <Route path="/offers" element={<pages.OffersPage />} />}
       <Route path="/commercial" element={<CommercialPage />} />
       <Route path="/booking" element={<BookingPage />} />
       <Route path="/manage-booking" element={<BookingManagementPage />} />

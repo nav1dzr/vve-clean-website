@@ -39,6 +39,11 @@ export type RouteMetadata = RouteDefinition & {
 // Shared by client navigation and the compiled SSR entry used by prerender.
 // Prices use the same immutable catalogue snapshot as the page controls.
 const routes: RouteDefinition[] = [
+  ...(import.meta.env.VITE_OFFERS_PREVIEW === 'draft' ? [{
+    path: '/offers', title: 'Cleaning offers | Private preview | VVE Clean',
+    description: 'A private preview of proposed cleaning packages. No bookings or payments.',
+    robots: 'noindex, nofollow', sources: ['src/pages/OffersPage.tsx'],
+  }] : []),
   {
     path: '/',
     title: 'VVE Clean London | Carpet, Sofa & End of Tenancy Cleaning',
