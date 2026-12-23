@@ -5,7 +5,7 @@ import Modal from '../components/Modal';
 import CompletionReportNavigationGuard from '../components/CompletionReportNavigationGuard';
 import QuotationFields from '../components/QuotationFields';
 import { authFetch, authFetchBlob, ApiError } from '../lib/authFetch';
-import { displayDate, optionPrice, quotationStatusLabel, quotationUrl, toQuotationDocument, toQuotationForm, type QuotationForm } from '../lib/quotation';
+import { displayDate, optionPrice, quotationExpired, quotationStatusLabel, quotationUrl, toQuotationDocument, toQuotationForm, type QuotationForm } from '../lib/quotation';
 import type { Quotation, QuotationDocument } from '../types/quotation';
 import { formatMoney } from '../lib/format';
 
@@ -141,7 +141,8 @@ function Editor({ id, bookingId, requestId }: { id?: string; bookingId: string |
     setNotice(messages[action]);
   }
   async function preparePdf() {
-    const blob = await authFetchBlob(quotationUrl({ id, format: 'pdf' }));
+    if (!record) return;
+    const blob = await authFetchBlob(quotationUrl({ id, format: 'pdf', revision: String(record.revision) }));
     setPdfUrl(URL.createObjectURL(blob));
   }
   function openDialog(action: Action) {
@@ -152,7 +153,7 @@ function Editor({ id, bookingId, requestId }: { id?: string; bookingId: string |
   if (loading || !form) return <p role="status" className="p-6">Loading quotation…</p>;
   const status = record?.status;
   const issuedOrSent = status === 'issued' || status === 'sent';
-  const expired = Boolean(record?.document.validUntil && record.document.validUntil < new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }));
+  const expired = quotationExpired(record?.document.validUntil);
   const canAccept = issuedOrSent && !expired;
   const canRevise = issuedOrSent || status === 'send_uncertain';
   const frozen = Boolean(record && !editable);
@@ -162,7 +163,8 @@ function Editor({ id, bookingId, requestId }: { id?: string; bookingId: string |
     <header className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-silver-300 pb-4">
       <div><h1 className="text-2xl font-semibold text-navy-950">{record?.reference || 'New quotation'}</h1>
         {record?.revisedFromId && <Link className="text-sm underline" to={'/quotations/' + record.revisedFromId}>View previous version</Link>}
-        {!record && (bookingId || requestId) && <p className="mt-1 text-sm text-navy-700">Check the details from the request and add your price.</p>}
+        {record?.revisedToId && <Link className="ml-2 text-sm underline" to={'/quotations/' + record.revisedToId}>View next version</Link>}
+        {!record && (bookingId || requestId) && <p className="mt-1 text-sm text-navy-700">Check the details from the request and add your price. Only include work you are proposing. The customer will see the scope in the PDF.</p>}
       </div>
       <span className="rounded-full bg-sky-50 px-3 py-1 text-sm font-semibold text-navy-900">{record ? quotationStatusLabel[record.status] : 'Draft'}</span>
     </header>
@@ -226,14 +228,18 @@ function QuotationSummary({ quotation }: { quotation: Quotation }) {
       <div><h2 className="text-xl font-semibold">{doc.customerName}</h2><p className="whitespace-pre-line text-sm">{doc.address}</p><p className="break-all text-sm">{doc.customerEmail}</p></div>
       <div className="text-sm"><p>Issued {displayDate(quotation.issuedAt)}</p><p>Valid until {displayDate(doc.validUntil)}</p>{quotation.sentAt && <p>Emailed {displayDate(quotation.sentAt)}</p>}</div>
     </div>
+    {(doc.billingName || doc.billingAddress || doc.billingEmail) && <div><h3 className="font-semibold">Billing details</h3>
+      <p className="whitespace-pre-line break-words text-sm">{[doc.billingName, doc.billingAddress].filter(Boolean).join('\n')}</p>
+      {doc.billingEmail && <p className="break-all text-sm">Invoice email only · {doc.billingEmail}</p>}</div>}
     <div><h3 className="font-semibold">{doc.service}</h3><p className="whitespace-pre-line break-words text-sm">{doc.scope}</p></div>
     {doc.options.map((option, i) => <div key={i} className="border-t border-silver-200 pt-3"><div className="flex flex-wrap justify-between gap-2">
       <h3 className="font-semibold">{option.name}{quotation.status === 'accepted' && quotation.acceptedOption === i ? ' · Accepted' : ''}</h3>
       <strong>{optionPrice(option)}</strong></div>
       <ul className="mt-1 text-sm">{option.items.map((item, j) => <li key={j} className="flex flex-wrap justify-between gap-2 py-1"><span className="min-w-0 break-words">{item.description}</span>
-        <span>{item.quantity} × {item.unitPence === null ? 'Awaiting price' : formatMoney(item.unitPence / 100)}</span></li>)}</ul>
+        <span>{item.quantity} × {item.unitPence === null ? 'Awaiting price' : formatMoney(item.unitPence / 100)}{item.discountPence ? ' − ' + formatMoney(item.discountPence / 100) : ''}</span></li>)}</ul>
     </div>)}
     {doc.exclusions && <div><h3 className="font-semibold">Excluded work</h3><p className="whitespace-pre-line break-words text-sm">{doc.exclusions}</p></div>}
+    {doc.paymentTerms && <div><h3 className="font-semibold">Payment terms</h3><p className="whitespace-pre-line break-words text-sm">{doc.paymentTerms}</p></div>}
     {doc.terms && <div><h3 className="font-semibold">Quotation terms</h3><p className="whitespace-pre-line break-words text-sm">{doc.terms}</p></div>}
   </section>;
 }

@@ -27,7 +27,7 @@ export async function quotationInvoice(db, id, adminId, input = null) {
     if (prepared.invoice.document_discount !== 0 || prepared.itemRows.length !== items.length ||
         prepared.itemRows.some((row, index) => row.description !== items[index].description ||
           row.quantity !== items[index].quantity || row.unit_price !== items[index].unitPence / 100 ||
-          row.line_discount !== 0)) {
+          row.line_discount !== (items[index].discountPence ?? 0) / 100)) {
       fail(409, 'Keep the accepted items and prices unchanged. Revise the quotation for a different price.');
     }
   }

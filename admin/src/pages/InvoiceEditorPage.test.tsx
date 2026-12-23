@@ -83,6 +83,30 @@ describe('InvoiceEditorPage', () => {
     expect(authFetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
   });
 
+  it('keeps the site contact separate from billing and uses only payment terms for new quotes', async () => {
+    const user = userEvent.setup();
+    authFetchMock.mockImplementation(async (_url: string, options?: RequestInit) => {
+      if (options?.method === 'POST') return { id: 'draft-1' };
+      return { depositPence: 0, quotation: {
+        id: 'q-1', revision: 4, bookingId: null, bookingRef: null, reference: 'Q-0001', status: 'accepted', acceptedOption: 0,
+        document: { customerName: 'Example site', customerEmail: 'office@example.invalid', address: 'Example property',
+          billingName: 'Example accounts', billingAddress: 'Head office', billingEmail: 'billing@example.invalid',
+          terms: 'Access by arrangement.', paymentTerms: 'Within fourteen days.',
+          options: [{ name: 'Project', items: [{ description: 'Rooms', quantity: 2, unitPence: 12525, discountPence: 1005 }] }] },
+      } };
+    });
+    renderEditor(['/invoices/new?quotationId=q-1']);
+    expect(await screen.findByText(/2 × £125.25 − £10.05/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/invoices/draft-1', { replace: true }));
+    const submission = authFetchMock.mock.calls.find(([, options]) => options?.method === 'POST');
+    expect(JSON.parse(submission![1].body)).toMatchObject({
+      customer: { name: 'Example accounts', email: 'billing@example.invalid', address: 'Head office' },
+      serviceContact: { name: 'Example site', email: 'office@example.invalid', address: 'Example property' },
+      paymentTerms: 'Within fourteen days.', items: [{ lineDiscount: 10.05 }], depositApplied: 0,
+    });
+  });
+
   it('prefills the verified deposit and only saves through the accepted quotation route', async () => {
     const user = userEvent.setup();
     authFetchMock.mockImplementation(async (url: string, options?: RequestInit) => {

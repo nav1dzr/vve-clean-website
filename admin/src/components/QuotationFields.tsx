@@ -12,7 +12,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function newItem(): Item {
-  return { description: '', quantity: '1', price: '' };
+  return { description: '', quantity: '1', price: '', discount: '' };
 }
 
 export default function QuotationFields({ form, onChange, busy }: { form: QuotationForm; onChange: (next: QuotationForm) => void; busy: boolean }) {
@@ -44,6 +44,15 @@ export default function QuotationFields({ form, onChange, busy }: { form: Quotat
         <Field label="Email for quotation"><input type="email" className={field} value={form.customerEmail} onChange={e => setText('customerEmail', e.target.value)} /></Field>
         <div className="sm:col-span-2"><Field label="Property address"><textarea rows={2} className={field} value={form.address} onChange={e => setText('address', e.target.value)} /></Field></div>
       </div>
+      <details className="mt-3 border-t border-silver-200 pt-3" open={Boolean(form.billingName || form.billingEmail || form.billingAddress) || undefined}>
+        <summary className="min-h-8 cursor-pointer font-medium text-navy-950">Different billing details</summary>
+        <p className="mb-3 text-sm text-navy-700">The quotation goes to the contact above. The billing name and address appear on the PDF. The accounts email is for the invoice draft only.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Bill to"><input className={field} value={form.billingName ?? ''} onChange={e => setText('billingName', e.target.value)} /></Field>
+          <Field label="Accounts email"><input type="email" className={field} value={form.billingEmail ?? ''} onChange={e => setText('billingEmail', e.target.value)} /></Field>
+          <div className="sm:col-span-2"><Field label="Billing address"><textarea rows={2} className={field} value={form.billingAddress ?? ''} onChange={e => setText('billingAddress', e.target.value)} /></Field></div>
+        </div>
+      </details>
     </section>
     <section className={card}>
       <h2 className="mb-3 font-semibold text-navy-950">Work to be quoted</h2>
@@ -61,10 +70,11 @@ export default function QuotationFields({ form, onChange, busy }: { form: Quotat
       </div>
       <Field label="Option name"><input className={field} value={option.name} onChange={e => changeOption(index, { ...option, name: e.target.value })} /></Field>
       <ol className="mt-2 divide-y divide-silver-200">
-        {option.items.map((item, line) => <li key={line} className="grid grid-cols-2 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_6rem_7rem_auto] sm:items-end">
+        {option.items.map((item, line) => <li key={line} className="grid grid-cols-2 gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_5.5rem_7rem_7.5rem_auto] items-end">
           <div className="col-span-2 sm:col-span-1"><Field label="Description"><input className={field} value={item.description} onChange={e => changeItem(index, line, { description: e.target.value })} /></Field></div>
           <Field label="Quantity"><input type="number" min="0.01" max="1000" step="0.01" className={field} value={item.quantity} onChange={e => changeItem(index, line, { quantity: e.target.value })} /></Field>
           <Field label="Unit price (£)"><input inputMode="decimal" className={field} value={item.price} onChange={e => changeItem(index, line, { price: e.target.value })} /></Field>
+          <Field label="Line discount (£)"><input inputMode="decimal" placeholder="0.00" className={field} value={item.discount} onChange={e => changeItem(index, line, { discount: e.target.value })} /></Field>
           {option.items.length > 1 && <button type="button" className={button} aria-label={'Remove item ' + (line + 1)} onClick={() => changeOption(index, { ...option, items: option.items.filter((_, i) => i !== line) })}>Remove</button>}
         </li>)}
       </ol>
@@ -77,7 +87,10 @@ export default function QuotationFields({ form, onChange, busy }: { form: Quotat
     <details className={card}>
       <summary className="min-h-8 cursor-pointer font-semibold text-navy-950">Exclusions and quotation terms</summary>
       <div className="mt-3 grid gap-3"><Field label="Excluded work"><textarea rows={2} className={field} value={form.exclusions} onChange={e => setText('exclusions', e.target.value)} /></Field>
-        <Field label="Quotation terms"><textarea rows={3} className={field} value={form.terms} onChange={e => setText('terms', e.target.value)} /></Field></div>
+        <Field label="Quotation terms"><textarea rows={3} className={field} value={form.terms} onChange={e => setText('terms', e.target.value)} /></Field>
+        <Field label="Payment terms (optional)"><textarea rows={2} className={field} value={form.paymentTerms ?? ''} onChange={e => setText('paymentTerms', e.target.value)} /></Field>
+        <p className="text-sm text-navy-700">Payment terms appear on this quotation and carry over to the invoice draft. Leaving this blank keeps your usual invoice terms.</p>
+      </div>
     </details>
   </fieldset>;
 }

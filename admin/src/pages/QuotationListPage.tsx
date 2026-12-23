@@ -4,7 +4,7 @@ import ErrorState from '../components/ErrorState';
 import QuotationSourcePicker from '../components/QuotationSourcePicker';
 import { CardListSkeleton } from '../components/Skeleton';
 import { authFetch } from '../lib/authFetch';
-import { displayDate, optionPrice, quotationStatusLabel, quotationUrl } from '../lib/quotation';
+import { displayDate, optionPrice, quotationExpired, quotationStatusLabel, quotationUrl } from '../lib/quotation';
 import type { QuotationList } from '../types/quotation';
 
 const linkButton = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-navy-950 px-4 text-sm font-semibold text-white';
@@ -61,7 +61,14 @@ export default function QuotationListPage() {
               {q.document.service && <p className="break-words text-sm text-navy-700">{q.document.service}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm font-medium">{q.document.options.length === 1 ? optionPrice(q.document.options[0]) : q.document.options.length + ' options'}</span>
+              <span className="text-sm font-medium">{q.acceptedOption != null && q.document.options[q.acceptedOption]
+                ? optionPrice(q.document.options[q.acceptedOption])
+                : q.document.options.length === 1 ? optionPrice(q.document.options[0]) : q.document.options.length + ' options'}</span>
+              {(q.status === 'issued' || q.status === 'sent') && q.document.validUntil && <span className="text-xs text-navy-700">
+                {quotationExpired(q.document.validUntil)
+                  ? <strong className="text-amber-800">Expired {displayDate(q.document.validUntil)}</strong>
+                  : 'Valid until ' + displayDate(q.document.validUntil)}
+              </span>}
               <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-navy-800">{quotationStatusLabel[q.status]}</span>
             </div>
           </Link></li>)}

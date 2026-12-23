@@ -2,6 +2,7 @@ export interface QuotationItem {
   description: string;
   quantity: number;
   unitPence: number | null;
+  discountPence?: number;
 }
 
 export interface QuotationOption {
@@ -13,6 +14,10 @@ export interface QuotationDocument {
   customerName: string;
   customerEmail: string;
   address: string;
+  billingName?: string;
+  billingAddress?: string;
+  billingEmail?: string;
+  paymentTerms?: string;
   service: string;
   scope: string;
   exclusions: string;
@@ -38,6 +43,7 @@ export interface Quotation {
   canCreateInvoice?: boolean;
   acceptedOption: number | null;
   revisedFromId: string | null;
+  revisedToId?: string;
 }
 
 export interface QuotationList {

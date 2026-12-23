@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isValidDateString, isValidUuid } from './normalise.js';
 import { formatBookingItemLines } from '../../../shared/formatBookingItems.js';
+import { quotationLinePence } from '../../shared/quotationMoney.js';
 import { bookingContent } from '../../shared/bookingPresentation.js';
 import { calculateInvoiceTotals, calculateLineItemPence } from './invoiceCalculations.js';
 import { renderQuotationPdf } from './quotationPdf.js';
@@ -41,7 +42,12 @@ export function validateQuotationDocument(input, { issue = false, now = new Date
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw error('Enter the quotation details.');
   const doc = {};
   for (const [key, max] of Object.entries({ customerName: 200, customerEmail: 254, address: 520, service: 200,
-    scope: 9000, exclusions: 4000, terms: 4000, validUntil: 10 })) doc[key] = text(input[key], max, key);
+    scope: 9000, exclusions: 4000, terms: 4000, paymentTerms: 2000, validUntil: 10 })) doc[key] = text(input[key], max, key);
+  for (const [key, max] of Object.entries({ billingName: 200, billingAddress: 520, billingEmail: 254 })) {
+    const value = text(input[key], max, key);
+    if (value) doc[key] = value;
+  }
+  if (doc.billingEmail && !validMailbox(doc.billingEmail)) throw error('Enter one valid invoice email address.');
   if (doc.validUntil && (!isValidDateString(doc.validUntil) || new Date(doc.validUntil).toISOString().slice(0, 10) !== doc.validUntil)) throw error('Enter a valid expiry date.');
   if (issue && (!doc.service || !doc.customerName)) throw error('Add the customer name and service before issuing.');
   if (issue && (!doc.validUntil || doc.validUntil < localDate(now))) throw error('Choose an expiry date today or later.');
@@ -62,14 +68,19 @@ export function validateQuotationDocument(input, { issue = false, now = new Date
       const unitPence = item?.unitPence ?? null;
       if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000 || Math.round(quantity * 100) / 100 !== quantity) throw error('Enter a positive quantity up to 1,000 with at most two decimal places.');
       if (unitPence !== null && (!Number.isSafeInteger(unitPence) || unitPence < 0 || unitPence > MAX_PENCE)) throw error('Enter a valid price in pounds and pence.');
-      const line = calculateLineItemPence({ quantity, unitPrice: (unitPence ?? 0) / 100 });
+      const discountPence = item?.discountPence ?? 0;
+      if (!Number.isSafeInteger(discountPence) || discountPence < 0 || discountPence > MAX_PENCE) throw error('Check the line discount in pounds and pence.');
+      const line = calculateLineItemPence({ quantity, unitPrice: (unitPence ?? 0) / 100, lineDiscount: discountPence / 100 });
       if (!line.ok) throw error('Check the line price: ' + line.error + '.');
+      if (unitPence !== null && line.linePence !== quotationLinePence({ quantity, unitPence, discountPence })) {
+        throw error('This fractional quantity rounds differently on an invoice. Enter the line as one item at the agreed total and include its quantity in the description.');
+      }
       if (issue && (!description || unitPence === null)) throw error('Describe and price every item before issuing.');
-      return { description, quantity, unitPence };
+      return { description, quantity, unitPence, ...(discountPence ? { discountPence } : {}) };
     });
     const result = { name, items };
     if (items.length) {
-      const calculation = calculateInvoiceTotals({ items: items.map(item => ({ quantity: item.quantity, unitPrice: (item.unitPence ?? 0) / 100 })) });
+      const calculation = calculateInvoiceTotals({ items: items.map(item => ({ quantity: item.quantity, unitPrice: (item.unitPence ?? 0) / 100, lineDiscount: (item.discountPence ?? 0) / 100 })) });
       if (!calculation.ok) throw error('Check the quoted amounts: ' + calculation.error + '.');
       if (issue && !(calculation.totals.total > 0)) throw error('An issued option needs a positive total.');
     }
@@ -106,7 +117,7 @@ function bookingService(config, original) {
 
 export async function quotationDefaults(db, input) {
   const { bookingId, requestId } = sourceIds(input);
-  const doc = { customerName: '', customerEmail: '', address: '', service: '', scope: '', exclusions: '', terms: '', validUntil: '' };
+  const doc = { customerName: '', customerEmail: '', address: '', service: '', scope: '', exclusions: '', terms: '', paymentTerms: '', validUntil: '' };
   let amount = null;
   let bookingRef = null;
   if (requestId) {
@@ -185,7 +196,13 @@ export async function createQuotation(db, actor, input) {
 }
 
 export async function getQuotation(db, value) {
-  return toQuotation(await quotationRow(db, value));
+  const quotation = toQuotation(await quotationRow(db, value));
+  if (quotation.status === 'superseded') {
+    const { data, error: failure } = await db.from(TABLE).select('id').eq('revised_from_id', quotation.id).maybeSingle();
+    if (failure) throw unavailable();
+    if (data) quotation.revisedToId = data.id;
+  }
+  return quotation;
 }
 
 async function update(db, row, actor, patch) {
@@ -206,8 +223,9 @@ export async function saveQuotation(db, value, actor, input) {
   return toQuotation(await update(db, row, actor, { document: validateQuotationDocument(input.document) }));
 }
 
-export async function quotationPdf(db, value, render = renderQuotationPdf) {
+export async function quotationPdf(db, value, render = renderQuotationPdf, revision = null) {
   const row = await quotationRow(db, value, ',issued_pdf');
+  if (revision !== null && String(row.revision) !== String(revision)) throw conflict();
   if (row.status === 'draft') return { record: toQuotation(row), bytes: await render(toQuotation(row)) };
   if (!row.issued_pdf) throw unavailable();
   return { record: toQuotation(row), bytes: Buffer.from(row.issued_pdf, 'base64') };
@@ -253,7 +271,7 @@ export async function actOnQuotation(db, value, actor, input, deps = {}) {
   current(row, input, ['issued']);
   if (row.document.validUntil < localDate(now)) throw error('This quotation has expired. Issue a revision before sending.', 409);
   if (!(deps.isConfigured || isMailerConfigured)()) throw error('Customer email is not configured.', 503);
-  const { bytes, record } = await quotationPdf(db, row.id, deps.render);
+  const { bytes, record } = await quotationPdf(db, row.id, deps.render, row.revision);
   const subject = 'Your VVE Clean quotation ' + record.reference;
   const body = 'Please find your quotation attached. It sets out the cleaning work, price and how long the offer is valid.\n\n'
     + (record.document.options.length > 1 ? 'To accept, reply with the name of your preferred option.' : 'To accept, reply to this email.')

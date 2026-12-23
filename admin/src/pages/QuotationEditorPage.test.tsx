@@ -41,6 +41,22 @@ describe('CRM quotations', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/search?resource=quotations&defaults=1&' + key + '=' + value);
   });
 
+  it('saves the accounts contact and one discount per line without replacing the site details', async () => {
+    fetchMock.mockResolvedValueOnce({ document: doc }).mockResolvedValue({ quotation: sample });
+    renderRoute('/quotations/new');
+    fireEvent.change(await screen.findByLabelText('Quantity'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Line discount (£)'), { target: { value: '10.05' } });
+    fireEvent.change(screen.getByLabelText('Bill to'), { target: { value: 'Example accounts' } });
+    fireEvent.change(screen.getByLabelText('Accounts email'), { target: { value: 'billing@example.invalid' } });
+    expect(screen.getByText('£288.95')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await screen.findByRole('heading', { name: 'Q-000001' });
+    expect(body(fetchMock.mock.calls[1]).document).toMatchObject({
+      customerName: 'Example Facilities', address: 'Sample House', billingName: 'Example accounts',
+      billingEmail: 'billing@example.invalid', options: [{ items: [{ quantity: 2, unitPence: 14950, discountPence: 1005 }] }],
+    });
+  });
+
   it('saves edited source details and missing prices without inventing a total, then opens the saved draft', async () => {
     fetchMock.mockResolvedValueOnce({ document: doc }).mockResolvedValue({ quotation: sample });
     renderRoute('/quotations/new?bookingId=b-1');
@@ -155,9 +171,21 @@ describe('CRM quotations', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Prepare PDF preview' }));
       expect(await screen.findByRole('link', { name: 'Open PDF preview' })).toHaveAttribute('href', 'blob:sample');
       expect(screen.getByRole('link', { name: 'Download PDF' })).toHaveAttribute('download', 'Q-000001.pdf');
-      expect(blobMock).toHaveBeenCalledWith(detail + '&format=pdf');
+      expect(blobMock).toHaveBeenCalledWith(detail + '&format=pdf&revision=2');
       unmount();
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('shows expired quotations and the accepted option price on the list', async () => {
+    fetchMock.mockResolvedValue({ quotations: [
+      { ...sample, status: 'sent', document: { ...doc, validUntil: '2001-05-04' } },
+      { ...sample, id: 'q-2', status: 'accepted', acceptedOption: 1, document: {
+        ...doc, options: [...doc.options, { name: 'Other', items: [{ description: 'Rooms', quantity: 2, unitPence: 12525, discountPence: 1005 }] }],
+      } },
+    ], page: 1, hasMore: false });
+    renderRoute('/quotations?requestId=r-1');
+    expect(await screen.findByText('Expired 4 May 2001')).toBeVisible();
+    expect(screen.getByText('£240.45')).toBeVisible();
   });
 
   it('filters by originating request and keeps that filter when paginating', async () => {

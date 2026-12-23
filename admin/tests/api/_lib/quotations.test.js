@@ -1,7 +1,7 @@
 import { extractPdfText } from './pdfTextExtract.js';
 import { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { validateQuotationDocument, quotationDefaults, createQuotation, listQuotations, saveQuotation, quotationPdf, actOnQuotation } from '../../../api/_lib/quotations.js';
+import { validateQuotationDocument, quotationDefaults, createQuotation, getQuotation, listQuotations, saveQuotation, quotationPdf, actOnQuotation } from '../../../api/_lib/quotations.js';
 import { quotationsHandler } from '../../../api/_lib/quotationsRoute.js';
 import { verifyAdminRequest } from '../../../api/_lib/adminAuth.js';
 import { getServiceClient } from '../../../api/_lib/supabaseAdmin.js';
@@ -69,6 +69,44 @@ async function call(method, query, body) {
 }
 
 describe('quotation requests, money and issuing', () => {
+  it('validates invoice details independently of the quotation recipient and the full-line discount', () => {
+    const input = { ...document(), billingName: '  Example accounts ', billingEmail: 'billing@example.invalid' };
+    const item = input.options[0].items[0];
+    item.discountPence = 120;
+    expect(validateQuotationDocument(input, { issue: true, now })).toMatchObject({
+      billingName: 'Example accounts', billingEmail: 'billing@example.invalid',
+      customerEmail: 'office@example.invalid', paymentTerms: '',
+    });
+    expect(() => validateQuotationDocument({ ...input, billingEmail: 'wrong' })).toThrow(/invoice email/);
+    for (const bad of [1.1, -1, 25000, '120']) {
+      item.discountPence = bad;
+      expect(() => validateQuotationDocument(input)).toThrow();
+    }
+  });
+
+  it('stops half-penny rounding disagreements before an unconvertible quote is issued', () => {
+    const input = document();
+    Object.assign(input.options[0].items[0], { quantity: 1.15, unitPence: 50 });
+    expect(() => validateQuotationDocument(input, { issue: true, now })).toThrow(/rounds differently/);
+  });
+
+  it('declines to render a different revision when another staff member has saved changes', async () => {
+    const db = database({ crm_quotations: [{ id: key, status: 'draft', revision: 2, document: document() }] });
+    const render = vi.fn();
+    await expect(quotationPdf(db, key, render, '1')).rejects.toMatchObject({ status: 409 });
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it('retains both directions of a revised quotation without touching the earlier record', async () => {
+    const db = database({ crm_quotations: [
+      { id: key, status: 'superseded', serial_number: 1, document: document() },
+      { id: source, status: 'draft', serial_number: 2, revised_from_id: key, document: document() },
+    ] });
+    expect((await getQuotation(db, key)).revisedToId).toBe(source);
+    expect((await getQuotation(db, source)).revisedFromId).toBe(key);
+    expect(db.writes).toEqual([]);
+  });
+
   it('takes scope, exact agreed total and address from the saved agreement', async () => {
     const db = database({ bookings: [{ id: source, booking_ref: 'TEST-ONLY', full_name: 'Example', email: 'office@example.invalid',
       address: 'Original', postcode: 'E8 1AA', service: 'Original items', total_price: 45, quote_config: {} }],

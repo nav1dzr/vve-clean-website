@@ -4,6 +4,7 @@ import type {
 } from '../types/invoice';
 import { PAYMENT_OPTION_VALUES } from '../types/invoice';
 import { formatMoney } from '../lib/format';
+import { quotationOptionPence } from '../../shared/quotationMoney.js';
 import { buildBookingRefBase } from '../lib/bookingRef';
 import ServiceTemplateCombobox from './ServiceTemplateCombobox';
 import CatalogueItemCombobox from './CatalogueItemCombobox';
@@ -93,8 +94,13 @@ export function emptyFormValue(prefill?: Partial<InvoiceItemsFormValue>): Invoic
 // INVOICE_RECEIPT_IMPLEMENTATION_PLAN.md §10). Deliberately simple: no
 // pence-rounding rigor needed for a live "roughly what will this cost"
 // summary, unlike admin/api/_lib/invoiceCalculations.js.
-function previewTotals(value: InvoiceItemsFormValue) {
-  const subtotal = value.items.reduce((sum, i) => sum + i.quantity * i.unitPrice - i.lineDiscount, 0);
+function previewTotals(value: InvoiceItemsFormValue, acceptedQuotation: boolean) {
+  // Accepted lines must match the issued quotation, including rounding per line.
+  const subtotal = acceptedQuotation
+    ? (quotationOptionPence({ items: value.items.map(i => ({
+      quantity: i.quantity, unitPence: Math.round(i.unitPrice * 100), discountPence: Math.round(i.lineDiscount * 100),
+    })) }) ?? 0) / 100
+    : value.items.reduce((sum, i) => sum + i.quantity * i.unitPrice - i.lineDiscount, 0);
   const total = Math.max(0, subtotal - value.documentDiscount);
   const amountDue = Math.max(0, total - value.depositApplied);
   return { subtotal, total, amountDue };
@@ -312,7 +318,7 @@ export default function InvoiceItemsForm({
     };
   }
 
-  const totals = previewTotals(value);
+  const totals = previewTotals(value, acceptedQuotation);
   const referencePostcode = serviceContactEnabled && value.serviceContact.postcode?.trim()
     ? value.serviceContact.postcode : value.customer.postcode;
 
@@ -588,7 +594,7 @@ export default function InvoiceItemsForm({
             {value.items.map(item => (
               <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <span className="min-w-0 break-words text-navy-950">{item.description}</span>
-                <span className="text-navy-700">{item.quantity} × {formatMoney(item.unitPrice)}</span>
+                <span className="text-navy-700">{item.quantity} × {formatMoney(item.unitPrice)}{item.lineDiscount ? ' − ' + formatMoney(item.lineDiscount) : ''}</span>
               </li>
             ))}
           </ul>

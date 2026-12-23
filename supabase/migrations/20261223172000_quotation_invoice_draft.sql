@@ -83,9 +83,9 @@ begin
     where item->>'description' is distinct from original->>'description'
        or item->'quantity' is distinct from original->'quantity'
        or (item->>'unit_price')::numeric * 100 is distinct from (original->>'unitPence')::numeric
-       or (item->>'line_discount')::numeric is distinct from 0
+       or (item->>'line_discount')::numeric * 100 is distinct from coalesce((original->>'discountPence')::numeric, 0)
        or (item->>'line_total')::numeric * 100 is distinct from
-          round((original->>'unitPence')::numeric * (original->>'quantity')::numeric)
+          round((original->>'unitPence')::numeric * (original->>'quantity')::numeric) - coalesce((original->>'discountPence')::numeric, 0)
   ) then raise exception 'quotation_stale' using errcode='40001'; end if;
   select sum((x->>'line_total')::numeric) into gross from jsonb_array_elements(p_items) x;
   if h.total is distinct from gross or h.subtotal is distinct from gross
@@ -110,7 +110,7 @@ begin
   ) returning id into result_id;
   insert into public.invoice_items(invoice_id,description,quantity,unit_price,line_discount,line_total,sort_order)
     select result_id,item->>'description',(item->>'quantity')::numeric,(item->>'unit_price')::numeric,
-      0,(item->>'line_total')::numeric,n-1
+      (item->>'line_discount')::numeric,(item->>'line_total')::numeric,n-1
     from jsonb_array_elements(p_items) with ordinality as line(item,n);
   insert into public.invoice_events(document_type,document_id,event_type,admin_id,metadata)
     values ('invoice',result_id,'created',p_actor,

@@ -31,7 +31,7 @@ export async function quotationsHandler(req, res) {
         return reply(200, await quotationDefaults(db, { bookingId: params.get('bookingId'), requestId: params.get('requestId') }));
       }
       if (quotationId && params.get('format') === 'pdf') {
-        const { record, bytes } = await quotationPdf(db, quotationId);
+        const { record, bytes } = await quotationPdf(db, quotationId, undefined, params.get('revision'));
         res.writeHead(200, { ...headers, 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="' + record.reference + '.pdf"' });
         return res.end(bytes);
       }

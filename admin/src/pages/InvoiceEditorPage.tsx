@@ -68,19 +68,28 @@ export default function InvoiceEditorPage() {
             return;
           }
           const doc = quotation.document;
+          // Older issued documents had a single field for both types of terms.
+          const paymentTerms = doc.paymentTerms ?? doc.terms;
           setPrefill({
             sourceKey: 'quotation:' + quotationId, status: 'ready', bookingId: quotation.bookingId,
             bookingRefSnapshot: quotation.bookingRef, quotationRevision: quotation.revision, acceptedOption: selected,
             value: emptyFormValue({
-              customer: { name: doc.customerName, email: doc.customerEmail, phone: '', address: doc.address, postcode: '' },
+              customer: {
+                name: doc.billingName || doc.customerName,
+                email: doc.billingEmail || (doc.billingName || doc.billingAddress ? '' : doc.customerEmail),
+                phone: '', address: doc.billingAddress || (doc.billingName ? '' : doc.address), postcode: '',
+              },
+              ...(doc.billingName || doc.billingAddress || doc.billingEmail ? {
+                serviceContact: { name: doc.customerName, email: doc.customerEmail, phone: '', address: doc.address, postcode: '' },
+              } : {}),
               items: option.items.map((item, index) => ({
                 key: 'quoted-' + index, description: item.description, quantity: item.quantity,
-                unitPrice: Number(item.unitPence) / 100, lineDiscount: 0,
+                unitPrice: Number(item.unitPence) / 100, lineDiscount: (item.discountPence ?? 0) / 100,
               })),
               depositApplied: depositPence / 100,
               poReference: quotation.bookingRef || '',
               customerNotes: 'Quotation ' + quotation.reference + ' · ' + option.name,
-              ...(doc.terms ? { paymentTerms: doc.terms } : {}),
+              ...(paymentTerms ? { paymentTerms } : {}),
             }),
           });
         })

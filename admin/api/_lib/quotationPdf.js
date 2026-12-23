@@ -179,12 +179,17 @@ export async function renderQuotationPdf(quotation) {
       rightText('Amount', right - 8, y + 7, 9, NAVY, BOLD);
       y += 32;
     }
-    const firstLines = lines(option.items?.[0]?.description || '', descWidth, 11);
-    ensure(lines(title, width, titleSize, DISPLAY).length * 23 + 42 + Math.min(firstLines.length, 5) * 14);
+    function description(item) {
+      const desc = lines(item?.description || 'Item to describe', descWidth, 11);
+      if (item?.discountPence) desc.push('Line discount  ' + amount(item.discountPence));
+      return desc;
+    }
+    const rowSpace = desc => Math.min(desc.length * 15 + 14, 246);
+    ensure(lines(title, width, titleSize, DISPLAY).length * 23 + 42 + rowSpace(description(option.items?.[0])));
     header();
     for (const item of option.items || []) {
-      const desc = lines(item.description, descWidth, 11);
-      if (y + Math.min(desc.length * 15 + 14, 246) > BOTTOM) { pageBreak(); header(true); }
+      const desc = description(item);
+      if (y + rowSpace(desc) > BOTTOM) { pageBreak(); header(true); }
       rightText(String(item.quantity ?? '—'), quantityX, y, 10, INK);
       rightText(amount(item.unitPence ?? null), unitX, y, 10, INK);
       rightText(amount(quotationLinePence(item)), right - 8, y, 11, NAVY, BOLD);
@@ -214,10 +219,12 @@ export async function renderQuotationPdf(quotation) {
   try {
     cover();
     contacts();
+    section('Bill to', [data.billingName, data.billingAddress].filter(Boolean).join('\n'));
     section('Work included', data.scope);
     options.forEach(table);
     section('Exclusions', data.exclusions);
     section('Terms', data.terms);
+    section('Payment terms', data.paymentTerms);
     if (!draft) nextStep();
     const { start, count } = pdf.bufferedPageRange();
     for (let i = 0; i < count; i++) {

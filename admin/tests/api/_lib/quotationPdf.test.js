@@ -17,6 +17,20 @@ const sample = (data = {}, record = {}) => ({
 const pageCount = buffer => (buffer.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
 
 describe('formal quotation PDF', () => {
+  it('separates the site and billing company, shows one whole-line discount and keeps accounts email private', async () => {
+    const pdf = await renderQuotationPdf(sample({
+      billingName: 'Sample Facilities', billingAddress: 'Example Head Office',
+      billingEmail: 'private@example.invalid', paymentTerms: 'Within fourteen days.',
+      options: [{ name: 'Project', items: [{ description: 'Rooms', quantity: 2, unitPence: 12525, discountPence: 1005 }] }],
+    }));
+    const text = extractPdfText(pdf);
+    for (const value of ['Sample Facilities', 'Example Head Office', 'Example property', 'Within fourteen days.',
+      'Line discount', '£10.05', '£240.45']) expect(text).toContain(value);
+    expect(text).not.toContain('private@example.invalid');
+    expect(text).not.toContain('VAT');
+    expect(pageCount(pdf)).toBe(1);
+  });
+
   it('fits an ordinary quotation on one A4 page with the complete price and acceptance instructions', async () => {
     const pdf = await renderQuotationPdf(sample({}, { internalNotes: 'internal-only-sentinel' }));
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
@@ -97,6 +111,7 @@ describe('quotation amount calculation', () => {
   it('rounds fractional quantities to pence once per row, allows zero, and keeps an incomplete total unknown', () => {
     const item = { quantity: 1.25, unitPence: 90 };
     expect(quotationLinePence(item)).toBe(113);
+    expect(quotationLinePence({ quantity: 1.15, unitPence: 50 })).toBe(58);
     expect(quotationOptionPence({ items: [item, item] })).toBe(226);
     expect(quotationLinePence({ quantity: 1, unitPence: 0 })).toBe(0);
     for (const options of [[], [{ quantity: 1, unitPence: null }], [{ quantity: -1, unitPence: 500 }]]) {

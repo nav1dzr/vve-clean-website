@@ -27,6 +27,19 @@ describe('accepted quotation to invoice draft', () => {
   beforeEach(() => vi.stubEnv('CRM_QUOTATION_INVOICES_ENABLED', 'true'));
   afterEach(() => vi.unstubAllEnvs());
 
+  it('preserves the accepted line discount once and refuses to lose it on save', async () => {
+    const record = structuredClone(row);
+    record.document.options[1].items[0].discountPence = 1005;
+    const db = setup(record);
+    await expect(quotationInvoice(db, id, staff, input)).rejects.toMatchObject({ status: 409 });
+    expect(db.rpc).not.toHaveBeenCalled();
+    await quotationInvoice(db, id, staff, { ...input, items: [{ ...input.items[0], lineDiscount: 10.05 }] });
+    expect(db.rpc).toHaveBeenCalledWith('quotation_invoice_draft', expect.objectContaining({
+      p_items: [expect.objectContaining({ line_discount: 10.05, line_total: 240.45 })],
+      p_invoice: expect.objectContaining({ total: 240.45, amount_due: 207.95, tax_total: 0, document_status: 'draft' }),
+    }));
+  });
+
   it('defaults off before even reading the database', async () => {
     vi.stubEnv('CRM_QUOTATION_INVOICES_ENABLED', undefined);
     const db = setup();

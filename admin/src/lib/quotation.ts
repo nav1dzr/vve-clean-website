@@ -18,6 +18,12 @@ export function optionPrice(option: QuotationOption) {
   return total == null ? 'Awaiting price' : currency.format(total / 100);
 }
 
+export function quotationExpired(validUntil?: string) {
+  if (!validUntil) return false;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', dateStyle: 'short' }).format(new Date());
+  return validUntil < today;
+}
+
 export function displayDate(value: string | null) {
   if (!value) return '';
   const date = new Date(value.length === 10 ? value + 'T12:00:00Z' : value);
@@ -25,7 +31,7 @@ export function displayDate(value: string | null) {
 }
 
 export type QuotationForm = Omit<QuotationDocument, 'options'> & {
-  options: { name: string; items: { description: string; quantity: string; price: string }[] }[];
+  options: { name: string; items: { description: string; quantity: string; price: string; discount: string }[] }[];
 };
 
 export function toQuotationForm(doc: QuotationDocument): QuotationForm {
@@ -36,6 +42,7 @@ export function toQuotationForm(doc: QuotationDocument): QuotationForm {
       items: option.items.map(item => ({
         description: item.description,
         quantity: String(item.quantity),
+        discount: item.discountPence ? (item.discountPence / 100).toFixed(2) : '',
         price: item.unitPence === null ? '' : (item.unitPence / 100).toFixed(2),
       })),
     })),
@@ -52,7 +59,13 @@ export function toQuotationDocument(form: QuotationForm): QuotationDocument {
       if (unitPence !== null && !Number.isSafeInteger(unitPence)) throw new Error('Enter a smaller unit price.');
       const quantity = Number(item.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('Enter a quantity greater than zero for every item.');
-      return { description: item.description, quantity, unitPence };
+      const discount = item.discount.trim();
+      if (discount && !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(discount)) throw new Error('Enter discounts in pounds with up to two decimal places.');
+      const discountPence = Math.round(Number(discount) * 100);
+      if (!Number.isSafeInteger(discountPence) || discountPence > Math.round(quantity * (unitPence ?? 0))) {
+        throw new Error('The discount cannot exceed the price of the line.');
+      }
+      return { description: item.description, quantity, unitPence, ...(discountPence ? { discountPence } : {}) };
     }),
   })) };
 }

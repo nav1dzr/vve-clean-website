@@ -23,6 +23,14 @@ begin
      or has_function_privilege('authenticated','public.quotation_invoice_draft(uuid,integer,integer,uuid,jsonb,jsonb)','EXECUTE') then
     raise exception 'exposed function';
   end if;
+  if has_table_privilege('anon','public.crm_quotations','SELECT,INSERT,UPDATE,DELETE')
+    or has_table_privilege('authenticated','public.crm_quotations','SELECT,INSERT,UPDATE,DELETE')
+    or has_function_privilege('anon','public.revise_crm_quotation(uuid,integer,uuid)','EXECUTE')
+    or has_function_privilege('authenticated','public.revise_crm_quotation(uuid,integer,uuid)','EXECUTE')
+    or not has_function_privilege('service_role','public.quotation_invoice_draft(uuid,integer,integer,uuid,jsonb,jsonb)','EXECUTE')
+    or not exists(select 1 from pg_class where oid='public.crm_quotations'::regclass and relrowsecurity) then
+    raise exception 'incorrect quotation permissions';
+  end if;
   insert into public.admin_users(id) values(staff);
   insert into public.bookings(id,booking_ref,deposit_amount,payment_status) values(booking,'TEST-ONLY',32.5,'paid');
   insert into public.booking_journeys(booking_id,state,paid_pence) values(booking,'confirmed',3250);
@@ -90,6 +98,20 @@ begin
   update public.crm_quotations set booking_id=null,booking_ref=null where id=other;
   if public.quotation_invoice_draft(other,4,1,staff,null,null) is distinct from '{"depositPence":0}'::jsonb then
     raise exception 'unlinked quotation got a payment'; end if;
+  update public.crm_quotations set document=jsonb_set(doc,'{options,1,items,0,discountPence}','1005') where id=other;
+  header := header || '{"booking_id":null,"booking_ref_snapshot":null,"deposit_applied":0,"amount_due":250.50}';
+  begin
+    perform public.quotation_invoice_draft(other,4,1,staff,header,items);
+    raise exception 'lost the approved line discount';
+  exception when serialization_failure then null; end;
+  header := header || '{"subtotal":240.45,"total":240.45,"amount_due":240.45}';
+  items := jsonb_set(jsonb_set(items,'{0,line_discount}','10.05'),'{0,line_total}','240.45');
+  result := public.quotation_invoice_draft(other,4,1,staff,header,items);
+  draft := (result->>'invoiceId')::uuid;
+  if not exists(select 1 from public.invoices where id=draft and document_status='draft' and invoice_number is null
+     and amount_due=240.45 and deposit_applied=0 and tax_total=0 and total=240.45)
+    or not exists(select 1 from public.invoice_items where invoice_id=draft and line_discount=10.05 and line_total=240.45)
+    then raise exception 'incorrect discounted draft'; end if;
 end;
 $test$;
 rollback;
