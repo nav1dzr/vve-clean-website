@@ -4,6 +4,7 @@ import {
   selectServiceHeroMedia,
   type PublishedReference,
 } from "./managedGalleryMedia";
+import { areaGalleryItems } from "./useAreaGallery";
 const row = (role: "before" | "after"): PublishedReference => ({
   reference_key: "carpet-one",
   page_key: "carpet-page",
@@ -45,6 +46,36 @@ describe('named service hero positions', () => {
   });
 });
 describe("managed comparisons", () => {
+  const before = { ...row("before"), title: "Hall carpet", page_key: "gallery-carpet" };
+  const after = { ...row("after"), title: "Finished hall", page_key: "gallery-carpet" };
+  it("uses the before caption in both public feeds regardless of response order", () => {
+    for (const rows of [[before, after], [after, before]]) {
+      const expected = { label: before.title, beforeAlt: before.alt_text, afterAlt: after.alt_text };
+      expect(referenceToItem(rows)).toMatchObject(expected);
+      expect(areaGalleryItems(rows)).toMatchObject([expected]);
+      expect(selectServiceHeroMedia(rows, "carpet")).toMatchObject(expected);
+    }
+    expect(referenceToItem([after, { ...before, title: " " }])?.label).toBe(after.title);
+  });
+  it.each(["title", "alt_text", "component_label", "page_label"])("withholds both sides for private %s on either photo", key => {
+    for (const index of [0, 1]) {
+      const rows = [after, before].map((item, i) => i === index ? { ...item, [key]: "client@example.test" } : item);
+      expect(referenceToItem(rows)).toBeNull();
+      expect(areaGalleryItems(rows)).toEqual([]);
+      expect(selectServiceHeroMedia(rows, "carpet")).toBeNull();
+    }
+  });
+  it.each(["title", "alt_text"])("screens legacy photo and video %s on gallery, area and website placements", key => {
+    const photo = { ...before, slot_kind: "photo", media_role: "primary" } as const;
+    const video = { ...photo, slot_kind: "video", media_type: "video", delivery_url: null, mux_playback_id: "clip" } as const;
+    for (const single of [photo, video]) {
+      const legacy = { ...single, [key]: "Job at 12 Example Street" };
+      expect(referenceToItem([legacy])).toBeNull();
+      expect(areaGalleryItems([legacy])).toEqual([]);
+      expect(referenceToItem([{ ...legacy, source_type: "website", slot_kind: "website" }])).toBeNull();
+      expect(referenceToItem([single])).toMatchObject({ type: single.slot_kind });
+    }
+  });
   it("never renders a half-pair", () => {
     expect(referenceToItem([row("before")])).toBeNull();
   });

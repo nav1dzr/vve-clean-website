@@ -12,6 +12,16 @@ const asset = (id: string): MediaAsset => ({
 });
 beforeEach(() => { fetchMock.mockReset(); });
 describe('bulk media edits', () => {
+  it('withholds a private description while saving the other rows', async () => {
+    fetchMock.mockResolvedValue({ asset: asset('two') });
+    render(<BulkMediaEditor assets={[asset('one'), asset('two')]} onClose={vi.fn()} onDirtyChange={vi.fn()} onBusyChange={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Description for one.jpg'), { target: { value: 'Flat 7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save unsaved items' }));
+    await screen.findByText('Saved');
+    expect(screen.getByRole('alert')).toHaveTextContent('contact details');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('id=two');
+  });
   it('supports property-services metadata and neutral caption suggestions', async () => {
     const property = {...asset('garden'),category:'property-services' as const,placement:'gallery-property-services' as const};
     fetchMock.mockResolvedValue({asset:property});

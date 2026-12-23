@@ -102,6 +102,35 @@ const assignment = {
   ],
 };
 describe("authenticated atomic media publication", () => {
+  it.each(["title", "alt_text"])("blocks private %s at preview, confirmation and history restoration", async key => {
+    db._tables.media_assets[1][key] = "Call +44 (0)7700 900123";
+    db._tables.media_publication_history = [{ id: A, target_type: "gallery", target_id: T, previous_assignments: assignment.assignments }];
+    for (const options of [{ preview: true }, { confirm: true, expected: [] }, { historyId: A, preview: true }]) {
+      const response = await call({ ...assignment, ...options });
+      expect(response.statusCode).toBe(409);
+      expect(response.body.error).toContain("contact details");
+      expect(response.body.error).not.toContain("7700");
+    }
+    expect(db._tables.media_assignments).toEqual([]);
+    expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each(["title", "altText"])("rejects unsafe partial %s edits after publication and permits repair", async field => {
+    const live = db._tables.media_assets[0];
+    Object.assign(live, { website_visible: true, location_label: "vve-area/angel" });
+    db._tables.media_assignments.push({ asset_id: A, gallery_slot_id: T, media_role: "before" });
+    const original = structuredClone(live);
+    const updatedAt = live.updated_at;
+    const result = await call({ [field]: "client@example.test", updatedAt }, "PATCH");
+    expect(result.statusCode).toBe(400);
+    expect(result.body.error).toContain("contact details");
+    expect(db._tables.media_assets[0]).toEqual(original);
+    live.alt_text = "N1 1AA";
+    expect((await call({ title: "New title", updatedAt }, "PATCH")).statusCode).toBe(400);
+    expect((await call({ altText: "Hallway carpet", updatedAt }, "PATCH")).statusCode).toBe(200);
+    expect(db._tables.media_assets[0]).toMatchObject({ alt_text: "Hallway carpet", website_visible: true });
+  });
+
   it.each([false, true])("rejects a standalone position without a real consumer (seeded reference: %s)", async (seededReference) => {
     db._tables.media_website_slots = [{ id: T, slot_key: "about-team-photo" }];
     if (seededReference) db._tables.media_page_references = [{ website_slot_id: T, active: true, page_key: "about-team-photo", reference_key: "website-about-team-photo" }];

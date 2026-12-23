@@ -3,6 +3,7 @@ import { WEBSITE_MEDIA_POSITIONS, findWebsiteMediaPosition, type WebsiteMediaPos
 import type { GallerySlot, MediaAsset, MediaLibrary, WebsiteSlot } from "../types/media";
 import { isCurrentMediaUsage } from "./mediaStatus";
 import { publicationArea } from "./areaPublication";
+import { comparisonCaption, isPublicMediaText } from "../../shared/publicMediaText.js";
 
 // The CRM build permits an alternative website origin only in a preview.
 export const WEBSITE_ORIGIN = import.meta.env.VITE_MEDIA_PREVIEW_WEBSITE_ORIGIN || "https://www.vveclean.co.uk";
@@ -35,13 +36,16 @@ const photo = (id: string, src: string, alt: string, label = alt): GalleryItem =
 export function inventorySlotMedia(slot: GallerySlot | WebsiteSlot, assets: Map<string, MediaAsset>): GalleryItem | null {
   const find = (role: string) => {
     const value = assets.get(slot.assignments.find(assignment => assignment.role === role)?.assetId ?? "");
-    return value?.status === "ready" ? value : undefined;
+    return value?.status === "ready" && isPublicMediaText(value.title) && isPublicMediaText(value.altText)
+      ? value : undefined;
   };
   if ("kind" in slot && slot.kind === "before_after") {
     const before = find("before");
     const after = find("after");
     if (!before?.imageUrl || !after?.imageUrl || before.mediaType !== "image" || after.mediaType !== "image") return null;
-    return { type: "before-after", id: slot.id, label: before.title || slot.label, before: before.imageUrl, after: after.imageUrl, beforeAlt: before.altText || before.title, afterAlt: after.altText || after.title };
+    const label = comparisonCaption(before, after);
+    return { type: "before-after", id: slot.id, label, before: before.imageUrl, after: after.imageUrl,
+      beforeAlt: before.altText || `${label} before cleaning`, afterAlt: after.altText || `${label} after cleaning` };
   }
   const asset = find("primary");
   if (asset?.mediaType === "image" && asset.imageUrl) return photo(slot.id, asset.imageUrl, asset.altText || asset.title, asset.title);

@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import type { MediaAsset, MediaAssignment } from "../../types/media";
 import { MediaPreview } from "./MediaPreview";
+import { comparisonCaption, isPublicMediaText, MEDIA_PRIVACY_MESSAGE } from "../../../shared/publicMediaText.js";
 
 const ORDER = ["before", "after", "primary"];
 const sorted = (rows: MediaAssignment[]) =>
   [...rows].sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role));
-const roleLabel = (role: string) => (role === "primary" ? "" : `${role}: `);
 
 function Column({
   heading,
@@ -20,20 +20,24 @@ function Column({
   assets: Map<string, MediaAsset>;
   empty: ReactNode;
 }) {
+  const ordered = sorted(rows);
+  const selected = ordered.map(row => assets.get(row.assetId));
+  const unsafe = selected.some(asset => asset && (!isPublicMediaText(asset.title) || !isPublicMediaText(asset.altText)));
+  const [before, after] = selected;
+  const caption = before && after && !unsafe ? comparisonCaption(before, after) : undefined;
   return (
     <section aria-label={heading} className={`rounded-xl border-2 p-3 ${tone}`}>
       <h4 className="text-sm font-semibold uppercase tracking-wide text-navy-950">{heading}</h4>
-      {rows.length ? (
+      {unsafe ? <p className="mt-2 text-sm text-amber-900">Hidden from the website. {MEDIA_PRIVACY_MESSAGE}</p> : rows.length ? (
         <div className={`mt-2 grid gap-2 ${rows.length > 1 ? "grid-cols-2" : ""}`}>
-          {sorted(rows).map((row) => {
-            const asset = assets.get(row.assetId);
+          {ordered.map((row, index) => {
+            const asset = selected[index];
             return (
               <div key={row.role}>
                 <MediaPreview asset={asset} label={row.role === "primary" ? (asset?.mediaType === "video" ? "video" : "photo") : row.role} />
-                <p className="mt-1 break-words text-sm text-navy-900">
-                  <span className="capitalize">{roleLabel(row.role)}</span>
-                  {asset?.title || asset?.filename || "Details unavailable — refresh to check"}
-                </p>
+                {!caption && <p className="mt-1 break-words text-sm text-navy-900">
+                  {asset?.title || "Details unavailable — refresh to check"}
+                </p>}
                 {asset && <p className="break-words text-xs text-navy-700">{asset.filename}</p>}
               </div>
             );
@@ -42,6 +46,9 @@ function Column({
       ) : (
         <div className="mt-2 text-sm text-navy-800">{empty}</div>
       )}
+      {caption && <p className="mt-2 break-words text-sm text-navy-900">
+        <span className="block font-semibold">Website caption</span>{caption}
+      </p>}
     </section>
   );
 }

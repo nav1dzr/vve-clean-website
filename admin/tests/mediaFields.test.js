@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isPublicMediaText } from "../shared/publicMediaText.js";
 import {
   normaliseMetadata,
   validateNewAsset,
@@ -6,6 +7,19 @@ import {
 } from "../api/_lib/mediaFields.js";
 
 describe("media upload fields", () => {
+  it.each([
+    "Example @ example.test", "example＠example.test", "https://example.test/contact",
+    "Flat #2", "Apt. 12B", "1a, Example Road", "7 St James’s Mews", "SW1A 1AA", "EC1A1BB",
+    "020.7946.0123", "07700-900-123", "+44 (0)20 7946 0123", "Customer: Example", "Door code: 1234",
+  ])("blocks contact or identifying text in both public upload fields (%s)", text => {
+    for (const field of ["title", "altText"]) {
+      expect(validateNewAsset({ filename: "photo.jpg", contentType: "image/jpeg", size: 100, [field]: text }))
+        .toMatchObject({ ok: false, error: expect.stringContaining("contact details") });
+    }
+  });
+  it.each(["Three seats", "3 bedroom house, N1", "2 bedroom flat", "Carpet in Angel, N1", "Sofa & upholstery cleaning"])(
+    "allows ordinary captions and district-only wording (%s)", text => expect(isPublicMediaText(text)).toBe(true)
+  );
   it.each([
     ["carpet", "Carpet cleaning", "gallery-carpet"],
     ["sofa-upholstery", "Sofa & upholstery cleaning", "gallery-sofa"],

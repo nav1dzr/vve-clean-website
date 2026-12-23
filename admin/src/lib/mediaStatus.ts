@@ -1,4 +1,5 @@
 import type { MediaAsset, MediaUsage } from "../types/media";
+import { isPublicMediaText, MEDIA_PRIVACY_MESSAGE } from "../../shared/publicMediaText.js";
 
 export type MediaStatusTone = "live" | "ready" | "waiting" | "problem" | "muted";
 
@@ -18,6 +19,8 @@ export function mediaStatusSummary(
   asset: Pick<MediaAsset, "status" | "usages" | "mediaType" | "title" | "altText">,
 ): MediaStatusSummary {
   const noun = asset.mediaType === "video" ? "video" : "photo";
+  if (asset.status === "ready" && (!isPublicMediaText(asset.title) || !isPublicMediaText(asset.altText)))
+    return { label: "Needs attention", tone: "problem", help: MEDIA_PRIVACY_MESSAGE };
   if (asset.status === "ready" && asset.usages.some(isCurrentMediaUsage))
     return {
       label: "Live on website",
@@ -73,9 +76,9 @@ export const MEDIA_FILTERS: { value: string; label: string }[] = [
 
 export function matchesMediaFilter(asset: MediaAsset, filter: string) {
   if (filter === "all") return true;
-  if (filter === "live") return asset.status === "ready" && asset.usages.some(isCurrentMediaUsage);
+  if (filter === "live") return mediaStatusSummary(asset).tone === "live";
   if (filter === "unassigned") return !asset.usages.some(isCurrentMediaUsage) && asset.status !== "archived";
-  if (filter === "failed") return asset.status === "failed" || asset.status === "uploading";
+  if (filter === "failed") return mediaStatusSummary(asset).tone === "problem";
   return asset.status === filter;
 }
 

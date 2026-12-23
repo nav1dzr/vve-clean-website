@@ -23,6 +23,7 @@ import {
   MEDIA_WEBSITE_SLOTS_TABLE,
 } from "../_lib/mediaTables.js";
 import { findWebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
+import { isPublicMediaText, MEDIA_PRIVACY_MESSAGE } from "../../shared/publicMediaText.js";
 import { applyMuxVideoState, findMuxVideoByPassthrough } from './mediaVideoState.js';
 
 export const config = { api: { bodyParser: false } };
@@ -146,6 +147,8 @@ async function updateMetadata(res, headers, supabase, asset, body) {
     return reply(res, headers, 400, {
       error: "Add a visible caption and an accessibility description.",
     });
+  if (!isPublicMediaText(fields.title) || !isPublicMediaText(fields.altText))
+    return reply(res, headers, 400, { error: MEDIA_PRIVACY_MESSAGE });
   if (
     fields.category !== asset.category ||
     fields.beforeAfter !== asset.before_after
@@ -631,8 +634,8 @@ async function assignMedia(res, headers, supabase, asset, body, adminId) {
     chosen.some(
       (row) =>
         row.status !== "ready" ||
-        !row.title ||
-        !row.alt_text ||
+        !row.title?.trim() ||
+        !row.alt_text?.trim() ||
         (category && row.category !== category),
     )
   )
@@ -640,6 +643,8 @@ async function assignMedia(res, headers, supabase, asset, body, adminId) {
       error:
         "Choose ready media for this service with a caption and accessibility description.",
     });
+  if (chosen.some(row => !isPublicMediaText(row.title) || !isPublicMediaText(row.alt_text)))
+    return reply(res, headers, 409, { error: MEDIA_PRIVACY_MESSAGE });
   if (
     chosen.some(
       (row) =>

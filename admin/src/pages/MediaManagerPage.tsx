@@ -26,6 +26,7 @@ import { InventoryMedia } from "../components/media/WebsitePhotoInventory";
 import { inheritedPositionMedia, linkedDestinations, WEBSITE_ORIGIN } from "../lib/websiteMediaInventory";
 import { publicationArea } from "../lib/areaPublication";
 import { findWebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
+import { isPublicMediaText, MEDIA_PRIVACY_MESSAGE } from "../../shared/publicMediaText.js";
 
 import type {
   BeforeAfter,
@@ -330,7 +331,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
   const visible = (library?.assets || []).filter((asset) =>
     matchesMediaFilter(asset, filter),
   );
-  const unfinishedCount = library?.assets.filter(asset => matchesMediaFilter(asset, "failed")).length ?? 0;
+  const needsAttention = library?.assets.filter(asset => matchesMediaFilter(asset, "failed")) ?? [];
 
   async function run(work: () => Promise<void>) {
     if (inFlight.current) return;
@@ -578,13 +579,20 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
         throw err;
       }
       if (version !== selectionVersion.current) return;
+      // The library page takes precedence over assignedAssets. Refresh both
+      // copies so a caption edited since load cannot shadow the server preview.
+      // Preview responses omit usage data, which the library still needs.
+      const reviewed = new Map(result.assets.map(asset => [
+        asset.id, { ...asset, usages: byId.get(asset.id)?.usages ?? asset.usages },
+      ]));
       setLibrary((previous) =>
         previous
           ? {
               ...previous,
+              assets: previous.assets.map(asset => reviewed.get(asset.id) ?? asset),
               assignedAssets: [
                 ...new Map(
-                  [...(previous.assignedAssets || []), ...result.assets].map(
+                  [...(previous.assignedAssets || []), ...reviewed.values()].map(
                     (asset) => [asset.id, asset],
                   ),
                 ).values(),
@@ -1275,9 +1283,10 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                   <h2 className="text-xl font-semibold text-navy-950">
                     Your media library
                   </h2>
-                  {(unfinishedCount > 0 || filter === "failed") && <button type="button" className={button}
+                  {(needsAttention.length > 0 || filter === "failed") && <button type="button" className={button}
                     aria-pressed={filter === "failed"} onClick={() => setFilter(filter === "failed" ? "all" : "failed")}>
-                    {filter === "failed" ? "Show everything" : `Review unfinished uploads (${unfinishedCount})`}
+                    {filter === "failed" ? "Show everything" : needsAttention.some(asset => asset.status === "ready")
+                      ? `Review items that need attention (${needsAttention.length})` : `Review unfinished uploads (${needsAttention.length})`}
                   </button>}
                   <button className={button} disabled={busy || !bulkIds.length} onClick={() => leaveEditor(() => setBulkOpen(true))}>
                     Edit selected details ({bulkIds.length}/10)
@@ -1622,6 +1631,7 @@ function MetadataEditor({
   const [subject, setSubject] = useState("");
   const suggestions = mediaCaptionPresets(values.category, values.beforeAfter, asset.mediaType, subject);
   const suggestion = suggestions.find((item) => item.id === presetId) || suggestions[0];
+  const publicText = isPublicMediaText(values.title) && isPublicMediaText(values.altText);
   const dirty = Object.entries(values).some(([key, value]) => value !== asset[key as keyof typeof values]);
   useEffect(() => {
     onDirtyChange(dirty);
@@ -1655,7 +1665,7 @@ function MetadataEditor({
       className="rounded-2xl border-2 border-sky-300 bg-sky-50 p-5"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(values);
+        if (publicText) onSave(values);
       }}
     >
       <h2 tabIndex={-1} className="text-xl font-semibold text-navy-950">
@@ -1675,7 +1685,8 @@ function MetadataEditor({
       {storageFailed && <p role="alert" className="mt-3 text-sm text-amber-950">This browser could not keep a recovery copy. Save your details before leaving.</p>}
       <p className="mt-2 text-sm text-navy-700">
         Describe only what the media shows. Add an area only when known and
-        approved for publication. Caption edits update its published uses.
+        approved for publication. Leave out names, addresses and contact details.
+        Caption edits update published uses. Comparisons use the Before photo’s title.
       </p>
       <div className="mt-4 max-w-sm overflow-hidden rounded-xl">
         <Preview asset={asset} label={asset.mediaType === "video" ? "Your video" : "Your photo"} />
@@ -1793,6 +1804,7 @@ function MetadataEditor({
         }} />
         <span className="mt-1 block text-sm font-normal text-navy-700">Describes the photo or video for people using screen readers. Add any visible details you want to include.</span>
       </label>
+      {!publicText && <p role="alert" className="mt-2 font-semibold text-red-800">{MEDIA_PRIVACY_MESSAGE}</p>}
       <AreaPublicationField
         value={values.locationLabel}
         original={asset.locationLabel}
@@ -1809,7 +1821,7 @@ function MetadataEditor({
         </label>
       </details>
       <div className="mt-4 flex gap-3">
-        <button disabled={busy} className={primary}>
+        <button disabled={busy || !publicText} className={primary}>
           Save details
         </button>
         <button type="button" disabled={busy} className={button} onClick={onClose}>

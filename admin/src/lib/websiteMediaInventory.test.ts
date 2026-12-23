@@ -12,6 +12,35 @@ const asset = (id: string, extra: Partial<MediaAsset> = {}): MediaAsset => ({ id
 const slot = (id: string, assetId: string, extra: Partial<GallerySlot> = {}): GallerySlot => ({ id, topicKey: "carpet", code: id, kind: "photo", label: id, sortOrder: 1, assignments: [{ role: "primary", assetId }], usages: [{ key: id, pageKey: "carpet-main-results", pageLabel: "Carpet", componentLabel: "Results" }], ...extra });
 
 describe("website photograph inventory", () => {
+  it("shows the same before title for gallery and area comparisons, preserving both descriptions", () => {
+    const library = empty();
+    const pair = slot("pair", "before", { kind: "before_after",
+      assignments: [{ role: "after", assetId: "after" }, { role: "before", assetId: "before" }],
+      usages: [{ key: "g", pageKey: "gallery-carpet", pageLabel: "Gallery", componentLabel: "Results" }] });
+    library.gallerySlots = [pair];
+    const before = asset("before", { title: "Hall carpet", locationLabel: "vve-area/angel" });
+    const after = asset("after", { title: "Finished hall", locationLabel: "vve-area/angel" });
+    const assets = new Map([["before", before], ["after", after]]);
+    const cards = () => buildWebsiteMediaInventory(library, assets).filter(position => position.gallerySlot === pair);
+    for (const order of [pair.assignments, [...pair.assignments].reverse()]) {
+      pair.assignments = order;
+      for (const page of ["Gallery", "Local area pages"]) {
+        expect(cards().find(item => item.page === page)?.media)
+          .toMatchObject({ label: before.title, beforeAlt: before.altText, afterAlt: after.altText });
+      }
+    }
+    after.title = "Flat 7";
+    after.usages = pair.usages;
+    expect(mediaStatusSummary(after).tone).toBe("problem");
+    expect(matchesMediaFilter(after, "live")).toBe(false);
+    expect(matchesMediaFilter(after, "failed")).toBe(true);
+    expect(cards()).toEqual([]);
+    expect(inventorySlotMedia(slot("photo", "after"), assets)).toBeNull();
+    after.title = "Clean carpet";
+    before.altText = "client@example.test";
+    expect(cards()).toEqual([]);
+  });
+
   it("changes and restores the homepage and tenancy hero independently even when both use the same upload", () => {
     const home = "homepage-work-behind-opening";
     const tenancy = "service-end-of-tenancy-hero";

@@ -1,4 +1,5 @@
 import type { MediaAsset, MediaAssignment, MediaUsage } from "../types/media";
+import { isPublicMediaText } from "../../shared/publicMediaText.js";
 
 // Only an explicit choice can opt a published gallery job into an area page.
 // Never show or infer a neighbourhood from a legacy location note.
@@ -21,6 +22,7 @@ export function publicationArea(usages: MediaUsage[], assignments: MediaAssignme
   if (area && assignments.every(({ assetId }) => {
     const asset = assets.get(assetId);
     return asset?.status === 'ready' && asset.locationLabel === area.tag
+      && isPublicMediaText(asset.title) && isPublicMediaText(asset.altText)
       && (asset.mediaType === 'image' ? asset.imageUrl : roles === 'primary' && asset.muxPlaybackId);
   })) return area;
 }
