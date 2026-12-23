@@ -66,6 +66,18 @@ afterEach(async () => {
 });
 
 describe('viewport video budget and visitor controls', () => {
+  it('waits for the local demonstration to approach before fetching its poster even with reduced motion', () => {
+    reduced = true;
+    render(<LazyVideo deferPoster video={{ src: '/clip.mp4', poster: '/preview.jpg', description: 'demo' }} />);
+    const clip = screen.getByLabelText('demo');
+    expect(clip).not.toHaveAttribute('poster');
+    near(stage('demo'));
+    expect(clip).toHaveAttribute('poster', '/preview.jpg');
+    expect(clip.querySelector('source')).toBeNull();
+    near(stage('demo'), false);
+    expect(clip).toHaveAttribute('poster', '/preview.jpg');
+  });
+
   it('keeps posters and controls available with no video sources on initial render', async () => {
     const { container } = render(<>{clip('first')}{clip('second')}</>);
     expect(container.querySelectorAll('video source')).toHaveLength(0);
