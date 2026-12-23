@@ -22,10 +22,12 @@ export default function EnquiriesPage() {
   const [notice, setNotice] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [checkedDestinations, setCheckedDestinations] = useState<Record<string, boolean>>({});
+  const [withdrawing, setWithdrawing] = useState<string | null>(null);
   const loadVersion = useRef(0);
   useEffect(() => { setDraftEnquiry(null); }, [selectedId]);
   const load = useCallback(async () => {
     const version = ++loadVersion.current;
+    setWithdrawing(null);
     setBusy(true); setError('');
     try {
       if (selectedId) {
@@ -42,13 +44,17 @@ export default function EnquiriesPage() {
     finally { if (version === loadVersion.current) setBusy(false); }
   }, [filter, offset, selectedId]);
   useEffect(() => { void load(); return () => { loadVersion.current += 1; }; }, [load]);
-  const act = async (row: Enquiry, action: 'update' | 'retry') => {
+  const act = async (row: Enquiry, action: 'update' | 'retry' | 'withdraw-measurement') => {
     setBusy(true); setError(''); setNotice('');
     try {
-      await authFetch('/api/search?resource=enquiries', { method: 'POST', body: JSON.stringify({ id: row.id, action, status: row.status, notes: row.notes || '', expectedUpdatedAt: row.updated_at, confirmRetry: checkedDestinations[row.id] === true }) });
+      const choice = action === 'withdraw-measurement'
+        ? { confirmWithdrawal: withdrawing === row.id }
+        : { status: row.status, notes: row.notes || '', confirmRetry: checkedDestinations[row.id] === true };
+      await authFetch('/api/search?resource=enquiries', { method: 'POST', body: JSON.stringify({ id: row.id, action, expectedUpdatedAt: row.updated_at, ...choice }) });
       if (action === 'update') setEditingId(null);
       setCheckedDestinations(values => ({ ...values, [row.id]: false }));
-      setNotice(action === 'update' ? 'Enquiry updated.' : 'Delivery checked. See the channel results below.');
+      setNotice(action === 'withdraw-measurement' ? 'Advertising measurement consent withdrawn for this enquiry.'
+        : action === 'update' ? 'Enquiry updated.' : 'Delivery checked. See the channel results below.');
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'The action could not be completed.'); }
     finally { setBusy(false); }
@@ -82,6 +88,15 @@ export default function EnquiriesPage() {
       </div>
       <button className={`${field} font-semibold`} disabled={busy || (!!editingId && editingId !== row.id)} onClick={() => void act(row, 'update')}>Save enquiry</button>
       {editingId === row.id && <button className={`${field} ml-2`} disabled={busy} onClick={() => { setEditingId(null); void load(); }}>Discard unsaved edits</button>}
+      {row.advertising_consent === true && <details>
+        <summary className="cursor-pointer py-2 font-medium">Advertising measurement consent</summary>
+        <p className="my-2 text-sm text-navy-700">Withdraw consent for this enquiry and its linked booking. This keeps the enquiry and leaves email preferences unchanged. Reports already sent cannot be recalled here.</p>
+        <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy || !!editingId}
+          checked={withdrawing === row.id} onChange={e => setWithdrawing(e.target.checked ? row.id : null)} />
+          The customer asked to withdraw advertising measurement consent.</label>
+        <button className={field} disabled={busy || !!editingId || withdrawing !== row.id}
+          onClick={() => void act(row, 'withdraw-measurement')}>Withdraw measurement consent</button>
+      </details>}
       <details><summary className="cursor-pointer py-2 font-medium">Notification delivery</summary>
         <ul className="space-y-1 py-2 text-sm">{Object.entries(row.delivery || {}).map(([name, result]) => <li key={name}>{name}: {result.status}{result.error ? ` — ${result.error}` : ''}</li>)}</ul>
         <p className="mb-3 text-sm text-navy-700">A timeout can occur after a message arrives. Check your inbox before retrying. Channels already marked sent are skipped.</p>

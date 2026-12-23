@@ -139,15 +139,15 @@ export function afterBuildersPhotoMessage(state: AfterBuildersEnquiryState, subm
 
 export function afterBuildersEnquirySections(state: AfterBuildersEnquiryState) {
   return [
-    { title: 'Your project', lines: [
+    { title: 'Your project', editStep: 0, lines: [
       ...projectScopeLines(state),
       `Postcode: ${supplied(state.postcode.toUpperCase())}`,
       ...(state.workDetails.trim() ? [`Project details: ${state.workDetails.trim()}`] : []),
     ] },
-    { title: 'Core cleaning to confirm in your quote', lines: CORE_CLEANING },
-    { title: 'Optional services requested', lines: extraServiceLines(state) },
-    { title: 'Condition and finishes', lines: [state.assessment.length ? state.assessment.map(key => ASSESSMENT_ITEMS[key]).join('; ') : 'Please assess the dust, residue and surfaces.'] },
-    { title: 'Timing, access and photos', lines: [
+    { title: 'Core cleaning to confirm in your quote', editStep: 1, lines: CORE_CLEANING },
+    { title: 'Optional services requested', editStep: 1, lines: extraServiceLines(state) },
+    { title: 'Condition and finishes', editStep: 1, lines: [state.assessment.length ? state.assessment.map(key => ASSESSMENT_ITEMS[key]).join('; ') : 'Please assess the dust, residue and surfaces.'] },
+    { title: 'Timing, access and photos', editStep: 2, lines: [
       `Trades: ${TRADES_STATUS[state.trades]}`,
       `Preferred date: ${state.preferredDate || 'Flexible / to agree'}`,
       `Parking: ${PARKING_OPTIONS[state.parking]}`,

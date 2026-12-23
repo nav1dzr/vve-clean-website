@@ -3,7 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import userEvent from '@testing-library/user-event';
 import Contact from './Contact';
-import { setAdvertisingConsent, writeAdvertisingAttribution } from '../lib/attribution';
+import { rememberEntry, resetAttributionMemory, setAdvertisingConsent, setConsentRecord } from '../lib/attribution';
+import { ACCEPT_ALL_CATEGORIES, CONSENT_STORAGE_KEY, saveConsent } from '../lib/consent';
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) }));
@@ -11,6 +12,8 @@ beforeEach(() => {
 
 afterEach(() => {
   setAdvertisingConsent(false);
+  resetAttributionMemory();
+  localStorage.removeItem(CONSENT_STORAGE_KEY);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -73,8 +76,8 @@ describe('Contact form — service selector', () => {
 
 describe('Contact form — entered information is preserved on failure', () => {
   it('retains its request key after a lost response and sends the updated consent on retry', async () => {
-    setAdvertisingConsent(true);
-    writeAdvertisingAttribution('?gclid=synthetic-contact-click', '/contact');
+    rememberEntry('?gclid=synthetic-contact-click', '/contact');
+    setConsentRecord(saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all'));
     const sendRequest = vi.fn().mockRejectedValueOnce(new TypeError('Response lost')).mockResolvedValueOnce({
       ok: true, json: async () => ({ ok: true, replayed: true, enquiryId: 'ae21325d-e86d-46dd-87bd-050b7b5b8e19' }),
     });
@@ -86,7 +89,8 @@ describe('Contact form — entered information is preserved on failure', () => {
     await user.type(screen.getByLabelText(/message/i), 'Please quote one room.');
     await user.click(submit());
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    setAdvertisingConsent(false);
+    // Clearing a choice in another tab must be observed without a storage event.
+    localStorage.removeItem(CONSENT_STORAGE_KEY);
     await user.click(submit());
     expect(await screen.findByRole('heading', { name: 'Enquiry received' })).toBeInTheDocument();
     expect(sendRequest).toHaveBeenCalledTimes(2);
@@ -115,13 +119,11 @@ describe('Contact form — entered information is preserved on failure', () => {
 });
 
 describe('Contact details', () => {
-  it('states that Queensway is a registered office with no walk-ins', () => {
+  it('describes the mobile service without publishing an office or inviting walk-ins', () => {
     const { container } = render(<Contact />);
     const text = container.textContent ?? '';
-
-    expect(text).toMatch(/registered office/i);
-    expect(text).toMatch(/no walk-ins/i);
-    expect(text).toMatch(/23-25 Queensway/);
+    expect(text).toMatch(/your property in East and North London by appointment/i);
+    expect(text).not.toMatch(/registered office/i);
   });
 
   it('shows the confirmed Sunday hours', () => {

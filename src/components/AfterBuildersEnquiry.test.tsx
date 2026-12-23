@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AfterBuildersEnquiry from './AfterBuildersEnquiry';
-import { getAttribution } from '../lib/attribution';
+import { getBookingAttribution } from '../lib/attribution';
 import { trackContactFormSubmitted } from '../lib/analytics';
 import { AFTER_BUILDERS_DRAFT_KEY, AFTER_BUILDERS_SUBMISSION_SCOPE, clearAfterBuildersDraft } from '../lib/afterBuildersEnquiry';
 import { clearSubmissionIdentity } from '../lib/submissionIdentity';
 
 vi.mock('../lib/analytics', () => ({ trackContactFormSubmitted: vi.fn() }));
-vi.mock('../lib/attribution', () => ({ getAttribution: vi.fn(() => ({ first_source: 'direct', last_source: 'direct', gclid: null })) }));
+vi.mock('../lib/attribution', () => ({ getBookingAttribution: vi.fn(() => ({ first_source: 'direct', last_source: 'direct', gclid: null })) }));
 const ENQUIRY_ID = 'd725dfd7-cc50-49cc-bb2e-ce2efcff38fa';
 const accepted = () => ({ ok: true, json: async () => ({ ok: true, enquiryId: ENQUIRY_ID }) });
 beforeEach(() => { clearAfterBuildersDraft(); clearSubmissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE); vi.clearAllMocks(); vi.stubGlobal('fetch', vi.fn().mockResolvedValue(accepted())); });
@@ -132,7 +132,7 @@ describe('AfterBuildersEnquiry', () => {
     await user.click(screen.getByRole('button', { name: 'Send my enquiry' }));
     await screen.findByRole('heading', { name: 'Your enquiry is saved' });
     expect(bodies()[0].requestKey).toBe(bodies()[1].requestKey);
-    expect(getAttribution).toHaveBeenCalledTimes(2);
+    expect(getBookingAttribution).toHaveBeenCalledTimes(2);
     expect(trackContactFormSubmitted).toHaveBeenCalledTimes(1);
   });
 
@@ -143,7 +143,7 @@ describe('AfterBuildersEnquiry', () => {
       gclid: null, gbraid: null, wbraid: null, offer_code: null, discount_percent: null,
       measurement_consent: { advertising: false, version: 'test-version', recorded_at: '2026-10-14T09:05:00Z' },
     };
-    vi.mocked(getAttribution)
+    vi.mocked(getBookingAttribution)
       .mockReturnValueOnce({ ...denied, first_source: 'google-ads', gclid: 'test-consented-click', measurement_consent: { ...denied.measurement_consent, advertising: true } })
       .mockReturnValueOnce(denied);
     vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce(accepted()));
@@ -194,6 +194,45 @@ describe('AfterBuildersEnquiry', () => {
     await user.clear(screen.getByLabelText(/postcode \(if known\)/i)); await user.type(screen.getByLabelText(/postcode \(if known\)/i), 'E17');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByRole('heading', { name: 'What would you like cleaned?' })).toHaveFocus();
+  });
+
+  it('opens the right step from every review card and returns directly without sending or clearing details', async () => {
+    const user = userEvent.setup();
+    render(<AfterBuildersEnquiry />);
+    await openReview(user);
+    await contactDetails(user);
+    const edits = [
+      ['your project', 'Tell us about the property'],
+      ['core cleaning to confirm in your quote', 'What would you like cleaned?'],
+      ['optional services requested', 'What would you like cleaned?'],
+      ['condition and finishes', 'What would you like cleaned?'],
+      ['timing, access and photos', 'Plan the visit and photos'],
+    ];
+    for (const [section, title] of edits) {
+      await user.click(screen.getByRole('button', { name: 'Edit ' + section }));
+      expect(screen.getByRole('heading', { name: title })).toHaveFocus();
+      await user.click(screen.getByRole('button', { name: 'Return to review' }));
+      expect(screen.getByRole('heading', { name: 'Check your enquiry' })).toHaveFocus();
+      expect(screen.getByLabelText(/your name/i)).toHaveValue('VVE TEST');
+      expect(screen.getByLabelText(/email address/i)).toHaveValue('test@example.com');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('validates changed details on the direct return to review', async () => {
+    const user = userEvent.setup();
+    render(<AfterBuildersEnquiry />);
+    await openReview(user);
+    await user.click(screen.getByRole('button', { name: 'Edit your project' }));
+    const postcode = screen.getByLabelText(/Postcode \(if known\)/);
+    await user.type(postcode, '?!');
+    await user.click(screen.getByRole('button', { name: 'Return to review' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Check the postcode');
+    await user.clear(postcode);
+    await user.type(postcode, 'E17');
+    await user.click(screen.getByRole('button', { name: 'Return to review' }));
+    expect(screen.getByText('Postcode: E17')).toBeVisible();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('keeps selections and contact details when editing from review, and removes deselected quantities', async () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, MessageCircle } from 'lucide-react';
 import { buildersWhatsAppLink } from '../data/afterBuildersContent';
 import { CONDITIONAL_DEPOSIT_NOTE } from '../data/businessPolicy';
-import { getAttribution } from '../lib/attribution';
+import { getBookingAttribution } from '../lib/attribution';
 import { ENQUIRY_DATE_ERROR, isValidOptionalVisitDate, todayLondonIsoDate } from '../../shared/bookingRequestValidation.js';
 import { useScheduleClock } from '../hooks/useScheduleClock';
 import { trackContactFormSubmitted } from '../lib/analytics';
@@ -30,6 +30,7 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
   const scheduleClock = useScheduleClock();
   const [restored, setRestored] = useState(false);
   const [step, setStep] = useState(0);
+  const [editingReview, setEditingReview] = useState(false);
   const [furthestStep, setFurthestStep] = useState(0);
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [phone, setPhone] = useState('');
   const [honeypot, setHoneypot] = useState('');
@@ -84,14 +85,15 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
     if (next > 2 && !isValidOptionalVisitDate(state.preferredDate)) return invalid(2, 'preferredDate', ENQUIRY_DATE_ERROR);
     return true;
   };
-  const goTo = (next: number) => {
+  const goTo = (next: number, editing = false) => {
     if (next > step && !validateThrough(next)) return;
+    setEditingReview(editing);
     setError(''); setInvalidField(''); setStep(next); setFurthestStep(current => Math.max(current, next));
   };
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (inFlight.current || honeypot) return;
-    if (step < 3) { goTo(step + 1); return; }
+    if (step < 3) { goTo(editingReview ? 3 : step + 1); return; }
     if (!validateThrough(3)) return;
     if (name.trim().length < 2) { setInvalidField('name'); setError('Please enter your name (at least two characters).'); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setInvalidField('email'); setError('Please enter a valid email address so we can reply.'); return; }
@@ -105,7 +107,7 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
       // Consent may change between attempts. Keep the retry identity tied to
       // the enquiry itself, then read current consent immediately before sending.
       const requestKey = await submissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE, content);
-      const payload = { ...content, preferredDate: state.preferredDate, attribution: getAttribution() };
+      const payload = { ...content, preferredDate: state.preferredDate, attribution: getBookingAttribution() };
       const response = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, requestKey }), signal: controller.signal });
       const result = await response.json().catch(() => ({}));
       if (response.ok && result.ok === true) {
@@ -157,7 +159,7 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
           <div className="builders-enquiry-note"><h4>Photos can come later</h4><p>A view of each affected room and close-ups of residue will help. Please leave people and personal documents out. Photos are not uploaded by this form.</p>{whatsapp}<p className="builders-enquiry-privacy">Opening WhatsApp does not submit this enquiry. Return here when you are ready to send it.</p></div>
         </>}
         {step === 3 && <>
-          <div className="builders-enquiry-review">{afterBuildersEnquirySections(state).map((section, index) => <article key={section.title}><h4>{section.title}</h4><ul>{section.lines.map(line => <li key={line}>{line}</li>)}</ul><button type="button" onClick={() => goTo(index === 0 ? 0 : index === 4 ? 2 : 1)} aria-label={`Edit ${section.title.toLowerCase()}`}>Edit</button></article>)}</div>
+          <div className="builders-enquiry-review">{afterBuildersEnquirySections(state).map(section => <article key={section.title}><h4>{section.title}</h4><ul>{section.lines.map(line => <li key={line}>{line}</li>)}</ul><button type="button" onClick={() => goTo(section.editStep, true)} aria-label={`Edit ${section.title.toLowerCase()}`}>Edit</button></article>)}</div>
           <div className="builders-enquiry-grid builders-enquiry-select-grid"><label className="builders-enquiry-field">Your name *<input name="name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} maxLength={150} required aria-invalid={invalidField === 'name'} aria-describedby={invalidField === 'name' ? 'builders-enquiry-error' : undefined} /></label><label className="builders-enquiry-field">Email address *<input name="email" autoComplete="email" type="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={254} required aria-invalid={invalidField === 'email'} aria-describedby={invalidField === 'email' ? 'builders-enquiry-error' : undefined} /></label></div>
           <label className="builders-enquiry-field">Phone number (optional)<input name="phone" autoComplete="tel" type="tel" value={phone} onChange={event => setPhone(event.target.value)} maxLength={40} /><small>For discussing this enquiry; no marketing subscription.</small></label>
           <div className="builders-enquiry-note"><strong>No payment to send your enquiry.</strong><p>We’ll assess the job and agree the cleaning list, final price, access costs and time with you. {CONDITIONAL_DEPOSIT_NOTE}</p></div>
@@ -165,7 +167,7 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
         </>}
       </fieldset>
       {error && <div id="builders-enquiry-error" className="builders-enquiry-error" role="alert" tabIndex={-1} ref={errorPanel}>{error}</div>}
-      <div className="builders-enquiry-actions">{step > 0 && <button type="button" className="builders-enquiry-back" disabled={loading} onClick={() => goTo(step - 1)}>Back</button>}<button type="submit" className="builders-enquiry-primary" disabled={loading}>{loading ? 'Sending your enquiry…' : step === 3 ? 'Send my enquiry' : step === 2 ? 'Review my enquiry' : 'Continue'}{!loading && <ArrowRight size={18} aria-hidden="true" />}</button></div>
+      <div className="builders-enquiry-actions">{step > 0 && <button type="button" className="builders-enquiry-back" disabled={loading} onClick={() => goTo(step - 1)}>Back</button>}<button type="submit" className="builders-enquiry-primary" disabled={loading}>{loading ? 'Sending your enquiry…' : step === 3 ? 'Send my enquiry' : editingReview ? 'Return to review' : step === 2 ? 'Review my enquiry' : 'Continue'}{!loading && <ArrowRight size={18} aria-hidden="true" />}</button></div>
       <p className="builders-enquiry-privacy">Only cleaning choices are saved on this device when storage is available. Contact details, postcode, dates and notes are not saved. Nothing is sent to us before you submit.</p>
       {step !== 2 && whatsapp}
     </form>
