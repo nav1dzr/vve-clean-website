@@ -93,6 +93,30 @@ await check('The receipt retains the invoice number and keeps the internal booki
   assert.equal(link.source_payment_external_id,x.source);
   assert.equal(link.invoice_payment_id,result.paymentId);
 });
+await check('Customer PDF text includes public numbers and zero due, without operator notes or ledger IDs', async () => {
+  const { generateInvoicePdfBuffer, generateReceiptPdfBuffer } = await import('../admin/api/_lib/invoicePdf.js');
+  const { extractPdfText } = await import('../admin/tests/api/_lib/pdfTextExtract.js');
+  const settings = { tradingName: 'Synthetic supplier', currencySymbol: '£' };
+  const x = await fixture();
+  const result = await apply(x);
+  const invoice = await json('select to_jsonb(i) from invoices i where id=' + lit(x.invoice));
+  const items = await json('select jsonb_agg(i) from invoice_items i where invoice_id=' + lit(x.invoice));
+  const receipt = await json('select to_jsonb(r) from receipts r where id=' + lit(result.receiptId));
+  const invoiceText = extractPdfText(await generateInvoicePdfBuffer(invoice, items, settings));
+  const receiptText = extractPdfText(await generateReceiptPdfBuffer({
+    ...receipt, deposit_applied: invoice.deposit_applied, service_items: items,
+  }, settings));
+  for (const text of [invoiceText, receiptText]) {
+    assert.ok(text.includes(invoice.invoice_number));
+    for (const internal of [x.source, x.booking, x.invoice, x.operation, x.reason, admin,
+      result.paymentId, result.receiptId, result.allocationId, 'fixture-balance:']) {
+      assert.equal(text.includes(internal), false);
+    }
+  }
+  assert.ok(receiptText.includes(receipt.receipt_number));
+  assert.match(receiptText, /Final balance:\s*£0\.00/);
+  assert.doesNotMatch(receiptText, /Payment Reference/i);
+});
 await check('Identical retries, including a lost response, return the same allocation/payment/receipt',async()=>{
   const x=await fixture();const first=await apply(x),replay=await apply(x);
   assert.equal(replay.replayed,true);for(const key of ['allocationId','paymentId','receiptId'])assert.equal(replay[key],first[key]);
@@ -130,6 +154,70 @@ await check('Partial source payments are held and create no credit or receipt',a
   const x=await fixture();
   await sql("update booking_journey_payments set amount_pence=6000 where external_id="+lit(x.source)+";update booking_journeys set paid_pence=9000 where booking_id="+lit(x.booking));
   await assert.rejects(()=>apply(x),/allocation_source_invalid/);const s=await state(x);assert.equal(s.invoice.due,120);assert.equal(s.payments,0);assert.equal(s.receipts,0);
+});
+await check('Two split balance sources totalling the exact amount still require review', async () => {
+  const x = await fixture();
+  await sql("update booking_journey_payments set amount_pence=4000 where external_id=" + lit(x.source) +
+    ";insert into booking_journey_payments(external_id,booking_id,kind,amount_pence,currency) values(" +
+    lit('second:' + x.booking) + "," + lit(x.booking) + ",'manual_balance',8000,'gbp')");
+  const before = await state(x);
+  for (const source of [x.source, 'second:' + x.booking]) {
+    await assert.rejects(() => apply(x, { source }), /allocation_multiple_balance_payments/);
+  }
+  assert.deepEqual(await state(x), before);
+});
+await check('Ordinary bank entry correction keeps the audit trail and split invoice totals reconcile', async () => {
+  // This invoice has no booking or prior booking funds.
+  const id = randomUUID();
+  await sql("insert into invoices(id,customer_name,customer_email,subtotal,total,amount_due) values(" +
+    lit(id) + ",'Synthetic fixture','fixture@example.invalid',120,120,120);" +
+    "insert into invoice_items(invoice_id,description,quantity,unit_price,line_total) values(" +
+    lit(id) + ",'Synthetic clean',1,120,120);" +
+    "select invoice_financial_mutation('issue'," + lit(id) +
+    ",jsonb_build_object('expected_updated_at',(select updated_at from invoices where id=" + lit(id) +
+    "),'business_snapshot','{}'::jsonb,'payment_instructions_snapshot','{}'::jsonb)," + lit(admin) + ")");
+  const mutate = (action, input) => json("select invoice_financial_mutation(" + lit(action) + "," +
+    lit(id) + "," + lit(JSON.stringify(input)) + "::jsonb," + lit(admin) + ")");
+  const paymentDate = await json('select to_jsonb(current_date)');
+  const bank = amount => ({ operation_id: randomUUID(), method: 'bank_transfer', amount, payment_date: paymentDate });
+  const wrong = bank(35);
+  const first = await mutate('record_payment', wrong);
+  assert.equal(first.invoice.amount_due, 85);
+  const reversal = { payment_id: first.paymentId, reason: 'Synthetic incorrect amount' };
+  const corrected = await mutate('reverse_payment', reversal);
+  assert.equal(corrected.invoice.amount_due, 120);
+  assert.equal((await mutate('reverse_payment', reversal)).replayed, true);
+  await assert.rejects(() => mutate('record_payment', wrong), /reversed/);
+  const part = bank(40);
+  const partial = await mutate('record_payment', part);
+  assert.equal(partial.invoice.payment_status, 'partially_paid');
+  assert.equal(partial.invoice.amount_due, 80);
+  assert.equal((await mutate('record_payment', part)).replayed, true);
+  await assert.rejects(() => mutate('record_payment', bank(80.01)), /exceeds/);
+  const paid = await mutate('record_payment', bank(80));
+  assert.equal(paid.invoice.amount_paid, 120);
+  assert.equal(paid.invoice.amount_due, 0);
+  assert.equal(paid.invoice.payment_status, 'paid');
+  const history = await json("select jsonb_build_object('rows',count(*),'active',count(*) filter(where reversed_at is null)," +
+    "'reversedBy',max(reversed_by_admin_id::text),'reason',max(reversal_reason)) from invoice_payments where invoice_id=" + lit(id));
+  assert.deepEqual(history, { rows: 3, active: 2, reversedBy: admin, reason: reversal.reason });
+  assert.equal(await json("select count(*) from invoice_events where event_type='payment_reversed' and document_id=" + lit(id)), 1);
+});
+await check('A refund after allocation leaves the issued credit intact and blocks a second allocation', async () => {
+  const x = await fixture();
+  const original = await apply(x);
+  const before = await state(x);
+  // Model the persisted refund state without calling a payment provider.
+  await sql("insert into booking_journey_payments(external_id,booking_id,kind,amount_pence,currency) values(" +
+    lit('refund:' + x.booking) + "," + lit(x.booking) + ",'refund',-1500,'gbp');" +
+    "update booking_journeys set state='payment_review',revision=revision+1,refunded_pence=1500 where booking_id=" + lit(x.booking));
+  const snapshot = await json("select booking_invoice_allocation_snapshot(" + lit(x.invoice) + "," + lit(admin) + ")");
+  assert.equal(snapshot.journey.refunded_pence, 1500);
+  assert.equal(snapshot.payments.reduce((sum, row) => sum + row.amount_pence, 0), 13500);
+  assert.equal(snapshot.allocations.length, 1);
+  await assert.rejects(() => apply(x, { operation: randomUUID() }), /allocation_completed_booking_required/);
+  assert.equal((await apply(x)).receiptId, original.receiptId);
+  assert.deepEqual(await state(x), before);
 });
 await check('Stale invoice or booking versions make no credit',async()=>{
   const x=await fixture();await assert.rejects(()=>apply(x,{revision:6}),/allocation_stale/);
