@@ -32,6 +32,7 @@ describe('shared Google rating recovery', () => {
     await act(async () => {});
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][1].credentials).toBe('omit');
+    expect(fetch.mock.calls[0][1].cache).toBe('no-store');
     expect(a.result.current).toEqual({ ...fresh, live: false });
     expect(b.result.current).toEqual(a.result.current);
     a.unmount(); b.unmount();
@@ -78,8 +79,30 @@ describe('shared Google rating recovery', () => {
     const { useGoogleRating } = await import('./useGoogleRating');
     const a = renderHook(useGoogleRating);
     await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(a.result.current).toBeNull();
     a.unmount(); renderHook(useGoogleRating);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([403, 429])('stays neutral and does not repeatedly call a restricted provider (%i)', async status => {
+    const fetch = vi.fn().mockResolvedValue({ ...reply(null, false), status });
+    vi.stubGlobal('fetch', fetch);
+    const { useGoogleRating } = await import('./useGoogleRating');
+    const badge = renderHook(useGoogleRating);
+    await act(async () => {});
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(badge.result.current).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the response against server time on a device with the wrong clock', async () => {
+    vi.setSystemTime(new Date('2025-01-01T00:00:00Z'));
+    const headers = new Headers({ Date: new Date(fresh.verifiedOn).toUTCString() });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ...reply(fresh), headers }));
+    const { useGoogleRating } = await import('./useGoogleRating');
+    const badge = renderHook(useGoogleRating);
+    await act(async () => {});
+    expect(badge.result.current?.count).toBe(fresh.count);
   });
 
   it('pauses the cooldown when there are no badges and resumes without an immediate retry storm', async () => {
@@ -140,7 +163,8 @@ describe('shared Google rating recovery', () => {
 
   it.each([
     { ...fresh, value: 7 }, { ...fresh, value: NaN }, { ...fresh, count: 1.5 }, { ...fresh, verifiedOn: 'not-a-date' },
-    { ...fresh, verifiedOn: '2030-01-01' },
+    { ...fresh, verifiedOn: '2030-01-01' }, { ...fresh, verifiedOn: '2026-09-01T12:00:00Z' },
+    { ...fresh, live: false }, { ...fresh, live: undefined }, { ...fresh, count: Number.MAX_SAFE_INTEGER + 1 },
   ])('never displays an invalid API snapshot: %j', async invalid => {
     const fetch = vi.fn().mockResolvedValue(reply(invalid));
     vi.stubGlobal('fetch', fetch);

@@ -28,6 +28,13 @@ describe('shared Google aggregate endpoint', () => {
     const res = response(); await handler({ method: 'GET' }, res);
     expect(res.writeHead.mock.calls[0][0]).toBe(503); expect(JSON.parse(res.end.mock.calls[0][0])).toEqual({ rating: null });
   });
+  it.each([403, 429])('lets the client stop on a %i without exposing provider details', async status => {
+    vi.stubEnv('GOOGLE_RATING_ENABLED', 'true'); vi.stubEnv('GOOGLE_PLACES_API_KEY', 'test-key'); vi.stubEnv('GOOGLE_PLACES_PLACE_ID', 'ChIJtestplace123');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({ error: 'private detail' }) }));
+    const res = response(); await handler({ method: 'GET' }, res);
+    expect(res.writeHead).toHaveBeenCalledWith(status, expect.objectContaining({ 'Cache-Control': 'no-store' }));
+    expect(JSON.parse(res.end.mock.calls[0][0])).toEqual({ rating: null });
+  });
   it('does not expose credentials or provider errors and prevents caching', async () => {
     vi.stubEnv('GOOGLE_RATING_ENABLED', 'true'); vi.stubEnv('GOOGLE_PLACES_API_KEY', 'private-test-key'); vi.stubEnv('GOOGLE_PLACES_PLACE_ID', 'ChIJtestplace123');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('private-test-key provider error')));

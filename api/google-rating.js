@@ -16,13 +16,15 @@ export default async function handler(req, res) {
       headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'rating,userRatingCount,attributions' },
       cache: 'no-store', signal: AbortSignal.timeout(5000),
     });
+    // Quota and access errors should not trigger another billable lookup.
+    if (response.status === 429 || response.status === 403) return send(response.status, { rating: null });
     if (!response.ok) return send(503, { rating: null });
     const data = await response.json();
     if (!data || typeof data.rating !== 'number' || !Number.isFinite(data.rating) || data.rating < 1 || data.rating > 5
       || !Number.isSafeInteger(data.userRatingCount) || data.userRatingCount < 1) return send(503, { rating: null });
     // This compact integration supports Google's own aggregate. If additional
-    // provider credits are required, keep the dated fallback instead of dropping
-    // those credits. Supporting third-party content needs an attributed layout.
+    // provider credits are required, retain the link-only fallback. Supporting
+    // third-party content needs an attributed layout.
     if (data.attributions !== undefined && (!Array.isArray(data.attributions) || data.attributions.length > 0)) return send(503, { rating: null });
     return send(200, { rating: { value: data.rating, count: data.userRatingCount, verifiedOn: new Date().toISOString(), live: true } });
   } catch { return send(503, { rating: null }); }

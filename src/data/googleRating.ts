@@ -1,5 +1,5 @@
-// Shared checked Google rating. Public profile observed 26 October 2026: 4.9, 32 reviews.
-// Runtime badges can refresh through the official Places API; never label a snapshot as live.
+// No build-time number. Only a verified response from the rating endpoint
+// can put a score, count or aggregate star on the public site.
 export interface VerifiedGoogleRating {
   /** The star rating shown on the live Google Business Profile. */
   value: number;
@@ -10,21 +10,11 @@ export interface VerifiedGoogleRating {
 }
 
 /**
- * The only place a rating may be entered.
- *
- * Returns `null` while unverified, which means: make no numeric claim anywhere.
- * This must only ever be set from the live Google Business Profile. Do not
- * estimate it, do not carry a number over from marketing material, and do not
- * restore the old hardcoded 5.0.
- *
- * Written as a function rather than a bare `const rating = null` so TypeScript
- * keeps the declared union type. A const initialised to a literal `null` gets
- * narrowed to `null`, which makes every "if verified" branch below unreachable
- * (`Property 'value' does not exist on type 'never'`) and would silently delete
- * the code that restores the number once it is verified.
+ * Server-rendered pages and unavailable integrations share a neutral link.
+ * Never embed an old Google aggregate in a build or use it as test data.
  */
 function readVerifiedRating(): VerifiedGoogleRating | null {
-  return { value: 4.9, count: 32, verifiedOn: '2026-10-26' };
+  return null;
 }
 
 export const VERIFIED_GOOGLE_RATING: VerifiedGoogleRating | null = readVerifiedRating();
