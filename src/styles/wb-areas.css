@@ -1,0 +1,26 @@
+/* A covered page without its own verified review opens with a postcode check. */
+.wbs-open--area .wbs-open__text { min-width: 0; }
+@media (max-width: 399px) {
+  .wbs-open--area #wba-title { font-size: clamp(32px, 12.4vw, 48px); }
+}
+.wb .wba-check--intro {
+  margin-top: 0;
+  padding: clamp(18px, 3.5vw, 32px);
+}
+.wb .wba-check-title {
+  font: 800 clamp(26px, 3.2vw, 42px)/1.04 var(--wb-disp);
+  text-transform: uppercase;
+  margin: 0 0 20px;
+  text-wrap: balance;
+}
+.wb .wba-check .wb-btn { white-space: normal; line-height: 1.15; }
+.wb .wba-check .wb-pc__row input, .wb .wba-check, .wb .wba-field { min-width: 0; }
+.wb .wba-check :is(input, select) { max-width: 100%; }
+.wb .wba-check .wb-pc output:empty { min-height: 0; margin: 0; }
+.wb .wba-check .wb-pc__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.wb .wba-services article .wb-btn { margin-top: auto; }
+.wb .wba-services article p:last-of-type { padding-bottom: 18px; }
+.wb .wba-check[id] { scroll-margin-top: 100px; }
+@media (max-width: 380px) {
+  .wb .wba-check .wb-pc__row { grid-template-columns: minmax(0, 1fr); }
+}

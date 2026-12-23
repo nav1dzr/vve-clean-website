@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BookingProvider } from '../context/BookingContext';
 import LazyVideo from '../components/media/LazyVideo';
-import RecentJobsByArea, { collectAreaJobs } from '../components/gallery/RecentJobsByArea';
+import RecentJobsByArea from '../components/gallery/RecentJobsByArea';
 import { WbDock, WbFooter, WbHeader, WbLink, WbPage, WB_PHONE_DISPLAY, WB_PHONE_HREF } from '../components/workbehind/WbChrome';
 import { FullPostcodeCheck, OutwardPostcodeCheck } from '../components/workbehind/PostcodeChecks';
 import { AREAS, type AreaInfo } from '../data/areas';
@@ -13,13 +13,13 @@ import { matchesNamedArea } from '../lib/areaMatch';
 import { useResolvedWebsiteMedia } from '../lib/websiteMediaPositions';
 import { CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, EOT_BASE_PRICES_P, MOVEIN_BASE_PRICES_P, penceToDisplay as gbp } from '../data/pricing';
 import '../styles/wb-services.css';
+import '../styles/wb-areas.css';
 
 // The shared /cleaning-{slug} template in "The Work Behind" design. Coverage,
 // indexing and canonical links are unchanged (areas.ts, routeMetadata.ts).
-// Covered areas lead to service selection; an area outside the published
+// Covered areas lead directly to the calculator. An area outside the published
 // list (Highgate today) asks for the full postcode first. Local reviews and
-// job photos appear only when the existing records match the area name
-// (matchesNamedArea / areaHasRealProof), never by postcode alone.
+// job photos require explicit neighbourhood proof, never a postcode alone.
 
 const SERVICES = [
   { title: 'End of tenancy', price: `Complete from ${gbp(EOT_BASE_PRICES_P.studio)}`, scope: 'Studio flat with one bathroom', detail: 'A full move-out clean, oven included. Tailored is available if you only need selected tasks.', to: '/end-of-tenancy-cleaning-london#quote' },
@@ -30,8 +30,6 @@ const SERVICES = [
 export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
   const covered = area.coverageConfirmed !== false;
   const review = REVIEWS.find(item => matchesNamedArea(item.location, area.name));
-  // Review proof sits in the opening; this section is only for tagged job photos and job notes.
-  const showJobs = covered && ((area.jobNotes ?? []).length > 0 || collectAreaJobs(area.name).length > 0);
   const videos = useResolvedWebsiteMedia(getAreaShowcaseVideos(area.slug).map(video => ({ ...video, type: 'video' as const })));
   const nearby = AREAS.filter(entry => entry.coverageConfirmed !== false && area.neighbourAreas.includes(entry.name));
   const faqs = buildAreaFaqs(area);
@@ -42,7 +40,7 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
     <BookingProvider>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: buildAreaSchema(area) }} />
       <WbPage>
-        <WbHeader ctaHref={covered ? '#area-services' : '#postcode'} ctaLabel={covered ? 'Choose my service' : 'Check my postcode'} />
+        <WbHeader ctaHref={covered ? '/#quote' : '#postcode'} ctaLabel={covered ? 'Get my price' : 'Check my postcode'} />
         <main id="main-content">
           <section className="wbs-open wbs-open--area" aria-labelledby="wba-title">
             <div className="wb-w wbs-open__grid">
@@ -50,10 +48,10 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
                 {covered ? (
                   <>
                     <h1 id="wba-title" className="wbo-h1"><span className="wbo-kick">East and North London</span> Cleaning in {area.name}.</h1>
-                    <p className="wbs-open__sub">Carpets, sofas or a full move-out clean in {postcodes}. Choose your service to see the price and request a date.</p>
+                    <p className="wbs-open__sub">Choose your rooms or furniture and see the price as you go. Send your request without paying.</p>
                     <ul className="wba-codes" aria-label={`${area.name} postcode districts we cover`}>{area.postcodes.map(code => <li key={code}>{code}</li>)}</ul>
                     <div className="wb-acts">
-                      <WbLink className="wb-btn" href="#area-services">Choose my service</WbLink>
+                      <WbLink className="wb-btn" href="/#quote">Get my price</WbLink>
                       <a className="wb-btn wb-btn--line wba-line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location="area_hero_whatsapp">Ask on WhatsApp</a>
                     </div>
                   </>
@@ -65,14 +63,19 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
                 )}
               </div>
               {covered ? (
-                review && (
+                review ? (
                   <blockquote className="wba-quote">
                     <p>“{review.text}”</p>
                     <cite>{review.name}, {review.location}. Google review{/\d{4}/.test(review.date) ? `, ${review.date}` : ''}</cite>
                   </blockquote>
+                ) : (
+                  <div className="wba-check wba-check--intro" id="postcode">
+                    <p className="wba-check-title">Planning a visit in {postcodes}?</p>
+                    <OutwardPostcodeCheck key={area.slug} areaName={area.name} />
+                  </div>
                 )
               ) : (
-                <FullPostcodeCheck areaName={area.name} />
+                <FullPostcodeCheck key={area.slug} areaName={area.name} />
               )}
             </div>
           </section>
@@ -88,28 +91,22 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
                       <h3>{service.title}</h3>
                       <p className="wb-price"><b>{service.price}</b><span>{service.scope}</span></p>
                       <p>{service.detail}</p>
-                      <Link className="wb-btn" to={service.to}>Get my price</Link>
+                      <Link className="wb-btn" to={service.to} aria-label={`Get my price for ${service.title.toLowerCase()}`}>Get my price</Link>
                     </article>
                   ))}
                 </div>
                 <p className="wba-more">
-                  <Link className="wb-link" to="/move-in-cleaning-london">Move-in, from {gbp(MOVEIN_BASE_PRICES_P.studio)}</Link>
-                  <Link className="wb-link" to="/after-builders-cleaning-london">After builders</Link>
-                  <Link className="wb-link" to="/commercial">Commercial</Link>
+                  <Link className="wb-link" to="/move-in-cleaning-london#quote-start">Move-in, from {gbp(MOVEIN_BASE_PRICES_P.studio)}</Link>
+                  <Link className="wb-link" to="/after-builders-cleaning-london#builders-quote">After builders quote</Link>
+                  <Link className="wb-link" to="/contact?service=commercial#enquiry">Commercial enquiry</Link>
                 </p>
               </div>
             </section>
           )}
 
-          {showJobs && (
-            <section className="wb-sec wb-sec--mist" aria-labelledby="wba-proof">
-              <div className="wb-w">
-                <h2 className="wb-h2" id="wba-proof">Our work in {area.name}</h2>
-                {(area.jobNotes ?? []).length > 0 && <ul className="wb-list">{(area.jobNotes ?? []).map(note => <li key={note}>{note}</li>)}</ul>}
-                <div className="wb-legacy"><RecentJobsByArea areaName={area.name} /></div>
-              </div>
-            </section>
-          )}
+          {/* The first public job can arrive after hydration even when both
+              static manifests are empty. Let the child own the section. */}
+          {covered && <RecentJobsByArea key={area.slug} areaName={area.name} jobNotes={area.jobNotes} section />}
 
           {covered && videos.length > 0 && (
             <section className="wb-sec" aria-labelledby="wba-videos">
@@ -132,11 +129,12 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
             <div className="wb-w wbs-split">
               <div>
                 <h2 className="wb-h2" id="wba-visit">{covered ? `Planning a clean in ${area.name}` : `Once we have checked ${area.name}`}</h2>
-                <p className="wb-sub">Include the floor, lift or stair access, and where we can park with the equipment. For a move-out clean, tell us who will provide the keys. {covered ? 'We use the same published prices across our confirmed coverage area. ' : ''}Any parking or Congestion Charge is shown separately and agreed before the appointment.</p>
+                <p className="wb-sub">{area.planningNote}</p>
+                <p className="wb-sub">We’ll agree any parking costs or Congestion Charge with you separately before the appointment.</p>
                 <p className="wb-sub">{BOOKING_REQUEST_NOTE}</p>
               </div>
               <div>
-                {covered && <div className="wba-check"><OutwardPostcodeCheck areaName={area.name} /></div>}
+                {covered && review && <div className="wba-check" id="postcode"><OutwardPostcodeCheck key={area.slug} areaName={area.name} /></div>}
                 {nearby.length > 0 && (
                   <nav aria-label={`Covered areas near ${area.name}`} style={{ marginTop: 20 }}>
                     <p className="wbs-h3" style={{ color: '#fff' }}>Nearby areas we cover</p>
@@ -157,7 +155,7 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
         </main>
         <WbFooter />
         {covered
-          ? <WbDock quoteHref="#area-services" label="Choose my service" whatsappHref={whatsapp} />
+          ? <WbDock quoteHref="/#quote" whatsappHref={whatsapp} />
           : <WbDock quoteHref="#postcode" label="Check my postcode" whatsappHref={whatsapp} />}
       </WbPage>
     </BookingProvider>

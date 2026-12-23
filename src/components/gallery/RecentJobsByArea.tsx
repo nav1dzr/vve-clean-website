@@ -4,6 +4,7 @@ import { GALLERY_MEDIA, type GalleryItem, type GalleryVideoItem } from '../../da
 import { CARPET_RESULT_VIDEOS, CARPET_PROCESS_VIDEO, type CarpetVideo } from '../../data/carpetMedia';
 import { matchesNamedArea } from '../../lib/areaMatch';
 import { useResolvedWebsiteMedia } from '../../lib/websiteMediaPositions';
+import { useAreaGallery } from '../../lib/useAreaGallery';
 
 const DEFAULT_MEDIA: GalleryItem[] = Object.values(GALLERY_MEDIA).flat();
 const DEFAULT_CARPET_CLIPS: CarpetVideo[] = [
@@ -45,6 +46,8 @@ export function collectAreaJobs(
 
 export interface RecentJobsByAreaProps {
   areaName: string;
+  section?: boolean;
+  jobNotes?: string[];
 }
 
 /**
@@ -52,18 +55,16 @@ export interface RecentJobsByAreaProps {
  * nothing when there are none — this section must never show a placeholder
  * that implies a local job that hasn't actually happened.
  */
-export default function RecentJobsByArea({ areaName }: RecentJobsByAreaProps) {
+export default function RecentJobsByArea({ areaName, section, jobNotes = [] }: RecentJobsByAreaProps) {
   const resolved = useResolvedWebsiteMedia(DEFAULT_MEDIA);
+  const published = useAreaGallery(areaName);
   // A newly chosen job must not inherit the original photograph's location.
-  const items = collectAreaJobs(areaName, resolved, []);
-  if (items.length === 0) return null;
+  const items = [...published, ...collectAreaJobs(areaName, resolved, [])];
+  const notes = jobNotes.filter(note => note.trim());
+  if (!items.length && !notes.length) return null;
 
-  return (
-    <div className="mt-10">
-      <h3 className="font-display text-xl md:text-2xl font-bold text-navy-900 mb-4">
-        Recent jobs in {areaName}
-      </h3>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+  const gallery = items.length > 0 && (
+      <div className="grid gap-6 mt-6 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,310px),1fr))]">
         {items.map((item) => {
           if (item.type === 'before-after') {
             return <BeforeAfterTile key={item.id} entry={item} placeholderLabel={item.label} />;
@@ -78,6 +79,8 @@ export default function RecentJobsByArea({ areaName }: RecentJobsByAreaProps) {
             >
               <img
                 src={item.src}
+                srcSet={item.srcSet}
+                sizes={item.sizes}
                 alt={item.alt}
                 width={600}
                 height={450}
@@ -92,6 +95,22 @@ export default function RecentJobsByArea({ areaName }: RecentJobsByAreaProps) {
           );
         })}
       </div>
+  );
+  if (section) return (
+    <section className="wb-sec wb-sec--mist" aria-labelledby="wba-proof">
+      <div className="wb-w">
+        <h2 className="wb-h2" id="wba-proof">Our work in {areaName}</h2>
+        {notes.length > 0 && <ul className="wb-list">{notes.map(note => <li key={note}>{note}</li>)}</ul>}
+        {gallery && <div className="wb-legacy">{gallery}</div>}
+      </div>
+    </section>
+  );
+  return (
+    <div className="mt-10">
+      <h3 className="font-display text-xl md:text-2xl font-bold text-navy-900 mb-4">
+        Recent jobs in {areaName}
+      </h3>
+      {gallery}
     </div>
   );
 }
