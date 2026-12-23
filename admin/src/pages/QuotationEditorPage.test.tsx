@@ -118,7 +118,7 @@ describe('CRM quotations', () => {
 
   it('requires the staff member to select the accepted option before opening an invoice draft', async () => {
     const issued = { ...sample, status: 'sent', document: { ...doc, options: [doc.options[0], { ...doc.options[0], name: 'Option B' }] } };
-    fetchMock.mockResolvedValueOnce({ quotation: issued }).mockResolvedValueOnce({ quotation: { ...issued, status: 'accepted', acceptedOption: 1 } });
+    fetchMock.mockResolvedValueOnce({ quotation: issued }).mockResolvedValueOnce({ quotation: { ...issued, status: 'accepted', acceptedOption: 1, canCreateInvoice: true } });
     renderRoute('/quotations/q-1');
     fireEvent.click(await screen.findByRole('button', { name: 'Record acceptance' }));
     const dialog = within(screen.getByRole('dialog'));

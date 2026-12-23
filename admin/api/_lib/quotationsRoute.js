@@ -1,3 +1,4 @@
+import { quotationInvoice } from './quotationInvoice.js';
 import { verifyAdminRequest } from './adminAuth.js';
 import { corsHeaders } from './cors.js';
 import { getServiceClient } from './supabaseAdmin.js';
@@ -21,8 +22,11 @@ export async function quotationsHandler(req, res) {
   if (!db) return reply(503, { error: 'Quotation storage is unavailable.' });
   const params = new URL(req.url, 'https://admin.local').searchParams;
   const quotationId = params.get('id');
+  const invoice = params.get('invoice') === '1';
   try {
+    if (invoice && (!quotationId || !['GET', 'POST'].includes(req.method))) return reply(400, { error: 'Invalid quotation invoice request.' });
     if (req.method === 'GET') {
+      if (invoice) return reply(200, await quotationInvoice(db, quotationId, auth.admin.id));
       if (!quotationId && params.get('defaults') === '1') {
         return reply(200, await quotationDefaults(db, { bookingId: params.get('bookingId'), requestId: params.get('requestId') }));
       }
@@ -42,6 +46,7 @@ export async function quotationsHandler(req, res) {
       return reply(400, { error: 'Enter a valid quotation within the size limit.' });
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { error: 'Invalid quotation request.' });
+    if (invoice) return reply(200, await quotationInvoice(db, quotationId, auth.admin.id, body));
     if (req.method === 'PATCH') return reply(200, { quotation: await saveQuotation(db, quotationId, auth.admin.id, body) });
     if (quotationId) return reply(200, { quotation: await actOnQuotation(db, quotationId, auth.admin.id, body) });
     return reply(201, { quotation: await createQuotation(db, auth.admin.id, body) });

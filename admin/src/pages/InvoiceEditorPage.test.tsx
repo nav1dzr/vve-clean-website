@@ -66,8 +66,8 @@ describe('InvoiceEditorPage', () => {
   });
 
   it('opens an editable invoice using only the accepted option and its original prices', async () => {
-    authFetchMock.mockResolvedValue({ quotation: {
-      id: 'q-1', bookingId: null, bookingRef: null, reference: 'VVE-Q-0001', status: 'accepted', acceptedOption: 1,
+    authFetchMock.mockResolvedValue({ depositPence: 0, quotation: {
+      id: 'q-1', revision: 4, bookingId: null, bookingRef: null, reference: 'VVE-Q-0001', status: 'accepted', acceptedOption: 1,
       document: { customerName: 'Example Offices', customerEmail: 'accounts@example.invalid', address: 'Example House',
         terms: 'Payment within 30 days.', options: [
           { name: 'One floor', items: [{ description: 'Unused alternative', quantity: 1, unitPence: 900 }] },
@@ -75,12 +75,42 @@ describe('InvoiceEditorPage', () => {
         ] },
     } });
     renderEditor(['/invoices/new?quotationId=q-1']);
-    expect(await screen.findByDisplayValue('Meeting room upholstery')).toBeInTheDocument();
-    expect(screen.getByLabelText('Qty')).toHaveValue('2');
-    expect(screen.getByLabelText('Unit price (£)')).toHaveValue('125.25');
-    expect(screen.queryByDisplayValue('Unused alternative')).not.toBeInTheDocument();
+    expect(await screen.findByText('Meeting room upholstery')).toBeInTheDocument();
+    expect(screen.getByText(/2 × £125.25/)).toBeVisible();
+    expect(screen.queryByLabelText('Qty')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unused alternative')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Payment terms')).toHaveValue('Payment within 30 days.');
     expect(authFetchMock.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  });
+
+  it('prefills the verified deposit and only saves through the accepted quotation route', async () => {
+    const user = userEvent.setup();
+    authFetchMock.mockImplementation(async (url: string, options?: RequestInit) => {
+      if (options?.method === 'POST') return { id: 'draft-1' };
+      if (url.endsWith('?action=journey')) return { journey: {}, payments: [] };
+      return { depositPence: 3250, quotation: {
+        id: 'q-1', revision: 4, bookingId: 'b-1', bookingRef: 'TEST-ONLY', reference: 'Q-0001', status: 'accepted', acceptedOption: 0,
+        document: { customerName: 'Test Company', customerEmail: 'accounts@example.invalid', address: 'Test property',
+          options: [{ name: 'First', items: [{ description: 'Test service', quantity: 1, unitPence: 12525 }] }] },
+      } };
+    });
+    renderEditor(['/invoices/new?quotationId=q-1']);
+    expect(await screen.findByText('Test service')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Booking deposit received/)).toHaveAttribute('readonly');
+    expect(screen.getByLabelText(/Booking deposit received/)).toHaveValue(32.5);
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/invoices/draft-1', { replace: true }));
+    const submissions = authFetchMock.mock.calls.filter(([, options]) => options?.method === 'POST');
+    expect(submissions).toHaveLength(1);
+    expect(submissions[0][0]).toBe('/api/search?resource=quotations&id=q-1&invoice=1');
+    expect(JSON.parse(submissions[0][1].body)).toMatchObject({ depositApplied: 32.5, quotationRevision: 4, acceptedOption: 0, bookingId: 'b-1' });
+  });
+
+  it('reopens the existing invoice instead of offering another save', async () => {
+    authFetchMock.mockResolvedValue({ invoiceId: 'invoice-1' });
+    renderEditor(['/invoices/new?quotationId=q-1']);
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/invoices/invoice-1', { replace: true }));
+    expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument();
   });
 
   it('keeps the invoice editor closed until the customer’s choice is recorded', async () => {

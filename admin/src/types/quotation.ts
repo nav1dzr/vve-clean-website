@@ -35,6 +35,7 @@ export interface Quotation {
   createdAt: string;
   issuedAt: string | null;
   sentAt: string | null;
+  canCreateInvoice?: boolean;
   acceptedOption: number | null;
   revisedFromId: string | null;
 }

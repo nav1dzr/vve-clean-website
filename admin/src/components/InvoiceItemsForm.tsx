@@ -107,6 +107,7 @@ interface Props {
   submitting: boolean;
   error: string | null;
   recovery?: InvoiceRecoveryContext;
+  acceptedQuotation?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   submissionBlocked?: boolean;
   secondaryAction?: { label: string; onClick: () => void; disabled?: boolean };
@@ -148,7 +149,7 @@ function recoveryText(snapshot: InvoiceRecoverySnapshot): string {
 }
 
 export default function InvoiceItemsForm({
-  initial, onSubmit, submitLabel, submitting, error, secondaryAction, recovery, onDirtyChange, submissionBlocked = false,
+  initial, onSubmit, submitLabel, submitting, error, secondaryAction, recovery, onDirtyChange, submissionBlocked = false, acceptedQuotation = false,
 }: Props) {
   // Parents key this form by authenticated user, document and server version.
   // Recovery is read only after the current document has loaded and passed auth.
@@ -580,6 +581,19 @@ export default function InvoiceItemsForm({
         </div>
       </section>
 
+      {acceptedQuotation ? (
+        <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-navy-500">Accepted items</h2>
+          <ul className="mt-2 divide-y divide-silver-200">
+            {value.items.map(item => (
+              <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span className="min-w-0 break-words text-navy-950">{item.description}</span>
+                <span className="text-navy-700">{item.quantity} × {formatMoney(item.unitPrice)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
       <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-navy-500">Line items</h2>
@@ -670,6 +684,7 @@ export default function InvoiceItemsForm({
           ))}
         </div>
       </section>
+      )}
 
       <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-navy-500">Payment options</h2>
@@ -755,12 +770,14 @@ export default function InvoiceItemsForm({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label>
             <span className={labelClass}>Document discount (£)</span>
-            <input type="number" min="0" step="0.01" value={value.documentDiscount} onChange={(e) => setValue((v) => ({ ...v, documentDiscount: Number(e.target.value) }))} className={inputClass} />
+            <input type="number" min="0" step="0.01" readOnly={acceptedQuotation} value={value.documentDiscount} onChange={(e) => setValue((v) => ({ ...v, documentDiscount: Number(e.target.value) }))} className={inputClass} />
           </label>
           <label>
             <span className={labelClass}>Booking deposit received (£)</span>
-            <input type="number" inputMode="decimal" min="0" step="0.01" value={value.depositApplied} onChange={(e) => setValue((v) => ({ ...v, depositApplied: Number(e.target.value) }))} className={inputClass} />
-            <span className="mt-1 block text-xs leading-5 text-navy-500">Enter only a booking deposit you have verified was received. Leave this at £0 if no deposit was paid. For a full payment, record it after issuing or <a href="/receipts/new" className="font-medium text-sky-600 hover:text-sky-700">create a receipt</a>.</span>
+            <input type="number" inputMode="decimal" min="0" step="0.01" readOnly={acceptedQuotation} value={value.depositApplied} onChange={(e) => setValue((v) => ({ ...v, depositApplied: Number(e.target.value) }))} className={inputClass} />
+            {acceptedQuotation
+              ? <span className="mt-1 block text-xs leading-5 text-navy-500">Only verified deposits count. Payments are checked again when you save.</span>
+              : <span className="mt-1 block text-xs leading-5 text-navy-500">Enter only a booking deposit you have verified was received. Leave this at £0 if no deposit was paid. For a full payment, record it after issuing or <a href="/receipts/new" className="font-medium text-sky-600 hover:text-sky-700">create a receipt</a>.</span>}
           </label>
           <label className="sm:col-span-2">
             <span className={labelClass}>Payment terms</span>

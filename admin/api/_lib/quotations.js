@@ -82,6 +82,7 @@ function toQuotation(row) {
   return { id: row.id, reference: 'Q-' + String(row.serial_number).padStart(6, '0'), bookingId: row.booking_id, requestId: row.request_id,
     bookingRef: row.booking_ref, revisedFromId: row.revised_from_id, status: row.status, revision: row.revision, document: row.document,
     createdAt: row.created_at, updatedAt: row.updated_at, issuedAt: row.issued_at, sendAttemptedAt: row.send_attempted_at,
+    canCreateInvoice: row.status === 'accepted' && process.env.CRM_QUOTATION_INVOICES_ENABLED === 'true',
     sentAt: row.sent_at, acceptedAt: row.accepted_at, acceptedOption: row.accepted_option };
 }
 

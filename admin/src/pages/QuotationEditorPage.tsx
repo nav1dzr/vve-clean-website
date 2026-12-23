@@ -188,7 +188,7 @@ function Editor({ id, bookingId, requestId }: { id?: string; bookingId: string |
       {(status === 'send_uncertain' || status === 'sending') && <button className={secondary} disabled={busy || refreshNeeded} onClick={() => openDialog('confirm_delivery')}>Mark delivery verified</button>}
       {canAccept && <button className={secondary} disabled={busy || refreshNeeded} onClick={() => openDialog('record_acceptance')}>Record acceptance</button>}
       {canRevise && <button className={secondary} disabled={busy || refreshNeeded} onClick={() => openDialog('revise')}>Create revised draft</button>}
-      {status === 'accepted' && <Link className={primary} to={'/invoices/new?quotationId=' + id}>Open invoice draft</Link>}
+      {status === 'accepted' && record?.canCreateInvoice && <Link className={primary} to={'/invoices/new?quotationId=' + id}>Open invoice draft</Link>}
     </div>
     {pdfUrl && <div role="status" className="mt-3 flex flex-wrap items-center gap-4 rounded-xl border border-silver-300 bg-white px-4 py-2">
       <span className="text-sm font-semibold">{frozen ? 'Official PDF ready' : 'Draft PDF ready'}</span>
