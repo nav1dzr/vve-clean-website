@@ -1,7 +1,19 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { processDueBookingJourneys } from "../../api/_lib/bookingJourneyWorker.js";
 
-beforeEach(() => vi.stubEnv("GA4_BOOKING_MEASUREMENT_MODE", "disabled"));
+beforeEach(() => {
+  vi.stubEnv("GA4_BOOKING_MEASUREMENT_MODE", "disabled");
+  vi.stubEnv("BOOKING_CALENDAR_ENABLED", "");
+});
+function enableCalendar() {
+  vi.stubEnv("BOOKING_CALENDAR_ENABLED", "true");
+  vi.stubEnv("BOOKING_CALENDAR_SYNC_FROM", "2026-09-08T09:10:00Z");
+  vi.stubEnv("BOOKING_JOURNEY_MODE", "test");
+  vi.stubEnv("BOOKING_CALENDAR_ID", "");
+  vi.stubEnv("BOOKING_CALENDAR_TEST_ID", "test@group.calendar.google.com");
+  vi.stubEnv("BOOKING_CALENDAR_SERVICE_ACCOUNT_EMAIL", "test@example.invalid");
+  vi.stubEnv("BOOKING_CALENDAR_PRIVATE_KEY", "test-only");
+}
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 function workerDb(journeys, messages = []) {
@@ -29,6 +41,10 @@ function workerDb(journeys, messages = []) {
         },
         is(k, v) {
           filters.push((r) => r[k] === v);
+          return q;
+        },
+        gte(k, v) {
+          filters.push((r) => Date.parse(r[k]) >= Date.parse(v));
           return q;
         },
         gt(k, v) {
@@ -102,7 +118,7 @@ describe("bounded booking worker", () => {
     vi.stubEnv("GA4_MEASUREMENT_ID", "G-TEST1234");
     vi.stubEnv("GA4_API_SECRET", "test-only-placeholder");
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const db = workerDb([], [{ id: "pending-message", booking_id: "booking-1", status: "pending", attempts: 0, created_at: "2026-09-08T10:00:00Z" }]);
+    const db = workerDb([], [{ id: "pending-message", kind: "confirmation", booking_id: "booking-1", status: "pending", attempts: 0, created_at: "2026-09-08T10:00:00Z" }]);
     db.rpc.mockImplementation(async name => name === failedRpc
       ? { data: null, error: { message: "private database details", code: "PGRST202" } }
       : { data: [], error: null });
@@ -230,8 +246,10 @@ describe("bounded booking worker", () => {
   });
   it.each([
     ["false", ["legacy-email", "telegram"]],
-    ["true", Array.from({ length: 20 }, (_, i) => `calendar-${i}`)],
+    ["", ["legacy-email", "telegram"]],
+    ["true", ["legacy-email", "telegram", "calendar-10", "calendar-11", "calendar-12"]],
   ])("applies the retry limit to eligible messages when Calendar is %s", async (enabled, expected) => {
+    enableCalendar();
     vi.stubEnv("BOOKING_CALENDAR_ENABLED", enabled);
     const pending = { kind: "confirmation", status: "pending", attempts: 0 };
     const messages = [
@@ -248,6 +266,26 @@ describe("bounded booking worker", () => {
       perform: vi.fn(), deliver, now: new Date("2026-09-08T12:00:00Z"),
     });
     expect(deliver.mock.calls.map((call) => call[2])).toEqual(expected);
+  });
+
+  it("isolates a failed Calendar pass and does not expose the failure details", async () => {
+    enableCalendar();
+    const rows = ["calendar_sync", "confirmation"].map(kind => ({ id: kind, kind, booking_id: "b1",
+      payload: { channel: kind === "calendar_sync" ? "calendar" : "email" },
+      status: "pending", attempts: 0, created_at: "2026-09-08T11:00:00Z" }));
+    const calls = [];
+    const result = await processDueBookingJourneys(workerDb([], rows), {
+      deliver: async (_db, _id, message) => {
+        calls.push(message);
+        if (message === "calendar_sync") throw new Error("private detail");
+      },
+      deliverRequestNotifications: async () => { calls.push("notifications"); },
+      deliverMeasurements: async () => { calls.push("measurements"); },
+      now: new Date("2026-09-08T12:00:00Z"),
+    });
+    expect(calls).toEqual(["confirmation", "notifications", "measurements", "calendar_sync"]);
+    expect(result.calendar).toEqual({ status: "needs_review", processed: 0 });
+    expect(JSON.stringify(result)).not.toContain("private detail");
   });
 
   it("recovers a stale sending claim while leaving an active send and exhausted failure alone", async () => {

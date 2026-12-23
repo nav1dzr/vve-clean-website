@@ -4,6 +4,7 @@ import {
   JourneyError,
   londonToday,
 } from "../../admin/api/_lib/bookingJourney.js";
+import { calendarSettings } from "../../admin/api/_lib/bookingIntegrations.js";
 import { deliverBookingMeasurements } from "./depositMeasurement.js";
 import { deliverGa4Measurements, purgeExpiredGa4Measurements } from './ga4Measurement.js';
 import {
@@ -16,6 +17,38 @@ export async function purgeExpiredBookingMeasurements(db) {
   if (error)
     throw new JourneyError("Measurement retention maintenance failed.", 503);
   return { status: "completed" };
+}
+
+function dueMessages(db, stale) {
+  return db.from("booking_journey_messages")
+    .select("id,booking_id")
+    .or(`and(status.in.(pending,failed),attempts.lt.5),and(status.eq.sending,claimed_at.lte.${stale})`)
+    .order("created_at", { ascending: true });
+}
+
+async function processCalendarRetries(db, deliver, stale) {
+  const settings = calendarSettings();
+  if (settings.status !== "ready") return { status: settings.status, processed: 0 };
+  let processed = 0;
+  try {
+    // No historical queue replay. The delivery check also rejects past
+    // service dates and re-reads the latest appointment after claiming.
+    const { data, error } = await dueMessages(db, stale)
+      .eq("kind", "calendar_sync").eq("payload->>channel", "calendar")
+      .gte("created_at", settings.from).limit(3);
+    if (error) return { status: "needs_review", processed };
+    let failed = false;
+    for (const row of data || []) {
+      const results = await deliver(db, row.booking_id, row.id);
+      if (results?.some(r => r.status === "failed" || r.status === "deferred")) failed = true;
+      processed++;
+    }
+    return { status: failed ? "needs_review" : "completed", processed };
+  } catch {
+    // The optional calendar pass must never expose provider details or
+    // fail the scheduled processing of notifications and measurements.
+    return { status: "needs_review", processed };
+  }
 }
 
 export async function processDueBookingJourneys(
@@ -88,20 +121,10 @@ export async function processDueBookingJourneys(
     }
   }
   const stale = new Date(now.getTime() - 10 * 60000).toISOString();
-  let retries = db
-    .from("booking_journey_messages")
-    .select("id,booking_id")
-    .or(
-      `and(status.in.(pending,failed),attempts.lt.5),and(status.eq.sending,claimed_at.lte.${stale})`,
-    );
-  // Deferred calendar rows stay pending. Exclude them before taking the
-  // oldest 20, using the non-null kind so legacy emails without a channel stay eligible.
-  if (process.env.BOOKING_CALENDAR_ENABLED === "false") {
-    retries = retries.neq("kind", "calendar_sync");
-  }
-  const { data: messages, error: me } = await retries
-    .order("created_at", { ascending: true })
-    .limit(20);
+  // Filter before applying the limit. The kind is non-null, so legacy email
+  // rows with no payload channel stay eligible even while Calendar is enabled.
+  const { data: messages, error: me } = await dueMessages(db, stale)
+    .neq("kind", "calendar_sync").limit(20);
   if (me) throw new JourneyError("Could not load message retries.", 503);
   for (const m of messages || []) await deliver(db, m.booking_id, m.id);
   let requestNotifications;
@@ -132,8 +155,10 @@ export async function processDueBookingJourneys(
     ga4Measurement = { status: 'needs_review', code: 'ga4_worker_failed' };
   }
   const measurement = await deliverMeasurements(db);
+  const calendar = await processCalendarRetries(db, deliver, stale);
   return {
     results,
+    calendar,
     requestNotifications,
     measurement,
     measurementMaintenance,

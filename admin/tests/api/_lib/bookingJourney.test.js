@@ -7,6 +7,7 @@ vi.mock("nodemailer", () => ({
   },
 }));
 import nodemailer from "nodemailer";
+import { fakeBookingCalendar, createdAt } from "./fakeBookingCalendar.js";
 import {
   validateAgreement,
   holdDeadline,
@@ -101,6 +102,10 @@ function memoryDb(initial = {}) {
           filters.push((r) => r[k] === v);
           return q;
         },
+        neq(k, v) {
+          filters.push((r) => r[k] != null && r[k] !== v);
+          return q;
+        },
         in(k, v) {
           filters.push((r) => v.includes(r[k]));
           return q;
@@ -191,6 +196,13 @@ function memoryDb(initial = {}) {
           attempts: 0,
           created_at: new Date().toISOString(),
         });
+      // Mirror calendar fan-out from apply_booking_journey only when the
+      // scenario explicitly exercises both queueing and delivery.
+      if (db.queueCalendar && ["confirmation", "revised_confirmation", "receipt", "cancelled"].includes(p.p_message?.kind)) {
+        const message = tables.booking_journey_messages.at(-1);
+        tables.booking_journey_messages.push({ ...message, id: String(seq++), kind: "calendar_sync",
+          dedup_key: message.dedup_key + ":calendar", payload: { ...message.payload, channel: "calendar", audience: "business" } });
+      }
       return { data: structuredClone(j), error: null };
     },
   };
@@ -763,12 +775,91 @@ describe("communication failure handling", () => {
   });
 });
 
+describe("calendar outbox", () => {
+  function queued(initial = {}) {
+    const db = memoryDb({ state: "confirmed", snapshot, revision: 2, ...initial });
+    const row = { id: "cal", booking_id: ID, kind: "calendar_sync", status: "pending", attempts: 0, created_at: createdAt,
+      payload: { channel: "calendar", journey: { ...initial, snapshot: { ...snapshot, date: "2026-11-01" } } } };
+    db.tables.booking_journey_messages.push(row);
+    return { db, row, retry: () => deliverJourneyMessages(db, ID, row.id) };
+  }
+  it("syncs a no-deposit confirmation, waits for an accepted date and then cancels without resending emails", async () => {
+    const api = fakeBookingCalendar();
+    const db = memoryDb();
+    db.queueCalendar = true;
+    const j = db.tables.booking_journeys[0];
+    const admin = (operation, extra = {}) =>
+      performAdminAction(db, ID, { operation, revision: j.revision, ...extra }, "admin:test");
+    const pending = () => db.tables.booking_journey_messages.filter(m => m.kind === "calendar_sync" && m.status === "pending");
+    const dispatch = async () => {
+      expect(pending()).toHaveLength(1);
+      const before = nodemailer.createTransport.mock.calls.length;
+      expect(await deliverJourneyMessages(db, ID, pending()[0].id)).toMatchObject([{ status: "sent" }]);
+      expect(nodemailer.createTransport).toHaveBeenCalledTimes(before);
+    };
+    await admin("send", { availabilityConfirmed: true });
+    expect(j).toMatchObject({ state: "confirmed", paid_pence: 0 });
+    expect(fetch).not.toHaveBeenCalled();
+    await dispatch();
+    await admin("draft", { agreement: { ...snapshot, date: "2026-10-11" } });
+    await admin("send", { availabilityConfirmed: true });
+    expect(pending()).toHaveLength(0);
+    expect([...api.events.values()][0].start.dateTime).toBe("2026-10-10T09:00:00");
+    await performCustomerAction(db, signToken(j), { operation: "accept_change", revision: j.revision, confirm: true });
+    await dispatch();
+    expect([...api.events.values()][0].start.dateTime).toBe("2026-10-11T09:00:00");
+    await admin("cancel", { reason: "Synthetic cancellation", confirm: true });
+    await dispatch();
+    expect(api.writes).toEqual(["POST", "PUT", "DELETE"]);
+    expect(db.tables.booking_journey_payments).toHaveLength(0);
+  });
+  it("leaves earlier rows untouched even during a targeted retry, and suppresses past appointments", async () => {
+    fakeBookingCalendar();
+    const { row, retry } = queued({ snapshot: { ...snapshot, date: "2026-09-07" } });
+    row.created_at = "2026-09-08T11:29:59Z";
+    expect(await retry()).toMatchObject([{ status: "deferred" }]);
+    expect(row).toMatchObject({ status: "pending", attempts: 0 });
+    row.created_at = createdAt;
+    expect(await retry()).toMatchObject([{ status: "suppressed" }]);
+    expect(row.status).toBe("suppressed");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("claims once, retries an uncertain write without duplication and ignores the old payload", async () => {
+    const api = fakeBookingCalendar();
+    const { db, row, retry } = queued();
+    expect(await deliverJourneyMessages(db, ID)).toEqual([]);
+    api.loseResponse = true;
+    await Promise.all([retry(), retry()]);
+    expect(row).toMatchObject({ status: "failed", attempts: 1 });
+    expect(row.last_error).not.toContain("synthetic-token");
+    expect(await retry()).toMatchObject([{ status: "sent" }]);
+    expect(row).toMatchObject({ status: "sent", attempts: 2 });
+    expect(await retry()).toEqual([]);
+    expect(api.writes).toEqual(["POST"]);
+    expect([...api.events.values()][0].start.dateTime).toBe("2026-10-10T09:00:00");
+    expect(nodemailer.createTransport).not.toHaveBeenCalled();
+  });
+  it("recovers a stale claim and reconciles a cancellation racing the first insert", async () => {
+    const api = fakeBookingCalendar();
+    const { db, row, retry } = queued();
+    row.status = "sending";
+    row.claimed_at = createdAt;
+    expect(await retry()).toEqual([]);
+    row.claimed_at = "2026-09-08T11:40:00Z";
+    api.afterWrite = () => Object.assign(db.tables.booking_journeys[0], { state: "cancelled", revision: 3 });
+    expect(await retry()).toMatchObject([{ status: "failed" }]);
+    expect(await retry()).toMatchObject([{ status: "sent" }]);
+    expect(api.writes).toEqual(["POST", "DELETE"]);
+  });
+});
+
 describe("retired deposit communications", () => {
   it('defers disabled calendar delivery without consuming retries or contacting Google', async () => {
     vi.stubEnv('BOOKING_CALENDAR_ENABLED', 'false');
     const db = memoryDb({ state: 'confirmed', snapshot });
     db.tables.booking_journey_messages.push({ id: 'calendar', booking_id: ID, kind: 'calendar_sync', payload: { channel: 'calendar' }, status: 'pending', attempts: 0 });
-    const result = await deliverJourneyMessages(db, ID);
+    expect(await deliverJourneyMessages(db, ID)).toEqual([]);
+    const result = await deliverJourneyMessages(db, ID, "calendar");
     expect(result).toEqual([{ id: 'calendar', status: 'deferred', channel: 'calendar' }]);
     expect(db.tables.booking_journey_messages[0]).toMatchObject({ status: 'pending', attempts: 0 });
     expect(fetch).not.toHaveBeenCalled();

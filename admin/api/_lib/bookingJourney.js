@@ -4,9 +4,10 @@ import nodemailer from "nodemailer";
 import { bookingPaymentInstructions, visibleBookingPaymentInstructions } from "./bookingPaymentInstructions.js";
 import { isHostedPreview, previewTestInbox } from './previewIsolation.js';
 import { DEPOSIT_PENCE, DEPOSIT_PLAN, requiresDeposit, canCollectDeposit, isInvoiceOrPaymentLink } from './bookingDeposit.js';
-import { ownerBookingTitle, sendBookingTelegram, syncBookingCalendar } from './bookingIntegrations.js';
+import { ownerBookingTitle, sendBookingTelegram, calendarSettings, syncBookingCalendar } from './bookingIntegrations.js';
+import { londonToday } from './bookingCalendar.js';
 
-
+export { londonToday };
 export { DEPOSIT_PENCE } from './bookingDeposit.js';
 const JOURNEY_COLUMNS =
   "booking_id,revision,offer_version,state,draft,snapshot,previous_snapshot,token_generation,token_expires_at,hold_until,reminder_sent_at,appointment_reminder_sent_at,checkout_id,checkout_kind,checkout_creating_at,paid_pence,refunded_pence,customer_request,updated_at";
@@ -72,14 +73,6 @@ export function tokenIdentity(token) {
 }
 export const manageLink = (j) =>
   `${siteOrigin()}/manage-booking#token=${signToken(j)}`;
-export function londonToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/London",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
 function clean(value, max = 2000) {
   return String(value ?? "")
     .trim()
@@ -1270,20 +1263,27 @@ export async function recordJourneyRefund(db, charge) {
 export async function deliverJourneyMessages(db, id, messageId = null) {
   let query = db
     .from("booking_journey_messages")
-    .select("id,booking_id,kind,payload,status,attempts,claimed_at")
+    .select("id,booking_id,kind,payload,status,attempts,claimed_at,created_at")
     .eq("booking_id", id)
     .in("status", ["pending", "failed", "sending"])
     .order("created_at", { ascending: true })
     .limit(30);
-  if (messageId) query = query.eq("id", messageId);
+  // Calendar work is dispatched by its own bounded worker pass, or a
+  // targeted staff retry. It must never delay other messages for this booking.
+  query = messageId ? query.eq("id", messageId) : query.neq("kind", "calendar_sync");
   const { data: messages, error } = await query;
   if (error)
     return [{ status: "failed", error: "Could not load pending messages." }];
   const results = [];
   for (const m of messages || []) {
-    if (m.payload.channel === 'calendar' && process.env.BOOKING_CALENDAR_ENABLED === 'false') {
-      results.push({ id: m.id, status: 'deferred', channel: 'calendar' });
-      continue;
+    const calendar = m.kind === "calendar_sync" || m.payload.channel === "calendar";
+    if (calendar) {
+      const settings = calendarSettings();
+      if (m.kind !== "calendar_sync" || m.payload.channel !== "calendar" ||
+        settings.status !== "ready" || !(Date.parse(m.created_at) >= Date.parse(settings.from))) {
+        results.push({ id: m.id, status: "deferred", channel: "calendar" });
+        continue;
+      }
     }
     if (m.status === "failed" && m.attempts >= 5 && !messageId) continue;
     if (
@@ -1291,8 +1291,8 @@ export async function deliverJourneyMessages(db, id, messageId = null) {
       Date.now() - new Date(m.claimed_at).getTime() < 600000
     )
       continue;
-    const { booking: currentBooking, journey: current } = await loadJourney(db, id);
-    const obsolete = m.payload.channel !== "calendar" && (
+    const current = calendar ? null : (await loadJourney(db, id)).journey;
+    const obsolete = !calendar && (
       (["deposit_request", "reminder"].includes(m.kind) && (!canCollectDeposit(current) || current.offer_version !== m.payload.journey.offer_version)) ||
       m.payload.journey.token_generation !== current.token_generation ||
       (m.kind === "change_proposal" &&
@@ -1340,8 +1340,30 @@ export async function deliverJourneyMessages(db, id, messageId = null) {
       const test = preview || process.env.BOOKING_JOURNEY_MODE !== "live";
       if (m.payload.channel === "telegram") {
         await sendBookingTelegram(m.payload, { test });
-      } else if (m.payload.channel === "calendar") {
-        await syncBookingCalendar(currentBooking, current, { test });
+      } else if (calendar) {
+        // Use the accepted appointment from the database after winning the
+        // claim. An old retry must never restore its original payload.
+        const { data: journey, error: readError } = await db.from("booking_journeys")
+          .select("booking_id,revision,state,snapshot,previous_snapshot").eq("booking_id", id).maybeSingle();
+        if (readError || !journey) throw new Error("Could not check the current appointment.");
+        const outcome = await syncBookingCalendar(null, journey, { test, createdAt: m.created_at });
+        if (outcome === "skip") {
+          const { error } = await db.from("booking_journey_messages")
+            .update({ status: "suppressed", last_error: "No current or future agreed appointment to sync." })
+            .eq("id", m.id);
+          if (error) throw new Error("Could not record the skipped calendar update.");
+          results.push({ id: m.id, status: "suppressed", channel: "calendar" });
+          continue;
+        }
+        if (outcome === "deferred") throw new Error("Calendar sync is not available.");
+        if (outcome === "create" || outcome === "update") {
+          // A cancellation can race a slow first insert and see no event.
+          // Reconcile via a fresh attempt if the booking changed in flight.
+          const { data: latest, error } = await db.from("booking_journeys")
+            .select("revision").eq("booking_id", id).maybeSingle();
+          if (error || latest?.revision !== journey.revision)
+            throw new Error("Check the latest appointment on the next calendar retry.");
+        }
       } else {
       const recipient = preview ? previewTestInbox() : test
         ? process.env.BOOKING_JOURNEY_TEST_EMAIL
@@ -1422,7 +1444,7 @@ export async function deliverJourneyMessages(db, id, messageId = null) {
       const detail = String(error.message || "Email failed").slice(0, 300);
       await db
         .from("booking_journey_messages")
-        .update({ status: "failed", last_error: detail, ...(delivered ? { attempts: Math.max(5, m.attempts + 1) } : {}) })
+        .update({ status: "failed", last_error: detail, ...(delivered && !calendar ? { attempts: Math.max(5, m.attempts + 1) } : {}) })
         .eq("id", m.id);
       results.push({ id: m.id, status: "failed", error: detail });
     }
