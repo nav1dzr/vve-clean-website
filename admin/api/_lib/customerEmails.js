@@ -18,7 +18,7 @@ async function latestReviewAttempt(db, customerId) {
     .select('id,status,attempted_at,created_at')
     .eq('customer_id', customerId).neq('status', 'draft').like('body', '%' + GOOGLE_REVIEW_URL + '%')
     .order('attempted_at', { ascending: false, nullsFirst: false })
-    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle();
   return error ? { reviewHistoryUnavailable: true } : { previousReview: data || null };
 }
 export async function listCustomerEmails(db, customerId) {
@@ -56,17 +56,29 @@ export async function sendCustomerEmail(db, customerId, input, deps = {}) {
   if (!draft) return fail(404, 'Email draft not found.');
   if (input.confirmedRecipient !== draft.recipient) return fail(409, 'Check the recipient in the preview before sending.');
   if (draft.status !== 'draft') return { ok: true, email: publicEmail(draft), duplicatePrevented: true };
-  if (draft.body.includes(GOOGLE_REVIEW_URL)) {
-    const check = await latestReviewAttempt(db, customerId);
-    if (check.reviewHistoryUnavailable || (check.previousReview?.id || null) !== (input.previousReviewId || null)) {
-      return fail(412, 'Review request history changed or could not be verified. Refresh the history and preview the draft again before sending.');
-    }
-  }
   if (!(deps.isConfigured || isMailerConfigured)()) return fail(503, 'Email sending is not configured. Your draft is saved.');
   const attemptedAt = new Date().toISOString();
-  const claimed = await db.from('customer_emails').update({ status: 'sending', attempted_at: attemptedAt }).eq('id', draft.id).eq('customer_id', customerId).eq('status', 'draft').select('*').maybeSingle();
-  if (claimed.error) return unavailable();
-  if (!claimed.data) {
+  let alreadyClaimed;
+  if (draft.body.includes(GOOGLE_REVIEW_URL)) {
+    // The customer lock covers distinct drafts, including previews in other tabs.
+    // Never fall back to an ordinary draft claim when the migration is unavailable.
+    const { data, error } = await db.rpc('claim_customer_review_email', {
+      p_customer_id: customerId, p_draft_id: draft.id, p_recipient: draft.recipient,
+      p_content_hash: draft.content_hash, p_review_url: GOOGLE_REVIEW_URL,
+      p_previous_review_id: input.previousReviewId || null,
+    });
+    if (error || (data !== 'claimed' && data !== 'duplicate')) {
+      return fail(412, data === 'pending'
+        ? 'Another review request is still being sent. Check Sent mail and refresh the history.'
+        : 'Review request history changed or could not be verified. Refresh the history and preview the draft again before sending.');
+    }
+    alreadyClaimed = data === 'duplicate';
+  } else {
+    const claimed = await db.from('customer_emails').update({ status: 'sending', attempted_at: attemptedAt }).eq('id', draft.id).eq('customer_id', customerId).eq('status', 'draft').select('*').maybeSingle();
+    if (claimed.error) return unavailable();
+    alreadyClaimed = !claimed.data;
+  }
+  if (alreadyClaimed) {
     const latest = await db.from('customer_emails').select(PUBLIC_FIELDS).eq('id', draft.id).eq('customer_id', customerId).maybeSingle();
     return latest.data ? { ok: true, email: publicEmail(latest.data), duplicatePrevented: true } : fail(409, 'Sending may already be in progress. Check email history.');
   }

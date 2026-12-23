@@ -27,6 +27,29 @@ async function compose() {
 }
 describe('customer email composer', () => {
   beforeEach(() => { sessionStorage.clear(); request.mockReset(); setup(); });
+  it('withholds Send for a pending review and requires a new preview after it completes', async () => {
+    const normal = request.getMockImplementation();
+    let status = 'sending';
+    request.mockImplementation(async (url, init) => {
+      const data = await normal?.(url, init);
+      if (!url.includes('action=emails')) return data;
+      return { ...data, previousReview: { id: 'pending', status, created_at: '2026-10-19T12:00:00Z' } };
+    });
+    renderPage('/customers/test/email?template=review');
+    await screen.findByText('Previous review request · 19 Oct 2026');
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have completed real cleaning work/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use review template' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft & preview' }));
+    await screen.findByText(/Another review request is in progress/);
+    expect(screen.queryByRole('button', { name: 'Send email' })).toBeNull();
+    status = 'accepted';
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh history' }));
+    await screen.findByText(/Check the latest history/);
+    expect(screen.queryByRole('button', { name: 'Send email' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft & preview' }));
+    expect(await screen.findByRole('checkbox', { name: /I have checked Sent mail/ })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Send email' })).toBeDisabled();
+  });
   it('prepares review wording only on a deliberate completed-work action, then uses the usual preview and send', async () => {
     renderPage('/customers/test/email?template=review');
     await screen.findByText('Test Company');

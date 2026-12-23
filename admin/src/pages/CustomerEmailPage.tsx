@@ -56,6 +56,10 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
   const reviewEmail = containsReviewLink(draft.body);
   const previousReview = reviewAttempt?.id !== draft.id && reviewAttempt
     ? reviewAttempt : history.find(row => row.id !== draft.id && containsReviewLink(row.body) && row.status !== 'draft');
+  const reviewBlocked = reviewEmail && !!preview && (
+    !historyLoaded || previousReview?.status === 'sending' ||
+    preview.previousReview?.id !== previousReview?.id || preview.previousReview?.status !== previousReview?.status
+  );
   const hasWorkingMessage = Boolean(draft.subject.trim() || draft.body.trim());
 
   useEffect(() => {
@@ -110,7 +114,7 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
     finally { busyRef.current = false; if (active.current) setBusy(false); }
   }
   async function send() {
-    if (!preview || !confirm || busyRef.current || (reviewEmail && !completedWork)) return;
+    if (!preview || !confirm || reviewBlocked || busyRef.current || (reviewEmail && !completedWork)) return;
     busyRef.current = true; setBusy(true); setError(''); setNotice('');
     try {
       const data = await authFetch<{ email: EmailRecord; warning?: string }>(endpoint, { method: 'POST', body: JSON.stringify({
@@ -184,7 +188,8 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
       <h2 className="text-lg font-semibold text-navy-950">Customer preview</h2><p className="mt-1 text-sm text-navy-700">To: {preview.email.recipient}<br />Subject: {preview.email.subject}</p>
       <div className="mt-4 overflow-hidden rounded-xl border border-silver-300 bg-white" dangerouslySetInnerHTML={{ __html: preview.html }} />
       {!result && reviewEmail && previousReview && <ReviewWarning attempt={previousReview} />}
-      {!result && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-4"><label className="flex items-start gap-3 text-sm text-navy-900"><input type="checkbox" className="mt-1" checked={confirm} disabled={busy} onChange={event => setConfirm(event.target.checked)} /><span>I have checked the recipient, wording, prices and terms. Send this email to <strong>{preview.email.recipient}</strong>.</span></label><button type="button" disabled={!confirm || busy || !configured || (reviewEmail && !completedWork)} onClick={() => void send()} className="mt-4 min-h-11 rounded-lg bg-sky-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send email'}</button></div>}
+      {!result && reviewBlocked && <p role="status" className="mt-4 text-sm text-amber-950">{previousReview?.status === 'sending' ? 'Another review request is in progress. Refresh history before sending again.' : 'Check the latest history, then save and preview your draft again.'}</p>}
+      {!result && !reviewBlocked && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-4"><label className="flex items-start gap-3 text-sm text-navy-900"><input type="checkbox" className="mt-1" checked={confirm} disabled={busy} onChange={event => setConfirm(event.target.checked)} /><span>I have checked the recipient, wording, prices and terms. {reviewEmail && previousReview && 'I have checked Sent mail and want to ask again. '}Send this email to <strong>{preview.email.recipient}</strong>.</span></label><button type="button" disabled={!confirm || busy || !configured || (reviewEmail && !completedWork)} onClick={() => void send()} className="mt-4 min-h-11 rounded-lg bg-sky-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send email'}</button></div>}
     </section>}
     {result && <section role="status" className="mt-6 rounded-xl border border-silver-300 bg-white p-4"><h2 className="font-semibold text-navy-950">{statusLabel[result.status]}</h2><p className="mt-2 text-sm text-navy-700">{result.status === 'accepted' ? 'The mail provider accepted this message. This does not confirm delivery or that the customer has read it.' : 'Do not send another copy until you have checked the status and Sent mail. We will not automatically retry this message.'}</p><button className={'mt-3 ' + buttonClass} onClick={() => void refreshHistory()}>Check sending status</button>{result.status === 'accepted' && <button className={'ml-2 mt-3 ' + buttonClass} onClick={() => startDraft({ ...blank(), recipient: customer?.email || '' })}>Write another email</button>}</section>}
     <section className="mt-8"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-navy-950">Email history</h2><button className={buttonClass} onClick={() => void refreshHistory()}>Refresh history</button></div><p className="mt-1 text-xs text-navy-600">The latest 20 drafts and sending attempts from this composer. Customer replies arrive in your contact inbox.</p>

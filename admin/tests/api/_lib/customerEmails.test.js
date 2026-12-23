@@ -6,7 +6,24 @@ const input = { id, recipient: 'client@example.com', subject: 'Quotation', body:
 function database() {
   const rows = new Map();
   let failUpdate = 0;
-  const db = { rows, failNextUpdate() { failUpdate++; }, from() {
+  const db = { rows, failNextUpdate() { failUpdate++; },
+    async rpc(name, params) {
+      expect(name).toBe('claim_customer_review_email');
+      expect(params.p_review_url).toBe(GOOGLE_REVIEW_URL);
+      const draft = rows.get(params.p_draft_id);
+      expect(draft.customer_id).toBe(params.p_customer_id);
+      expect(draft.recipient).toBe(params.p_recipient);
+      expect(draft.content_hash).toBe(params.p_content_hash);
+      const prev = [...rows.values()].filter(row => row.customer_id === draft.customer_id &&
+        row.status !== 'draft' && row.body.includes(GOOGLE_REVIEW_URL))
+        .sort((a, b) => b.attempted_at.localeCompare(a.attempted_at))[0];
+      if (draft.status !== 'draft') return { data: 'duplicate' };
+      if ((prev?.id || null) !== params.p_previous_review_id) return { data: 'changed' };
+      if (prev?.status === 'sending') return { data: 'pending' };
+      Object.assign(draft, { status: 'sending', attempted_at: new Date().toISOString() });
+      return { data: 'claimed' };
+    },
+    from() {
     let insert, update, fields, limit, filters = [], clauses = [], sort = [];
     const q = { select(value) { fields = value; return q; }, insert(value) { insert = value; return q; }, update(value) { update = value; return q; },
       neq(key, value) { clauses.push(row => row[key] !== value); return q; },
@@ -36,6 +53,35 @@ function database() {
   return db;
 }
 describe('manual correspondence sends', () => {
+  it('blocks a second draft while sending, even if the new preview saw the pending send', async () => {
+    const db = database();
+    const deps = { send: vi.fn(), isConfigured: () => true };
+    db.rows.set('pending', { id: 'pending', customer_id: 'a', status: 'sending', body: GOOGLE_REVIEW_URL });
+    await previewCustomerEmail(db, 'a', 'owner', { ...input, body: GOOGLE_REVIEW_URL });
+    const action = { id, confirmedRecipient: input.recipient, previousReviewId: 'pending' };
+    expect(await sendCustomerEmail(db, 'a', action, deps)).toMatchObject({ status: 412, error: expect.stringMatching(/still being sent/) });
+    db.rpc = async () => ({ error: { code: 'PGRST202' } });
+    expect((await sendCustomerEmail(db, 'a', action, deps)).status).toBe(412);
+    expect(db.rows.get(id).status).toBe('draft');
+    expect(deps.send).not.toHaveBeenCalled();
+  });
+  it('claims only one of two separate review drafts for the same customer and history', async () => {
+    const db = database();
+    const other = '9bb6219d-87ce-463c-9700-394edf381c21';
+    const deps = { isConfigured: () => true, send: vi.fn(async () => ({ ok: true })) };
+    const send = draftId => sendCustomerEmail(db, 'customer-a', {
+      id: draftId, confirmedRecipient: input.recipient, previousReviewId: null,
+    }, deps);
+    for (const draftId of [id, other]) {
+      await previewCustomerEmail(db, 'customer-a', 'owner', { ...input, id: draftId, body: GOOGLE_REVIEW_URL });
+    }
+    const results = await Promise.all([send(id), send(other)]);
+    expect(deps.send).toHaveBeenCalledTimes(1);
+    expect(results.filter(result => result.status === 412)).toHaveLength(1);
+    expect([...db.rows.values()].map(row => row.status).sort()).toEqual(['accepted', 'draft']);
+    await Promise.all([send(id), send(other)]);
+    expect(deps.send).toHaveBeenCalledTimes(1);
+  });
   it('checks older review attempts separately from the 20 latest drafts, scoped to this customer', async () => {
     const db = database();
     const older = { id: 'older', status: 'uncertain', attempted_at: '2026-01-01', created_at: '2026-01-01' };
