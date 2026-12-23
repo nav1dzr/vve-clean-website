@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type AnchorHTMLAttributes, type ImgHTMLAttr
 import { Link, useLocation } from 'react-router-dom';
 import BrandLogo from '../BrandLogo';
 import { formatQuotePrice } from '../../lib/formatQuotePrice';
+import { scrollToHashTarget } from '../../lib/scrollToHash';
 import { useBookingCtx } from '../../context/BookingContext';
 import { useCookieConsent } from '../../context/CookieConsentContext';
 import '../../styles/work-behind.css';
@@ -138,7 +139,7 @@ export function WbDock({ quoteHref, label = 'Get my price', watch, whatsappHref,
   /** A page-specific WhatsApp message (After Builders photos, Commercial site visit). */
   whatsappHref?: string; whatsappTrack?: string;
 }) {
-  const { state, price, waLink, onBook } = useBookingCtx();
+  const { state, price, waLink, onBook, isEstimate, reviewHref } = useBookingCtx();
   // On a page whose quote owns a step bar (End of Tenancy), keep the dock until
   // the quote reaches the screen, then step aside for the quote's own bar.
   const [quoteOnScreen, setQuoteOnScreen] = useState(false);
@@ -157,18 +158,25 @@ export function WbDock({ quoteHref, label = 'Get my price', watch, whatsappHref,
     attach();
     return () => { window.clearTimeout(timer); observer.disconnect(); };
   }, [watch]);
-  if (watch ? quoteOnScreen : state === 'hidden') return null;
+  // The move-in calculator has an initial example price. Only show its
+  // booking action while the actual quote is visible. The tenancy wizard
+  // continues to own its navigation while on screen.
+  const reviewing = reviewHref && (!watch || quoteOnScreen);
+  if (watch ? quoteOnScreen && !reviewing : state === 'hidden') return null;
   const whatsapp = (state === 'manual' || state === 'bookable') && waLink
     ? waLink
     : whatsappHref ?? WB_WHATSAPP_HREF;
   return (
     <div className="wb-dock" role="region" aria-label="Quick actions">
-      {state === 'bookable' && !watch
+      {reviewHref && reviewing && state === 'bookable' && <button type="button" className="wb-dock-review" onClick={()=>scrollToHashTarget(reviewHref)}>Review items</button>}
+      {state === 'bookable' && (!watch || reviewing)
         ? <button type="button" className="wb-btn wb-priced-action" onClick={onBook}>
             <span>Request a time</span>
-            {price > 0 && <span aria-live="polite">{formatQuotePrice(price)}</span>}
+            {price > 0 && <span aria-live="polite">{isEstimate && 'Est. '}{formatQuotePrice(price)}</span>}
           </button>
-        : <WbLink className="wb-btn" href={quoteHref}>{label}</WbLink>}
+        : state === 'manual' && reviewHref
+          ? <button type="button" className="wb-btn" onClick={()=>scrollToHashTarget(reviewHref)}>Review items</button>
+          : <WbLink className="wb-btn" href={quoteHref}>{label}</WbLink>}
       <a className="wb-btn wb-btn--line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location={whatsappTrack}>WhatsApp</a>
     </div>
   );

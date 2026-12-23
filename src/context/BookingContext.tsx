@@ -10,6 +10,8 @@ export type StickyState = 'none' | 'bookable' | 'manual' | 'hidden';
 export interface StickyBookingValue {
   state:  StickyState;
   price:  number;
+  isEstimate?: boolean;
+  reviewHref?: string;
   waLink: string;
   onBook: () => void;
 }

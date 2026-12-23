@@ -37,7 +37,7 @@ export default function WorkBehindSofaPage() {
         <main id="main-content">
           <SofaOpening />
 
-          <div className="wb-legacy"><QuoteCalculator mode="upholstery" /></div>
+          <div className="wb-legacy"><QuoteCalculator workBehind mode="upholstery" /></div>
 
           <section className="wb-sec wb-sec--mist" id="results" aria-labelledby="wb-sofa-results">
             <div className="wb-w">

@@ -115,7 +115,7 @@ export default function WorkBehindMoveInPage() {
             </div>
           </section>
 
-          <div className="wb-legacy"><QuoteCalculator mode="move-in" /></div>
+          <div className="wb-legacy"><QuoteCalculator workBehind mode="move-in" /></div>
 
           <section className="wb-sec wb-sec--carpet" aria-labelledby="wbs-mi-steps">
             <div className="wb-w">

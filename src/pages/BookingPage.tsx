@@ -878,6 +878,10 @@ export default function BookingPage() {
     `Hi VVE Clean, I'd like to request ${selection.serviceName}.`,
     `${cleaningLabel}: ${money(selection.price)}`,
     ...formatBookingItemLines({ ...cleaningConfig, parkingAvailable: form.parkingAvailable, congestionZone: form.congestionZone, serviceDate: form.date }),
+    ...(selection.offerCode === 'BUNDLE' && selection.discountAmount && selection.standardPrice ? [
+      `Cleaning before discount: ${money(selection.standardPrice)}`,
+      `Same-visit bundle saving: −${money(selection.discountAmount)}`,
+    ] : []),
     ...(selection.offerCode === 'LEAFLET20' && selection.discountAmount && selection.standardPrice ? [
       `Cleaning before discount: ${money(selection.standardPrice)}`,
       `Leaflet discount ${selection.discountPercent ?? 20}%: −${money(selection.discountAmount)}`,
@@ -995,7 +999,9 @@ export default function BookingPage() {
               </p>
             </div>
           )}
-          <QuoteCalculator key={requestedService ?? "choose-service"} onBook={handleBook} aboveFold homepageMode homepageService={requestedService} onHomepageServiceChange={setRequestedService} />
+          <QuoteCalculator key={requestedService ?? "choose-service"} onBook={handleBook} aboveFold homepageMode
+            promoCode={selection?.quoteConfig?.promoCode === 'LEAFLET20' ? 'LEAFLET20' : undefined}
+            homepageService={requestedService} onHomepageServiceChange={setRequestedService} />
         </main>
       </div>
     );

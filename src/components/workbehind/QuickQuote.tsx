@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Armchair, ArrowRight, Building2, Check, HardHat, KeyRound, Layers, Truck } from 'lucide-react';
+import { ArrowRight, Building2, HardHat } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import QuoteIllustration from './QuoteIllustration';
+import { CARPET_ITEM_PRICES_P } from '../../lib/runtimePriceCatalogue';
 import QuoteCalculator from '../QuoteCalculator';
 import type { HomepageQuoteService } from '../HomeServiceSelector';
 import { scrollToHashTarget } from '../../lib/scrollToHash';
@@ -8,10 +10,10 @@ import { CARPET_MIN_BOOKING_P, EOT_BASE_PRICES_P, MOVEIN_BASE_PRICES_P, penceToD
 import '../../styles/quick-quote.css';
 
 const choices = [
-  { service: 'carpet', label: 'Carpets', icon: Layers, note: 'Rooms, halls & stairs', mode: 'carpet' },
-  { service: 'upholstery', label: 'Sofas & upholstery', icon: Armchair, note: 'Seats, chairs & mattresses', mode: 'upholstery' },
-  { service: 'end_of_tenancy', label: 'End of tenancy', icon: KeyRound, note: 'Studio Complete ' + gbp(EOT_BASE_PRICES_P.studio), mode: 'eot' },
-  { service: 'move_in', label: 'Move-in clean', icon: Truck, note: 'Studio ' + gbp(MOVEIN_BASE_PRICES_P.studio), mode: 'move-in' },
+  { service: 'carpet', label: 'Carpets', note: 'Bedroom ' + gbp(CARPET_ITEM_PRICES_P.bedroom), mode: 'carpet' },
+  { service: 'upholstery', label: 'Sofas & upholstery', note: '3-seater ' + gbp(CARPET_ITEM_PRICES_P.sofa_3), mode: 'upholstery' },
+  { service: 'end_of_tenancy', label: 'End of tenancy', note: 'Studio Complete ' + gbp(EOT_BASE_PRICES_P.studio), mode: 'eot' },
+  { service: 'move_in', label: 'Move-in clean', note: 'Studio ' + gbp(MOVEIN_BASE_PRICES_P.studio), mode: 'move-in' },
 ] as const;
 
 // Choosing a priced service opens its real calculator in place. Bespoke work
@@ -37,17 +39,17 @@ export default function QuickQuote() {
     <section className="qq" id="quote" aria-labelledby="qq-heading">
       <div className="wb-w qq-inner">
         <div className="qq-lead">
-          <span className="qq-kicker">Your cleaning quote</span>
+          <span className="qq-kicker">VVE Clean · London</span>
           <h2 className="wb-h2" id="qq-heading">What needs cleaning?</h2>
-          <p>Choose a service to start. You can change the details as you go.</p>
-          <p className="qq-hint"><Check size={18} aria-hidden="true" />No payment to request a visit.</p>
+          <p>Pick your rooms or furniture and see the price as you go.</p>
+          <p className="qq-hint">No payment to request a visit.</p>
         </div>
         <div className="qq-controls">
           <div className="qq-options">
-            {choices.map(({service, icon: Icon, label, note}) => (
-              <button key={service} type="button" className="qq-option" onClick={() => pick(service)}>
-                <Icon aria-hidden="true" size={27} strokeWidth={1.8} />
-                <span><b>{label}</b><small>{note}</small></span>
+            {choices.map(({service, label, note}) => (
+              <button key={service} type="button" className="qq-option" data-service={service} onClick={() => pick(service)}>
+                <QuoteIllustration service={service} />
+                <span className="qq-name"><b>{label}</b><small>{note}</small></span>
                 <ArrowRight aria-hidden="true" size={19} />
               </button>
             ))}
@@ -57,7 +59,7 @@ export default function QuickQuote() {
             <Link to="/after-builders-cleaning-london#builders-quote"><HardHat aria-hidden="true" size={21} />After builders<ArrowRight size={16} aria-hidden="true" /></Link>
             <Link to="/commercial#enquiry"><Building2 aria-hidden="true" size={21} />Commercial<ArrowRight size={16} aria-hidden="true" /></Link>
           </div>
-          <small className="qq-assessment">For these jobs, we assess the work and send a written quote.</small>
+          <small className="qq-assessment">We’ll check the site details and send a written quote for these services.</small>
         </div>
       </div>
     </section>

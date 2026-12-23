@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { BookingProvider } from '../../context/BookingContext';
 import QuickQuote from './QuickQuote';
@@ -37,5 +37,42 @@ describe('Homepage price interaction', () => {
   it('links assessment services directly to their forms', () => {
     expect(screen.getByRole('link',{name:/After builders/})).toHaveAttribute('href','/after-builders-cleaning-london#builders-quote');
     expect(screen.getByRole('link',{name:/Commercial/})).toHaveAttribute('href','/commercial#enquiry');
+  });
+  it('edits a quote line in place and shows the real same-visit price', () => {
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button',{name}));
+    click(/^Carpets/);
+    const receipt = screen.getByRole('complementary',{name:'Review your quote'});
+    click('Increase Bedroom quantity');
+    expect(receipt).toHaveTextContent('£85');
+    expect(receipt).toHaveTextContent(/minimum visit/i);
+    click('Increase Bedroom quantity');
+    click('Increase Hallway quantity');
+    expect(receipt).toHaveTextContent('£115');
+    expect(receipt).toHaveTextContent('−£10');
+    click('Review items');
+    expect(receipt).toHaveFocus();
+    click('Edit Bedroom');
+    expect(document.activeElement?.id).toBe('quote-item-bedroom');
+    click('Decrease Bedroom quantity');
+    expect(receipt).toHaveTextContent('£85');
+    expect(receipt).not.toHaveTextContent('−£10');
+    click('Increase Rug quantity');
+    expect(receipt).toHaveTextContent(/Photo quote/);
+    expect(receipt).not.toHaveTextContent('£');
+    expect(within(receipt).queryByRole('button',{name:/Request a time/})).toBeNull();
+  });
+  it('takes a move-in customer straight back to the selected extras', () => {
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button',{name}));
+    click(/^Move-in clean/);
+    click('2 Bed');
+    click('Increase Additional separate WC quantity');
+    click('Increase Inside oven quantity');
+    const receipt = screen.getByRole('complementary',{name:'Review your quote'});
+    expect(receipt).toHaveTextContent('£15');
+    expect(receipt).toHaveTextContent('£35');
+    click('Edit Separate WC');
+    expect(document.activeElement?.id).toBe('quote-wcs');
+    click('Edit Inside oven');
+    expect(document.activeElement?.id).toBe('quote-extra-oven');
   });
 });
