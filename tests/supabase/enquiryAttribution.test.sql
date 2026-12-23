@@ -2,18 +2,23 @@
 -- No real email, provider request or payment is made. The last test calls the
 -- scheduled purge, so the fixture explicitly refuses a non-empty database.
 begin;
+set local plpgsql.check_asserts = on;
 do $test$
 declare
   req uuid;
+  unconverted uuid := gen_random_uuid();
   grant_data jsonb;
   source jsonb;
   stamp text := to_char((now() - interval '1 hour') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   stale text := to_char((now() - interval '91 days') at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  boundary timestamptz := now() - interval '90 days';
   current_row public.bookings;
   scenario text;
+  prior_status text;
 begin
   if exists (select 1 from public.bookings) or exists (select 1 from public.contact_enquiries)
-     or exists (select 1 from public.booking_measurement_outbox) then
+     or exists (select 1 from public.booking_measurement_outbox)
+     or exists (select 1 from public.booking_ga4_measurement_outbox) then
     raise exception 'Disposable database required';
   end if;
   grant_data := jsonb_build_object('schema_version',1,'first_touch_at',stamp,
@@ -21,7 +26,8 @@ begin
     'gclid','synthetic-click','utm_source','google','utm_medium','cpc','utm_campaign','builders',
     'utm_term','cleaning','utm_content','sample','first_source','google-ads','landing_page','/after-builders-cleaning-london');
   foreach scenario in array array['normal','gbraid','wbraid','legacy','declined','bad-version','bad-date','too-old',
-    'duplicate-click','private-path','changed-email','test','unlinked','source-withdrawal','booking-withdrawal','expiry'] loop
+    'duplicate-click','private-path','changed-email','test','unlinked','source-withdrawal','booking-withdrawal',
+    'marked-test','expiry'] loop
     req := gen_random_uuid();
     source := case scenario
       when 'gbraid' then (grant_data - 'gclid') || '{"gbraid":"synthetic-gbraid"}'
@@ -43,8 +49,9 @@ begin
       returning * into current_row;
     assert current_row.first_source='admin_manual' and current_row.request_key is null;
     assert current_row.measurement_email_sha256 is null and current_row.measurement_phone_sha256 is null;
+    assert current_row.ga4_context is null and not exists(select 1 from public.booking_ga4_measurement_outbox where booking_id=req);
     assert not exists(select 1 from public.booking_measurement_outbox where booking_id=req), 'Draft must create no event';
-    if scenario in ('normal','gbraid','wbraid','source-withdrawal','booking-withdrawal','expiry') then
+    if scenario in ('normal','gbraid','wbraid','source-withdrawal','booking-withdrawal','marked-test','expiry') then
       assert current_row.measurement_advertising_consent, scenario;
       assert current_row.measurement_consent_recorded_at=stamp::timestamptz and current_row.measurement_consent_version='2026-07-14';
       assert current_row.last_source='google-ads' and current_row.utm_source='google' and current_row.utm_term='cleaning';
@@ -70,10 +77,44 @@ begin
       assert exists(select 1 from public.booking_measurement_outbox where booking_id=req and status='suppressed'
         and attribution='{}'::jsonb and match_data='{}'::jsonb), scenario;
     end if;
+    if scenario='marked-test' then
+      foreach prior_status in array array['pending','failed','sending','delivered'] loop
+        perform public.queue_booking_measurement(req,'booking_request_qualified',prior_status||':'||req,now());
+        update public.booking_measurement_outbox set status=prior_status
+          where booking_id=req and event_key=prior_status||':'||req;
+      end loop;
+      update public.bookings set measurement_is_test=true where id=req;
+      update public.bookings set measurement_is_test=false where id=req;
+      assert (select count(*) from public.booking_measurement_outbox where booking_id=req and status='suppressed'
+        and is_test and attribution='{}'::jsonb and match_data='{}'::jsonb)=3, 'Pending test data must be erased';
+      assert exists(select 1 from public.booking_measurement_outbox where booking_id=req and status='delivered'
+        and is_test and attribution='{}'::jsonb and match_data='{}'::jsonb), 'Retain delivery history';
+      assert exists(select 1 from public.bookings where id=req and measurement_consent_withdrawn_at is null
+        and not measurement_advertising_consent and gclid is null), 'Test marking is not a customer withdrawal';
+    end if;
+    if scenario in ('test','marked-test') then
+      assert exists(select 1 from public.contact_enquiries where id=req and attribution='{}'::jsonb), scenario;
+    end if;
     if scenario='expiry' then
-      update public.bookings set attribution_first_touch_at=stale::timestamptz where id=req;
-      update public.contact_enquiries set attribution=jsonb_set(attribution,'{first_touch_at}',to_jsonb(stale)) where id=req;
+      -- The original touch controls expiry. No new 90-day window on conversion
+      -- or enqueue. Check a still-unconverted enquiry and a fresh control too.
+      insert into public.contact_enquiries(id,request_key,request_fingerprint,full_name,email,message,attribution,marketing_opt_in)
+        values (unconverted,gen_random_uuid(),'sample','Synthetic','example@example.invalid','Keep me',
+          jsonb_set(grant_data,'{first_touch_at}',to_jsonb(boundary + interval '1 second')),true);
       perform public.purge_expired_booking_measurement();
+      assert exists(select 1 from public.contact_enquiries where id=unconverted and attribution ? 'gclid');
+      update public.contact_enquiries set attribution=jsonb_set(attribution,'{first_touch_at}',to_jsonb(boundary))
+        where id=unconverted;
+      update public.bookings set attribution_first_touch_at=boundary where id=req;
+      update public.contact_enquiries set attribution=jsonb_set(attribution,'{first_touch_at}',to_jsonb(boundary)) where id=req;
+      perform public.queue_booking_measurement(req,'booking_request_qualified','test:'||req,now());
+      assert exists(select 1 from public.booking_measurement_outbox where booking_id=req and attribution ? 'gclid');
+      perform public.purge_expired_booking_measurement();
+      perform public.purge_expired_booking_measurement();
+      assert exists(select 1 from public.booking_measurement_outbox where booking_id=req
+        and attribution='{}'::jsonb and match_data='{}'::jsonb);
+      assert exists(select 1 from public.contact_enquiries where id=unconverted and attribution='{}'::jsonb
+        and message='Keep me' and marketing_opt_in);
       assert exists(select 1 from public.contact_enquiries where id=req and attribution='{}'::jsonb and message='Test only');
       assert exists(select 1 from public.bookings where id=req and gclid is null and utm_source is null
         and first_source='admin_manual' and last_source='admin_manual' and measurement_consent_withdrawn_at is null);

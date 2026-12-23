@@ -10,7 +10,7 @@ import { clearSubmissionIdentity } from '../lib/submissionIdentity';
 vi.mock('../lib/analytics', () => ({ trackContactFormSubmitted: vi.fn() }));
 vi.mock('../lib/attribution', () => ({ getBookingAttribution: vi.fn(() => ({ first_source: 'direct', last_source: 'direct', gclid: null })) }));
 const ENQUIRY_ID = 'd725dfd7-cc50-49cc-bb2e-ce2efcff38fa';
-const accepted = () => ({ ok: true, json: async () => ({ ok: true, enquiryId: ENQUIRY_ID }) });
+const accepted = (replayed = false) => ({ ok: true, json: async () => ({ ok: true, enquiryId: ENQUIRY_ID, replayed }) });
 beforeEach(() => { clearAfterBuildersDraft(); clearSubmissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE); vi.clearAllMocks(); vi.stubGlobal('fetch', vi.fn().mockResolvedValue(accepted())); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); clearAfterBuildersDraft(); clearSubmissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE); });
 
@@ -133,6 +133,7 @@ describe('AfterBuildersEnquiry', () => {
     await screen.findByRole('heading', { name: 'Your enquiry is saved' });
     expect(bodies()[0].requestKey).toBe(bodies()[1].requestKey);
     expect(getBookingAttribution).toHaveBeenCalledTimes(2);
+    expect(getBookingAttribution).toHaveBeenCalledWith('enquiry');
     expect(trackContactFormSubmitted).toHaveBeenCalledTimes(1);
   });
 
@@ -146,14 +147,14 @@ describe('AfterBuildersEnquiry', () => {
     vi.mocked(getBookingAttribution)
       .mockReturnValueOnce({ ...denied, first_source: 'google-ads', gclid: 'test-consented-click', measurement_consent: { ...denied.measurement_consent, advertising: true } })
       .mockReturnValueOnce(denied);
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce(accepted()));
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce(accepted(true)));
     const user = userEvent.setup(); render(<AfterBuildersEnquiry />); await openReview(user); await contactDetails(user);
     await user.click(screen.getByRole('button', { name: 'Send my enquiry' })); await screen.findByRole('alert');
     await user.click(screen.getByRole('button', { name: 'Send my enquiry' })); await screen.findByRole('status');
     expect(bodies()[0].attribution.gclid).toBe('test-consented-click');
     expect(bodies()[1].attribution).toEqual(denied);
     expect(bodies()[1].requestKey).toBe(bodies()[0].requestKey);
-    expect(trackContactFormSubmitted).toHaveBeenCalledExactlyOnceWith(ENQUIRY_ID);
+    expect(trackContactFormSubmitted).not.toHaveBeenCalled();
   });
 
   it('explains the specific read-only preview response without reporting a submission', async () => {

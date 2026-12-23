@@ -46,11 +46,12 @@ export default function Contact({ standalone = false, formOnly = false, initialS
   const successRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (submitted) successRef.current?.focus(); }, [submitted]);
   const [loading, setLoading] = useState(false);
+  const inFlight = useRef(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!interactive || loading) return;
+    if (!interactive || inFlight.current) return;
     if (honeypot) return; // bot filled the hidden field — silently drop
     if (name.trim().length < 2) {
       setError('Please enter your full name.');
@@ -67,6 +68,7 @@ export default function Contact({ standalone = false, formOnly = false, initialS
       document.getElementById('contact-message')?.focus();
       return;
     }
+    inFlight.current = true;
     setLoading(true);
     setError('');
 
@@ -75,16 +77,14 @@ export default function Contact({ standalone = false, formOnly = false, initialS
       // The old full payload is only used to recognise retries across releases.
       // Another tab may have changed consent while the digest was being made.
       const requestKey = await submissionIdentity('contact', content, { ...content, attribution: getAttribution() });
-      const payload = { ...content, attribution: getBookingAttribution() };
+      const payload = { ...content, attribution: getBookingAttribution('enquiry') };
       const res = await fetch('/api/contact', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, requestKey }), signal: AbortSignal.timeout(45000),
       });
 
-      setLoading(false);
-
       const result = await res.json().catch(() => ({}));
-      if (res.ok && result.ok) {
+      if (res.ok && result.ok === true) {
         clearSubmissionIdentity('contact');
         setName('');
         setEmail('');
@@ -92,15 +92,20 @@ export default function Contact({ standalone = false, formOnly = false, initialS
         setService('');
         setMessage('');
         setSubscribe(false);
-        trackContactFormSubmitted(result.enquiryId);
+        // Acknowledging a retry must never count as a new enquiry.
+        if (result.replayed === false && typeof result.enquiryId === 'string') {
+          trackContactFormSubmitted(result.enquiryId);
+        }
         setSubmitted(true);
       } else {
         trackFunnelStep('form_error', 'contact');
         setError((result as { error?: string })?.error ?? 'Sorry, something went wrong. Please try again or contact us on WhatsApp.');
       }
     } catch {
-      setLoading(false);
       setError('Sorry, something went wrong. Please try again or contact us on WhatsApp.');
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
     }
   };
 

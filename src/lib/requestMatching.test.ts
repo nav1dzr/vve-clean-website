@@ -42,10 +42,29 @@ it('never persists an ignored click; analytics-only and rejection stay denied', 
   expect(a.getBookingAttribution()).toMatchObject({ gclid: null, measurement_consent: { advertising: false } });
 });
 it('withdrawal and reconsent never resurrect the captured URL', async () => {
-  const a = await tab('?gclid=OFFLINE_ONLY'); accept(a);
+  const a = await tab('?gclid=OFFLINE_ONLY&utm_campaign=old'); accept(a);
   a.setConsentRecord(saveConsent(REJECT_OPTIONAL_CATEGORIES, 'rejected_optional'));
   vi.advanceTimersByTime(1000); accept(a);
   expect(a.getBookingAttribution().gclid).toBeNull();
+  expect(a.getBookingAttribution('enquiry')).toMatchObject({ gclid: null, utm_campaign: null, first_touch_at: null });
+  expect(localStorage.getItem('vve_gclid')).toBeNull();
+});
+it.each(['?gclid=ONE&gbraid=TWO', '?gclid=ONE&gclid=TWO', '?gclid=ONE&wbraid=bad%20click'])(
+  'does not pick between conflicting IDs for enquiries or change booking priority %s', async search => {
+    const a = await tab(search); accept(a);
+    expect(a.getBookingAttribution().gclid).toBe('ONE');
+    expect(a.getBookingAttribution('enquiry')).toMatchObject({ gclid: null, gbraid: null, wbraid: null });
+    vi.advanceTimersByTime(1000);
+    const reload = await tab();
+    expect(reload.getBookingAttribution('enquiry').gclid).toBeNull();
+  });
+it.each(['gclid', 'wbraid', 'gbraid'] as const)('keeps one eligible %s until the 30-day boundary', async key => {
+  const a = await tab('?' + key + '=SINGLE'); accept(a);
+  vi.advanceTimersByTime(30 * 86400000 - 1);
+  expect(a.getBookingAttribution('enquiry')[key]).toBe('SINGLE');
+  vi.advanceTimersByTime(1);
+  expect(a.getBookingAttribution('enquiry')[key]).toBeNull();
+  expect(localStorage.getItem('vve_request_click')).toBeNull();
 });
 it.each(['null', 'invalid', JSON.stringify({version: CONSENT_VERSION, advertising: true, analytics: true})])('rechecks external invalidation before storage event delivery: %s', async raw => {
   const a = await tab('?gclid=OFFLINE_ONLY'); accept(a);

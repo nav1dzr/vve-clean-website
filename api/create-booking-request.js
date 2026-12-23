@@ -19,6 +19,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 const VALID_PARKING = ["yes", "no", "not_sure"];
 const VALID_CONGESTION = ["yes", "no", "not_sure"];
 const MAX_REF_COLLISION_RETRIES = 5;
+const ATTRIBUTION_MAX_AGE = 30 * 24 * 60 * 60 * 1000; // Same window as src/lib/attribution.ts.
 const ALLOWED_ORIGINS = [
   process.env.SITE_URL,
   "http://localhost:5173",
@@ -507,6 +508,11 @@ export default async function handler(req, res) {
     measurement_consent?.advertising === true &&
     measurement_consent?.version === "2026-07-14" &&
     consentRecordedAt !== null;
+  // A direct request can arrive without a stored visit. Bound it at receipt.
+  // Never give a malformed or expired visit a fresh retention period.
+  const firstTouchAt = first_touch_at == null ? now.toISOString() : validIsoTimestamp(first_touch_at);
+  const retainAttribution = hasMeasurementConsent && firstTouchAt !== null &&
+    Date.parse(firstTouchAt) > now.getTime() - ATTRIBUTION_MAX_AGE;
   const row = {
     booking_ref: bookingRef,
     request_key: requestKey,
@@ -540,23 +546,23 @@ export default async function handler(req, res) {
     standard_total: priced.standard_total,
     discount_amount: priced.discount_amount,
     final_total_after_discount: priced.final_total_after_discount,
-    first_source: hasMeasurementConsent ? publicSource(first_source) : null,
-    last_source: hasMeasurementConsent ? publicSource(last_source) : null,
-    landing_page: hasMeasurementConsent ? cleanLandingPath(landing_page) : null,
-    attribution_first_touch_at: hasMeasurementConsent ? validIsoTimestamp(first_touch_at) : null,
-    utm_source: hasMeasurementConsent ? cleanCampaignValue(utm_source) : null,
-    utm_medium: hasMeasurementConsent ? cleanCampaignValue(utm_medium) : null,
-    utm_campaign: hasMeasurementConsent ? cleanCampaignValue(utm_campaign) : null,
-    utm_content: hasMeasurementConsent ? cleanCampaignValue(utm_content) : null,
-    utm_term: hasMeasurementConsent ? cleanCampaignValue(utm_term) : null,
-    gclid: hasMeasurementConsent ? cleanClickId(gclid) : null,
-    gbraid: hasMeasurementConsent ? cleanClickId(gbraid) : null,
-    wbraid: hasMeasurementConsent ? cleanClickId(wbraid) : null,
+    first_source: retainAttribution ? publicSource(first_source) : null,
+    last_source: retainAttribution ? publicSource(last_source) : null,
+    landing_page: retainAttribution ? cleanLandingPath(landing_page) : null,
+    attribution_first_touch_at: retainAttribution ? firstTouchAt : null,
+    utm_source: retainAttribution ? cleanCampaignValue(utm_source) : null,
+    utm_medium: retainAttribution ? cleanCampaignValue(utm_medium) : null,
+    utm_campaign: retainAttribution ? cleanCampaignValue(utm_campaign) : null,
+    utm_content: retainAttribution ? cleanCampaignValue(utm_content) : null,
+    utm_term: retainAttribution ? cleanCampaignValue(utm_term) : null,
+    gclid: retainAttribution ? cleanClickId(gclid) : null,
+    gbraid: retainAttribution ? cleanClickId(gbraid) : null,
+    wbraid: retainAttribution ? cleanClickId(wbraid) : null,
     measurement_advertising_consent: hasMeasurementConsent,
     measurement_consent_version: measurement_consent?.version === "2026-07-14" ? measurement_consent.version : null,
     measurement_consent_recorded_at: consentRecordedAt,
-    measurement_email_sha256: hasMeasurementConsent ? measurementEmailHash(email) : null,
-    measurement_phone_sha256: hasMeasurementConsent ? measurementPhoneHash(phone) : null,
+    measurement_email_sha256: retainAttribution ? measurementEmailHash(email) : null,
+    measurement_phone_sha256: retainAttribution ? measurementPhoneHash(phone) : null,
     measurement_is_test: isHostedPreview(),
   };
 

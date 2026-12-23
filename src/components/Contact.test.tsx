@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import userEvent from '@testing-library/user-event';
 import Contact from './Contact';
 import { rememberEntry, resetAttributionMemory, setAdvertisingConsent, setConsentRecord } from '../lib/attribution';
 import { ACCEPT_ALL_CATEGORIES, CONSENT_STORAGE_KEY, saveConsent } from '../lib/consent';
+import { trackContactFormSubmitted } from '../lib/analytics';
+
+vi.mock('../lib/analytics', () => ({ trackContactFormSubmitted: vi.fn(), trackFunnelStep: vi.fn() }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) }));
 });
 
@@ -75,6 +79,31 @@ describe('Contact form — service selector', () => {
 });
 
 describe('Contact form — entered information is preserved on failure', () => {
+  it('holds the submit lock through acknowledgement and measures only the new server ID', async () => {
+    let finish!: (value: unknown) => void;
+    const id = '442025a3-ff9d-44b1-b828-7e917966d1b1';
+    const json = vi.fn(() => new Promise(done => { finish = done; }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json }));
+    rememberEntry('?gclid=ambiguous&wbraid=another', '/contact');
+    setConsentRecord(saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all'));
+    const user = userEvent.setup();
+    render(<Contact />);
+    await user.type(screen.getByLabelText(/full name/i), 'Test Customer');
+    await user.type(screen.getByLabelText(/email address/i), 'test@example.test');
+    await user.type(screen.getByLabelText(/message/i), 'Please quote one room.');
+    const form = submit().closest('form')!;
+    fireEvent.submit(form);
+    await waitFor(() => expect(json).toHaveBeenCalledOnce());
+    expect(submit()).toBeDisabled();
+    fireEvent.submit(form);
+    finish({ ok: true, replayed: false, enquiryId: id });
+    await screen.findByRole('heading', { name: 'Enquiry received' });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).attribution)
+      .toMatchObject({ gclid: null, wbraid: null, measurement_consent: { advertising: true } });
+    expect(trackContactFormSubmitted).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
   it('retains its request key after a lost response and sends the updated consent on retry', async () => {
     rememberEntry('?gclid=synthetic-contact-click', '/contact');
     setConsentRecord(saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all'));
@@ -99,6 +128,7 @@ describe('Contact form — entered information is preserved on failure', () => {
     expect(retry.attribution).toMatchObject({ gclid: null, measurement_consent: { advertising: false } });
     expect(first.requestKey).toMatch(/^[a-f0-9-]{36}$/i);
     expect(retry.requestKey).toBe(first.requestKey);
+    expect(trackContactFormSubmitted).not.toHaveBeenCalled();
   });
   it('keeps every field when the request fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network')));

@@ -23,9 +23,10 @@ export function validateEnquiry(body) {
   if (message.length < 5) throw new Error('Please enter a message.');
   if (typeof body.message === 'string' && body.message.length > 5000) throw new Error('Please keep your message under 5,000 characters.');
   if (body.requestKey !== undefined && (typeof body.requestKey !== 'string' || !UUID.test(body.requestKey))) throw new Error('Invalid request identifier.');
-  const attribution = isHostedPreview() ? {} : validatedEnquiryAttribution(body.attribution);
   const row = { full_name, email, phone: clean(body.phone, 40), service: clean(body.service, 80), message,
     source_page: publicEnquiryPath(body.sourcePage), marketing_opt_in: body.marketingOptIn === true };
+  const attribution = isHostedPreview() || body.measurement_is_test === true || body.measurement_consent_withdrawn_at != null
+    ? {} : validatedEnquiryAttribution(body.attribution, Date.now(), row);
   return { ...row, attribution, request_key: body.requestKey || randomUUID(),
     request_fingerprint: createHash('sha256').update(JSON.stringify(row)).digest('hex') };
 }
@@ -36,7 +37,7 @@ export async function saveEnquiry(supabase, row, validateNewRequest) {
   // differences, preserving existing fingerprint values and stored records.
   const content = value => JSON.stringify([
     value.full_name, value.email, value.phone, value.service, value.message,
-    value.source_page, value.marketing_opt_in,
+    publicEnquiryPath(value.source_page), value.marketing_opt_in,
   ]);
   const find = async () => {
     const { data, error } = await supabase.from('contact_enquiries').select('*').eq('request_key', row.request_key).maybeSingle();

@@ -124,13 +124,15 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
       // Consent may change between attempts. Keep the retry identity tied to
       // the enquiry itself, then read current consent immediately before sending.
       const requestKey = await submissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE, content);
-      const payload = { ...content, preferredDate: state.preferredDate, attribution: getBookingAttribution() };
+      const payload = { ...content, preferredDate: state.preferredDate, attribution: getBookingAttribution('enquiry') };
       const response = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, requestKey }), signal: controller.signal });
       const result = await response.json().catch(() => ({}));
       if (response.ok && result.ok === true) {
         clearSubmissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE); clearAfterBuildersDraft();
         if (mounted.current) { setSubmitted(true); setName(''); setEmail(''); setPhone(''); }
-        trackContactFormSubmitted(result.enquiryId);
+        if (result.replayed === false && typeof result.enquiryId === 'string') {
+          trackContactFormSubmitted(result.enquiryId);
+        }
       } else if (mounted.current && response.status === 400 && result.error === ENQUIRY_DATE_ERROR) {
         setStep(2); setInvalidField('preferredDate'); setError(ENQUIRY_DATE_ERROR);
       } else if (mounted.current) setError(response.status === 403 && result.error === 'This preview is read-only until approved isolated test resources are connected.'
