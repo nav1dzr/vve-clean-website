@@ -2,7 +2,7 @@
 // Usage: node scripts/validate-booking-follow-up-db.mjs --run
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -14,10 +14,13 @@ const out = resolve(repo, 'admin/output/booking-follow-up-' + Date.now());
 const data = join(out, 'pgdata');
 const port = '55698';
 const user = 'vve_follow_up_synthetic';
+const password = randomUUID();
+const passwordFile = join(out, 'setup-' + randomUUID());
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^PG/i.test(k)));
 await mkdir(out, { recursive: true });
 async function run(name, args, input) {
   return new Promise((yes, no) => {
-    const child = spawn(join(bin, name + '.exe'), args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(join(bin, name + '.exe'), args, { env: name === 'psql' ? { ...env, PGPASSWORD: password } : env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => { child.kill(); no(new Error(name + ' timed out')); }, 60000);
     child.stdout.on('data', c => { stdout += c; }); child.stderr.on('data', c => { stderr += c; });
@@ -36,7 +39,12 @@ const admin = '11111111-1111-4111-8111-111111111111';
 async function check(name, fn) { await fn(); checks.push(name); console.log('PASS ' + name); }
 let started = false;
 try {
-  await run('initdb', ['-D', data, '-U', user, '-A', 'trust', '--no-locale', '--encoding=UTF8']);
+  await writeFile(passwordFile, password + '\n', { flag: 'wx', mode: 0o600 });
+  try {
+    await run('initdb', ['-D', data, '-U', user, '-A', 'scram-sha-256', '--pwfile=' + passwordFile, '--no-locale', '--encoding=UTF8']);
+  } finally {
+    await unlink(passwordFile);
+  }
   await run('pg_ctl', ['-D', data, '-l', join(out, 'postgres.log'), '-o', '-h 127.0.0.1 -p ' + port, '-w', 'start']);
   started = true;
   assert.equal(resolve(await sql("select current_setting('data_directory')")).toLowerCase(), resolve(data).toLowerCase());
