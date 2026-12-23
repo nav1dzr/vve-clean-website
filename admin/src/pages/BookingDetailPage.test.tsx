@@ -88,6 +88,7 @@ function setupAuthFetchMock(
 ) {
   authFetchMock.mockImplementation((path: string, init?: RequestInit) => {
     const method = init?.method || 'GET';
+    if (path.includes('action=follow-up')) return Promise.resolve({ firstReplyAt: null, lost: false, reason: null, accepted: false, revision: 0 });
     if (path.includes('action=journey')) return Promise.resolve({journey:null,enabled:false,notifications:[],events:[]});
 
     if (/action=notes/.test(path)) {

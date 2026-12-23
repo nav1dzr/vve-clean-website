@@ -30,6 +30,9 @@ function followUpKind(row, journey, today, now) {
   if (state && !['draft', 'offered', 'expired'].includes(state)) return null;
   if (journey?.paid_pence > 0 || journey?.refunded_pence > 0) return null;
   if (journey?.request_kind) return 'customerRequest';
+  if (row.lost) return null;
+  const plan = !state ? row.manual_plan : state === 'draft' ? journey.draft_plan || row.manual_plan : journey.payment_plan;
+  if (plan === 'after_clean') return 'noDeposit';
   const deadline = Date.parse(journey?.hold_until);
   // An expired hold stays "new" on the underlying booking. Don't chase
   // deposits for those, even if the expiry worker hasn't updated state yet.
@@ -45,9 +48,9 @@ function followUpKind(row, journey, today, now) {
 // agreement snapshots, private payment links or customer messages to Home.
 async function bookingFollowUps(supabase, today, now) {
   try {
-    const { data, error } = await supabase.from('bookings').select('id,booking_ref,service_date,created_at')
+    const { data, error } = await supabase.from('booking_follow_up_candidates')
+      .select('id,booking_ref,service_date,created_at,manual_plan,first_reply_at,lost')
       .eq('payment_status', 'pending_payment').eq('deposit_amount', 0).eq('status', 'new')
-      .eq('measurement_is_test', false)
       .order('created_at', { ascending: false }).limit(REVIEW_SCAN_LIMIT + 1);
     if (error) return null;
     const rows = (data || []).slice(0, REVIEW_SCAN_LIMIT);
@@ -56,24 +59,25 @@ async function bookingFollowUps(supabase, today, now) {
     for (let i = 0; i < rows.length; i += 50) {
       const ids = rows.slice(i, i + 50).map(row => row.id);
       const journeys = await supabase.from('booking_journeys')
-        .select('booking_id,state,hold_until,paid_pence,refunded_pence,request_kind:customer_request->>kind,payment_plan:snapshot->>paymentPlan')
+        .select('booking_id,state,hold_until,paid_pence,refunded_pence,request_kind:customer_request->>kind,payment_plan:snapshot->>paymentPlan,draft_plan:draft->>paymentPlan')
         .in('booking_id', ids);
       if (journeys.error) return null;
       for (const j of journeys.data || []) byId.set(j.booking_id, j);
     }
     const cutoff = shiftDate(today, -RECENT_JOB_DAYS);
-    const priorities = ['customerRequest', 'expiring', 'unsent', 'checkTerms', 'waiting', 'expired', 'pastDate'];
+    const priorities = ['customerRequest', 'expiring', 'unsent', 'noDeposit', 'checkTerms', 'waiting', 'expired', 'pastDate'];
     const items = [];
     for (const row of rows) {
       const journey = byId.get(row.id);
       const kind = followUpKind(row, journey, today, now);
       if (!kind) continue;
-      if (['expired', 'pastDate', 'unsent'].includes(kind) &&
+      if (['expired', 'pastDate', 'unsent', 'noDeposit'].includes(kind) &&
           (row.service_date || row.created_at?.slice(0, 10)) < cutoff) continue;
       items.push({
         id: row.id, reference: row.booking_ref || null, kind,
         serviceDate: row.service_date || null, received: row.created_at || null,
         deadline: journey?.hold_until || null,
+        firstReplyAt: row.first_reply_at || null,
       });
     }
     const date = item => item.kind === 'waiting' || item.kind === 'expiring' ? item.deadline : item.received;

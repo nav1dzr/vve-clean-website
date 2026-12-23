@@ -5,8 +5,15 @@ import { attentionSummary } from '../../../api/_lib/attentionSummary.js';
 const TODAY = '2026-11-16';
 const NOW = Date.parse('2026-11-16T10:00:00Z');
 // Synthetic rows only.
-function seed() {
+function withCandidates(data) {
   return createFakeSupabase({
+    ...data,
+    booking_follow_up_candidates: data.bookings.filter(row => row.measurement_is_test === false),
+  });
+}
+
+function seed() {
+  return withCandidates({
     contact_enquiries: [{ id: 'q1', status: 'new' }, { id: 'q2', status: 'new' }, { id: 'q3', status: 'closed' }],
     bookings: [
       { id: 'b-review', payment_status: 'pending_payment', deposit_amount: 0, status: 'new', service_date: null },
@@ -85,18 +92,22 @@ describe('Home agreement follow-ups', () => {
       { booking_id:'sooner', ...offered, hold_until:'2026-11-16T10:01:00Z' },
       { booking_id:'change', ...offered, request_kind:'reschedule' },
       { booking_id:'manual', ...offered, payment_plan:'after_clean' },
+      { booking_id:'without-deposit', state:'draft', draft_plan:'after_clean' },
+      { booking_id:'missing-terms', ...offered, payment_plan:null },
       { booking_id:'draft', state:'draft' },
       { booking_id:'customer-paid', ...offered, paid_pence:3000 },
       { booking_id:'confirmed', state:'confirmed' },
       { booking_id:'cancelled', state:'cancelled' },
     ];
-    const db = createFakeSupabase({
+    const db = withCandidates({
       bookings:[
         ...journeys.map(j => ({...open, id:j.booking_id, email:'never-return@example.test'})),
         {...open, id:'unstarted', created_at:'2026-11-16T06:00:00Z'},
         {...open, id:'missed', service_date:'2026-11-15'},
         {...open, id:'archived', service_date:'2026-09-01'},
         {...open, id:'test', measurement_is_test:true},
+        {...open, id:'lost', lost:true},
+        {...open, id:'phone', manual_plan:'after_clean', first_reply_at:'2026-11-16T09:45:00Z'},
         {...open, id:'paid', payment_status:'paid'},
         {...open, id:'cancelled-row', status:'cancelled'},
         {...open, id:'test-job', status:'confirmed', service_date:'2026-11-15', measurement_is_test:true},
@@ -107,15 +118,17 @@ describe('Home agreement follow-ups', () => {
     expect(result.counts).toMatchObject({requestsToReview:2, depositsAwaited:3, jobsToComplete:0});
     expect(result.followUps.items.map(row => [row.id,row.kind])).toEqual([
       ['change','customerRequest'],['sooner','expiring'],['soon','expiring'],
-      ['unstarted','unsent'],['draft','unsent'],['manual','checkTerms'],['awaiting','waiting'],
+      ['unstarted','unsent'],['draft','unsent'],['manual','noDeposit'],['without-deposit','noDeposit'],
+      ['phone','noDeposit'],['missing-terms','checkTerms'],['awaiting','waiting'],
       ['expired','expired'],['expired-worker-lag','expired'],['missed','pastDate'],
     ]);
+    expect(result.followUps.items.find(item => item.id === 'phone').firstReplyAt).toBe('2026-11-16T09:45:00Z');
     expect(JSON.stringify(result)).not.toContain('never-return');
   });
 
   it('flags a truncated list instead of implying every request was checked', async () => {
     const bookings = Array.from({length:201}, (_, i) => ({...open, id:'b'+i}));
-    const result = await attentionSummary(createFakeSupabase({bookings}), TODAY, NOW);
+    const result = await attentionSummary(withCandidates({bookings}), TODAY, NOW);
     expect(result.followUps.truncated).toBe(true);
     expect(result.followUps.items).toHaveLength(200);
   });

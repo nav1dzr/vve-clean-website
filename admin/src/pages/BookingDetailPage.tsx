@@ -15,6 +15,7 @@ import QuotationSourceActions from '../components/QuotationSourceActions';
 import CompletionReportsSection from '../components/CompletionReportsSection';
 import BookingCustomerSection from '../components/BookingCustomerSection';
 import BookingJourneyPanel from '../components/BookingJourneyPanel';
+import { BookingFollowUp } from '../components/BookingFollowUp';
 import {
   appointmentStatusBadge,
   bookingPaymentBadge,
@@ -135,6 +136,7 @@ function BookingDetailContent({ id }: { id: string | undefined }) {
   // saved. The legacy status picker cannot confirm a customer appointment.
   const workflowManaged = Boolean(b.journeyState || explicitPlan || (!manual && b.awaitingAvailabilityReview));
   const appointment = b.journeyState || (workflowManaged ? 'draft' : b.status);
+  const canRecordLoss = !['confirmed', 'scheduled', 'rescheduled', 'in_progress', 'change_pending', 'completed', 'payment_review'].includes(appointment || '');
   const plan = b.paymentPlan || (!b.journeyState ? explicitPlan : undefined);
   const reviewing = appointment === 'draft' || (!workflowManaged && b.awaitingAvailabilityReview);
   const dateLabel = b.serviceDate ? formatServiceDate(b.serviceDate) : formatPreferred(b.preferredDate, b.preferredTime);
@@ -216,6 +218,7 @@ function BookingDetailContent({ id }: { id: string | undefined }) {
       )}
 
       <div className="mb-4"><QuotationSourceActions bookingId={b.id} /></div>
+      {!b.isTest && <BookingFollowUp bookingId={b.id} canRecordLoss={canRecordLoss} />}
 
       {!workflowManaged && (
         <Section title="Internal job status">

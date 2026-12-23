@@ -45,17 +45,20 @@ describe('NeedsAttention', () => {
           {id:'offer', kind:'expiring', deadline:'2026-07-16T11:15:00Z', reference:'EXAMPLE1'},
           {id:'unsent', kind:'unsent', received:'2026-07-16T09:00:00Z', reference:'EXAMPLE2'},
           {id:'closed', kind:'expired', deadline:'2026-07-15T22:00:00Z', reference:'EXAMPLE3'},
+          {id:'manual', kind:'noDeposit', firstReplyAt:'2026-07-15T13:00:00Z', reference:'EXAMPLE4'},
         ],
       },
     }).mockResolvedValueOnce({...counts(), followUps:{items:[],truncated:false}});
     show();
-    const summary = await screen.findByText(/3 bookings to follow up/);
+    const summary = await screen.findByText(/4 bookings to follow up/);
     expect(summary).toHaveTextContent('1 expiring within 6 hours');
     expect(screen.queryByText(/waiting for a deposit/)).not.toBeInTheDocument();
     fireEvent.click(summary);
     expect(screen.getByRole('link',{name:/Deposit hold ends soon.*12:15/})).toHaveAttribute('href','/bookings/offer');
     expect(screen.getByRole('link',{name:/Agreement not sent/})).toHaveAttribute('href','/bookings/unsent');
     expect(screen.getByRole('link',{name:/Hold expired/})).toHaveAttribute('href','/bookings/closed');
+    expect(screen.getByRole('link',{name:/No deposit required.*First reply.*14:00.*Do not request a deposit/})).toHaveAttribute('href','/bookings/manual');
+    expect(screen.getByText(/Check the last conversation/)).toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'Refresh list'}));
     expect(await screen.findByText(/Nothing is waiting/)).toBeInTheDocument();
     expect(authFetchMock.mock.calls).toEqual(Array(2).fill(['/api/dashboard-summary?view=attention']));

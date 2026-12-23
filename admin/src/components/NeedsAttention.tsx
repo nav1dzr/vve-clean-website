@@ -9,8 +9,20 @@ const followUpLabels = {
   unsent: 'Agreement not sent',
   checkTerms: 'Check agreement terms',
   waiting: 'Awaiting deposit',
+  noDeposit: 'No deposit required',
   expired: 'Hold expired',
   pastDate: 'Date passed without confirmation',
+};
+
+const guidance = {
+  customerRequest: 'Read the customer’s request before taking action.',
+  expiring: 'Check for payment and any previous reminder.',
+  waiting: 'Check the payment record before contacting the customer.',
+  expired: 'Check availability again. The old hold has ended.',
+  noDeposit: 'Review the agreement. Do not request a deposit.',
+  checkTerms: 'Review payment terms before taking action.',
+  pastDate: 'Check what happened. Leave the outcome open if unsure.',
+  unsent: 'Check availability and agree the details.',
 };
 
 type FollowUp = {
@@ -20,6 +32,7 @@ type FollowUp = {
   deadline: string | null;
   received: string | null;
   serviceDate: string | null;
+  firstReplyAt?: string | null;
 };
 
 type FollowUps = { items: FollowUp[]; truncated: boolean; asOf: string };
@@ -54,6 +67,7 @@ function AgreementList({ queue, reload }: { queue: FollowUps; reload: () => void
     [count('expiring'), 'expiring within 6 hours'],
     [count('unsent'), 'unsent'],
     [count('waiting'), 'awaiting deposit'],
+    [count('noDeposit'), 'without a deposit'],
     [count('expired', 'pastDate'), 'expired or past date'],
   ].filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
   return (
@@ -67,6 +81,7 @@ function AgreementList({ queue, reload }: { queue: FollowUps; reload: () => void
           <span>Checked {when(queue.asOf)} London time</span>
           <button type="button" className="min-h-11 font-semibold text-sky-700 underline" onClick={reload}>Refresh list</button>
         </div>
+        <p className="mb-2 font-medium text-navy-950">Check the last conversation before following up. This list sends no reminders.</p>
         {truncated && <p role="status">Only the most recent 200 open requests were checked. <Link to="/bookings?status=new&paymentStatus=pending_payment" className="underline">See all open requests</Link></p>}
         <ul className="divide-y divide-silver-300">
           {items.map(item => {
@@ -83,8 +98,10 @@ function AgreementList({ queue, reload }: { queue: FollowUps; reload: () => void
                     {[
                       time && `${pending ? 'Expires' : item.kind === 'expired' ? 'Expired' : 'Received'} ${time}`,
                       item.serviceDate && `Visit requested for ${formatServiceDate(item.serviceDate)}`,
+                      item.firstReplyAt && `First reply ${when(item.firstReplyAt)}`,
                     ].filter(Boolean).join(' · ')}
                   </span>
+                  <span className="mt-1 block text-sm">{guidance[item.kind]}</span>
                 </Link>
               </li>
             );
