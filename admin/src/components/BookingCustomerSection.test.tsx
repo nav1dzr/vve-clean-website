@@ -11,11 +11,18 @@ const view = (email: string, phone: string | null = null) => <MemoryRouter><Book
 
 describe('BookingCustomerSection', () => {
   beforeEach(() => authFetchMock.mockReset());
-  it('offers an explicitly chosen customer review draft for completed work without linking or writing records', async () => {
-    authFetchMock.mockResolvedValue(data([card('Customer A', 'shared@example.invalid'), card('Customer B', 'shared@example.invalid')]));
+  it('offers review preparation only for an unambiguous exact match on completed work', async () => {
+    authFetchMock.mockResolvedValue(data([card('Customer A', 'shared@example.invalid'), card('Substring', 'prefixshared@example.invalid')]));
     render(<MemoryRouter><BookingCustomerSection bookingId="booking-a" fullName="Audit customer" email="shared@example.invalid" phone={null} completed /></MemoryRouter>);
     expect(await screen.findByRole('link', { name: 'Prepare review email for Customer A' })).toHaveAttribute('href', '/customers/Customer A/email?template=review');
-    expect(screen.getByRole('link', { name: 'Prepare review email for Customer B' })).toHaveAttribute('href', '/customers/Customer B/email?template=review');
+    expect(authFetchMock.mock.calls.every(([, init]) => !init)).toBe(true);
+  });
+  it('leaves shared contacts for a staff identity check before starting a review request', async () => {
+    authFetchMock.mockResolvedValue(data([card('Customer A', 'shared@example.invalid'), card('Customer B', 'shared@example.invalid')]));
+    render(<MemoryRouter><BookingCustomerSection bookingId="booking-a" fullName="Audit customer" email="shared@example.invalid" phone={null} completed /></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Customer A' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Customer B' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Prepare review email/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy Google review link' })).toBeInTheDocument();
     expect(authFetchMock.mock.calls.every(([, init]) => !init)).toBe(true);
   });
@@ -25,6 +32,12 @@ describe('BookingCustomerSection', () => {
     await screen.findByRole('link', { name: 'Customer A' });
     expect(screen.queryByRole('link', { name: /Prepare review email/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy Google review link' })).not.toBeInTheDocument();
+  });
+  it('keeps a fuzzy email hit out of the review shortcut even for a completed job', async () => {
+    authFetchMock.mockResolvedValue(data([card('Substring', 'prefixbooking@example.invalid')]));
+    render(<MemoryRouter><BookingCustomerSection bookingId="booking-a" fullName="Audit customer" email="booking@example.invalid" phone={null} completed /></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Substring' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Prepare review email/ })).not.toBeInTheDocument();
   });
 
   it('prefers a literal case-insensitive email match over substring results', async () => {

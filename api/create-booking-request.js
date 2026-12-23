@@ -2,6 +2,7 @@ import { rejectUnsafePreview, isHostedPreview } from './_lib/previewIsolation.js
 import { randomBytes, createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { loadWebsitePricebook } from "./_lib/websitePricebook.js";
+import { publicQuoteConfig } from "../shared/publicQuoteConfig.js";
 import { priceBookingRequest, requiresAfterBuildersAssessment, AFTER_BUILDERS_ASSESSMENT_REQUIRED } from "../shared/requestPricing.js";
 import { ARRIVAL_WINDOW_ERROR, availableBookingWindows, isValidBookingName, isValidBookingEmail, isValidBookingDate, todayLondonIsoDate } from '../shared/bookingRequestValidation.js';
 import { formatServiceDetail } from "./_lib/formatBookingItems.js";
@@ -23,6 +24,11 @@ const ALLOWED_ORIGINS = [
   "http://localhost:5173",
   "http://localhost:4173",
 ].filter(Boolean);
+
+function publicSource(value) {
+  const source = cleanCampaignValue(value);
+  return source === 'admin_manual' ? null : source;
+}
 
 function cleanCampaignValue(value, max = 200) {
   if (typeof value !== "string") return null;
@@ -514,7 +520,7 @@ export default async function handler(req, res) {
     payment_status: "pending_payment",
     deposit_amount: 0,
     total_price: validatedPrice,
-    quote_config: priced.quoteConfig,
+    quote_config: publicQuoteConfig(priced.quoteConfig),
     status: "new",
     balance_status: "not_due",
     full_name: String(fullName).trim(),
@@ -534,8 +540,8 @@ export default async function handler(req, res) {
     standard_total: priced.standard_total,
     discount_amount: priced.discount_amount,
     final_total_after_discount: priced.final_total_after_discount,
-    first_source: hasMeasurementConsent ? cleanCampaignValue(first_source) : null,
-    last_source: hasMeasurementConsent ? cleanCampaignValue(last_source) : null,
+    first_source: hasMeasurementConsent ? publicSource(first_source) : null,
+    last_source: hasMeasurementConsent ? publicSource(last_source) : null,
     landing_page: hasMeasurementConsent ? cleanLandingPath(landing_page) : null,
     attribution_first_touch_at: hasMeasurementConsent ? validIsoTimestamp(first_touch_at) : null,
     utm_source: hasMeasurementConsent ? cleanCampaignValue(utm_source) : null,

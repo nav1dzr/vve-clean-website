@@ -79,6 +79,7 @@ export interface BookingDetail {
   service: string | null;
   quoteConfig: Record<string, unknown> | null;
   linkedContactNames?: Record<string, string>;
+  savedCustomerId?: string;
   isTest?: boolean;
   preferredDate: string | null;
   preferredTime: string | null;

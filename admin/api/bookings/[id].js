@@ -259,7 +259,7 @@ async function handleStatus(req, res, headers) {
       return res.end(JSON.stringify({ error: 'Use Arrange and confirm this booking to change this managed booking and keep customer messages and payments consistent.' }));
     }
     const { data: booking, error: bookingError } = await supabase.from('bookings')
-      .select('first_source,quote_config').eq('id', bookingId).maybeSingle();
+      .select('first_source,request_key,quote_config').eq('id', bookingId).maybeSingle();
     if (bookingError) {
       res.writeHead(503, headers);
       return res.end(JSON.stringify({ error: 'Could not check the booking workflow. Please retry.' }));

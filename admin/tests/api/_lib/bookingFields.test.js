@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CARD_SELECT, DETAIL_SELECT, toCard, toDetail, toNote, applyJourneyReadState } from '../../../api/_lib/bookingFields.js';
+import { CARD_SELECT, DETAIL_SELECT, toCard, toDetail, toNote, applyJourneyReadState, hasExplicitManualWorkflow } from '../../../api/_lib/bookingFields.js';
 
 describe('CARD_SELECT / DETAIL_SELECT', () => {
   it('never includes confirmation_token', () => {
@@ -104,6 +104,22 @@ describe('toCard', () => {
 });
 
 describe('toDetail', () => {
+  it('only exposes a valid customer assignment from staff bookings and never returns request keys', () => {
+    const savedCustomerId = '123e4567-e89b-12d3-a456-426614174000';
+    const config = { manualCustomerId: savedCustomerId, manualPaymentPlan: 'after_clean', sourceEnquiryId: savedCustomerId, bookingContactRoles: { tenant: savedCustomerId }, service: 'deep' };
+    const staff = { first_source: 'admin_manual', request_key: null, quote_config: config };
+    expect(DETAIL_SELECT).toContain('request_key');
+    expect(toDetail(staff).savedCustomerId).toBe(savedCustomerId);
+    expect(hasExplicitManualWorkflow(staff)).toBe(true);
+    expect(toDetail({ ...staff, quote_config: { manualCustomerId: 'not-a-uuid' } }).savedCustomerId).toBeUndefined();
+    const publicRow = { ...staff, request_key: savedCustomerId };
+    expect(hasExplicitManualWorkflow(publicRow)).toBe(false);
+    const result = toDetail(publicRow);
+    expect(result.attribution.firstSource).toBeNull();
+    expect(result.quoteConfig).toEqual({ service: 'deep' });
+    expect(result).not.toHaveProperty('savedCustomerId');
+    expect(result).not.toHaveProperty('request_key');
+  });
   const baseRow = {
     id: 'abc-123',
     booking_ref: 'N15NJ180726',

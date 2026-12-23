@@ -726,6 +726,22 @@ describe("POST /api/create-booking-request", () => {
     expect(saved.total_price).toBe(85);
   });
 
+  it("keeps staff-only customer and workflow fields out of a public request", async () => {
+    const response = res();
+    const quoteConfig = { ...payload().quoteConfig, manualCustomerId: 'other', manualPaymentPlan: 'after_clean',
+      manualAdminId: 'admin', sourceEnquiryId: 'other', bookingContactRoles: {}, manualBookingSource: 'phone' };
+    await handler(req(payload({
+      quoteConfig, first_source: ' admin_manual ', last_source: 'admin_manual',
+      measurement_consent: { advertising: true, version: '2026-07-14', recorded_at: new Date().toISOString() },
+    })), response);
+    expect(response.statusCode).toBe(201);
+    const row = insertSingleMock.mock.calls[0][0];
+    expect(row.first_source).toBeNull();
+    expect(row.last_source).toBeNull();
+    expect(row.quote_config.service).toBe(quoteConfig.service);
+    expect(Object.keys(row.quote_config).some(k => /^(manual|sourceEnquiryId|bookingContactRoles)/.test(k))).toBe(false);
+  });
+
   it("persists consented first-touch attribution with its original timestamp", async () => {
     const firstTouchAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const consentRecordedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();

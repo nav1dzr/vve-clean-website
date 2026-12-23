@@ -79,7 +79,7 @@ describe('enquiry to booking handoff', () => {
     expect(screen.getByLabelText(/Service \*/)).toHaveValue('Carpet cleaning');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Choose');
-    await user.selectOptions(screen.getByLabelText(/Payment arrangement/), 'after_clean');
+    await user.click(screen.getByRole('radio', { name: /No deposit/ }));
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
     expect(await screen.findByRole('heading', { name: 'Saved booking' })).toBeInTheDocument();
     const call = authFetch.mock.calls.find(([url]) => url.includes('action=bookings'));

@@ -98,7 +98,7 @@ export default async function handler(req, res) {
       return res.end(JSON.stringify({ error: 'Record this booking payment in Arrange and confirm this booking so the ledger and receipt stay consistent.' }));
     }
     const { data: booking, error: bookingError } = await supabase.from('bookings')
-      .select('first_source,quote_config').eq('id', bookingId).maybeSingle();
+      .select('first_source,request_key,quote_config').eq('id', bookingId).maybeSingle();
     if (bookingError) {
       res.writeHead(503, headers);
       return res.end(JSON.stringify({ error: 'Could not check the booking workflow. Please retry.' }));

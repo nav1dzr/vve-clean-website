@@ -234,6 +234,8 @@ describe('BookingDetailPage', () => {
     expect(await screen.findAllByText('Check availability')).not.toHaveLength(0);
     expect(screen.getByText('Booking details to review — no payment taken')).toBeInTheDocument();
     expect(screen.getByText(/Review the payment arrangement before sending/)).toHaveTextContent('not a confirmed appointment yet');
+    expect(screen.queryByLabelText('Update booking status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save balance status' })).not.toBeInTheDocument();
   });
 
   it('shows "unavailable" action states instead of broken links when contact info is missing', async () => {
@@ -274,7 +276,7 @@ describe('BookingDetailPage', () => {
     expect(screen.queryByLabelText('Update booking status')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Update balance status')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save balance status' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Use the booking workflow below to manage the customer agreement/)).toBeInTheDocument();
+    expect(screen.getByText('Confirmed')).toBeInTheDocument();
   });
 
   it.each(['after_clean', 'deposit_after_agreement'])('uses the workflow immediately for a new manual %s booking before its first saved agreement', async (manualPaymentPlan) => {
@@ -288,7 +290,19 @@ describe('BookingDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Save balance status' })).not.toBeInTheDocument();
     expect(screen.queryByText('Internal job status')).not.toBeInTheDocument();
     expect(screen.queryByText('Internal balance record')).not.toBeInTheDocument();
-    expect(screen.getByText(/Use the booking workflow below to manage the customer agreement/)).toBeInTheDocument();
+    expect(screen.getByText(manualPaymentPlan === 'after_clean' ? 'No deposit · Payment on the cleaning day' : '£30 deposit · Request after agreeing the job')).toBeInTheDocument();
+    expect(screen.queryByText('Deposit pending')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { journeyState: 'completed', status: 'new', isTest: false, review: true },
+    { journeyState: 'cancelled', status: 'completed', isTest: false, review: false },
+    { journeyState: 'completed', status: 'completed', isTest: true, review: false },
+  ])('uses the agreement status for the review shortcut ($journeyState, test $isTest)', async ({ journeyState, status, isTest, review }) => {
+    setupAuthFetchMock({ booking: { ...fullBooking, journeyState, status, isTest } });
+    renderDetail();
+    await screen.findByText(fullBooking.bookingRef!);
+    expect(!!screen.queryByRole('button', { name: 'Copy Google review link' })).toBe(review);
   });
 
   it('keeps historical manual records without an explicit arrangement on their existing controls', async () => {
@@ -328,6 +342,15 @@ describe('BookingDetailPage', () => {
   });
 
   describe('linked customer', () => {
+    it('opens the saved customer and review composer without searching previous contact details', async () => {
+      const savedCustomerId = '123e4567-e89b-12d3-a456-426614174321';
+      setupAuthFetchMock({ booking: { ...fullBooking, savedCustomerId, journeyState: 'completed', attribution: { ...fullBooking.attribution, firstSource: 'admin_manual' } } });
+      renderDetail();
+      expect(await screen.findByRole('link', { name: 'Open customer record' })).toHaveAttribute('href', '/customers/' + savedCustomerId);
+      expect(screen.getByRole('link', { name: 'Prepare review email' })).toHaveAttribute('href', '/customers/' + savedCustomerId + '/email?template=review');
+      expect(screen.queryByText('Possible customer matches')).not.toBeInTheDocument();
+      expect(authFetchMock.mock.calls.some(([path]) => path.startsWith('/api/customers?'))).toBe(false);
+    });
     it('shows a "Create customer" link when no matching customer record exists', async () => {
       setupAuthFetchMock({ linkedCustomers: [] });
       renderDetail();
