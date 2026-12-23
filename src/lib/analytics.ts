@@ -1,5 +1,6 @@
 import { hasAdvertisingConsent } from './attribution';
 import { canUseGoogleTags } from './privatePage';
+import { getStoredConsent } from './consent';
 // Safe gtag event helper — no-ops silently if gtag is not loaded yet.
 // Google Consent Mode v2 (configured in index.html and src/lib/consent.ts)
 // controls storage and signal processing. In denied mode Google may still
@@ -12,6 +13,8 @@ import { canUseGoogleTags } from './privatePage';
 // | phone_contact           | User clicks a tel: link                    | Hero, Contact, Navbar  | location (string)              |
 // | whatsapp_contact        | User clicks a WhatsApp link                | Hero, Contact, CTAs    | location (string)              |
 // | booking_initiated       | User clicks "Book Now" in calculator       | QuoteCalculator        | service_type (string)          |
+// | booking_request_started | First edit, choice or completed-draft send | BookingPage            | service_type                   |
+// | booking_validation_failed | Submit blocked by form or arrival window | BookingPage            | service_type, reason           |
 // | booking_request_response_received | Browser receives saved response   | BookingPage            | service_type, opaque UUID      |
 // | contact_form_submitted  | Contact form POST succeeds                 | Contact                | —                              |
 // | legacy paid conversion | Verified historic Stripe payment only       | confirmation.html      | value, currency, transaction_id|
@@ -85,8 +88,8 @@ function once(kind: string, id: string): boolean {
   try { const key = `vve_measured_${kind}_${id}`; if (sessionStorage.getItem(key)) return false; sessionStorage.setItem(key, '1'); } catch { /* Measurement remains best effort. */ }
   return true;
 }
-export function trackFunnelStep(step: 'quote_start' | 'quote_complete' | 'request_start' | 'form_error', service: string): void {
-  safeGtag(step === 'request_start' ? 'booking_request_started' : step, { event_category: 'funnel', event_label: service });
+export function trackFunnelStep(step: 'quote_start' | 'quote_complete' | 'form_error', service: string): void {
+  safeGtag(step, { event_category: 'funnel', event_label: service });
 }
 export function trackEmailClick(location: string): void { safeGtag('email_click', { event_category: 'engagement', event_label: location }); }
 
@@ -103,6 +106,21 @@ export function initialiseOptionalAnalytics(): void {
 // Quote diagnostics stay separate from Ads conversions and paid revenue.
 const QUOTE_SERVICES = ['carpet_upholstery', 'move_in', 'end_of_tenancy', 'after_builders', 'window', 'gutter', 'office'] as const;
 export type QuoteAnalyticsService = typeof QUOTE_SERVICES[number];
+
+// Keep booking diagnostics off Ads destinations. Never forward a stored quote
+// label, form value, free text or server error to the tag.
+export function trackBookingFormDiagnostic(step: 'start' | 'invalid_fields' | 'arrival_window', service: unknown): void {
+  try {
+    const id = import.meta.env.VITE_GA4_MEASUREMENT_ID;
+    if (!canUseGoogleTags() || !/^G-[A-Z0-9]+$/.test(id || '') || !getStoredConsent()?.analytics) return;
+    const serviceType = QUOTE_SERVICES.find(code => code === service) ?? 'other';
+    const params = { send_to: id, event_category: 'funnel', service_type: serviceType };
+    if (step === 'start') safeGtag('booking_request_started', params);
+    else if (step === 'invalid_fields' || step === 'arrival_window') {
+      safeGtag('booking_validation_failed', { ...params, reason: step });
+    }
+  } catch { /* A blocked tag must never block typing, validation or submission. */ }
+}
 
 export function trackQuoteCalculated(service: QuoteAnalyticsService, amountPence: number): void {
   if (!QUOTE_SERVICES.includes(service) || !Number.isSafeInteger(amountPence) || amountPence <= 0) return;

@@ -140,6 +140,37 @@ describe("BookingPage — mobile scheduling and access charges", () => {
     }
   });
 
+  it("keeps the cleaning price separate when both access answers are uncertain", () => {
+    sessionStorage.setItem("vve_booking", JSON.stringify({
+      serviceName: "Carpet cleaning", price: 85,
+      quoteConfig: { service: "deep", deepService: "carpet_upholstery", carpetCounts: { bedroom: 1 } },
+    }));
+    renderBookingPage();
+    const summary = screen.getByRole('status', { name: 'Your price breakdown' });
+    const [parking, charge] = screen.getAllByRole('button', { name: 'Not sure' });
+    fireEvent.click(parking);
+    expect(summary).toBeEmptyDOMElement();
+    fireEvent.click(charge);
+    expect(summary).toHaveTextContent('Cleaning price£85');
+    expect(summary).toHaveTextContent('Parking estimate+£15');
+    expect(summary).toHaveTextContent('Congestion Charge estimate+£18');
+    expect(summary).toHaveTextContent('Estimated total£118');
+    expect(summary).toHaveTextContent('You only pay the actual cost');
+    expect(screen.getByText('No payment now.')).toBeVisible();
+    const href = screen.getByRole("link", { name: /^WhatsApp us/i }).getAttribute("href")!;
+    const message = new URL(href).searchParams.get("text");
+    expect(message).toContain('Cleaning price: £85');
+    expect(message).toContain('Estimated total: £118');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Yes' })[0]);
+    expect(summary).toHaveTextContent('Free parking£0');
+    expect(summary).toHaveTextContent('Estimated total£103');
+    fireEvent.click(screen.getAllByRole('button', { name: 'No' })[1]);
+    expect(summary).toHaveTextContent('Cleaning price£85');
+    expect(summary).toHaveTextContent('No additional parking or Congestion Charge costs expected.');
+    expect(summary).not.toHaveTextContent('Estimated total');
+    expect(summary).not.toHaveTextContent('£118');
+  });
+
   it("requires both access questions before sending the request", async () => {
     const user = userEvent.setup();
     renderBookingPage();
@@ -183,6 +214,11 @@ describe("BookingPage — mobile scheduling and access charges", () => {
     await user.click(screen.getAllByRole("button", { name: "No" })[0]);
     await user.click(screen.getAllByRole("button", { name: "Yes" })[1]);
     expect(screen.getByText("£153")).toBeInTheDocument();
+    const summary = screen.getByRole('status', { name: 'Your price breakdown' });
+    expect(summary).toHaveTextContent('Cleaning price£120');
+    expect(summary).toHaveTextContent('Parking estimate+£15');
+    expect(summary).toHaveTextContent('Congestion Charge estimate+£18');
+    expect(summary).toHaveTextContent('Estimated total£153');
     await user.click(
       screen.getByRole("button", { name: /^Send request — no payment$/ }),
     );

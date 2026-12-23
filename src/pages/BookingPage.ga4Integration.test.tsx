@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import BookingPage from './BookingPage';
 import * as ga4Context from '../lib/ga4Context';
+import * as privatePage from '../lib/privatePage';
+import { trackBookingFormDiagnostic } from '../lib/analytics';
+import { ARRIVAL_WINDOW_ERROR } from '../../shared/bookingRequestValidation.js';
 import { CONSENT_STORAGE_KEY, saveConsent, ACCEPT_ALL_CATEGORIES } from '../lib/consent';
 import { CONSENT_VERSION } from '../lib/consentVersion';
 import { clearSubmissionIdentity } from '../lib/submissionIdentity';
@@ -53,6 +56,62 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getAllByRole('button', { name: 'No' })[1]);
 }
 const send = () => screen.getByRole('button', { name: /^Send request — no payment$/ });
+
+describe('booking diagnostics are separate from conversions', () => {
+  function fakeTag() {
+    vi.spyOn(privatePage, 'canUseGoogleTags').mockReturnValue(true);
+    const gtag = vi.fn();
+    vi.stubGlobal('gtag', gtag);
+    return () => gtag.mock.calls.filter(([command]) => command === 'event');
+  }
+  const params = { send_to:'G-TEST123', service_type:'carpet_upholstery', event_category:'funnel' };
+
+  it('ignores focus, reports one blocked attempt and counts the first genuine edit only once', async () => {
+    const events = fakeTag();
+    const user = userEvent.setup();
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    render(<MemoryRouter initialEntries={['/booking']}><CookieConsentProvider><BookingPage /></CookieConsentProvider></MemoryRouter>);
+    const input = screen.getByLabelText(/full name/i);
+    await user.click(input);
+    expect(events()).toEqual([]);
+    await user.click(send());
+    await user.type(input, 'Test Customer');
+    await user.click(screen.getAllByRole('button',{name:'Yes'})[0]);
+    expect(events()).toEqual([
+      ['event','booking_validation_failed',{...params,reason:'invalid_fields'}],
+      ['event','booking_request_started',params],
+    ]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports a changed arrival window without reporting a successful request or an Ads conversion', async () => {
+    const events = fakeTag();
+    vi.spyOn(ga4Context,'getGa4BookingContext').mockResolvedValue(null);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({status:400,ok:false,json:async()=>({error:ARRIVAL_WINDOW_ERROR})}));
+    const user = userEvent.setup();
+    await fillForm(user);
+    await user.click(send());
+    await screen.findByRole('alert');
+    expect(events()).toEqual([
+      ['event','booking_request_started',params],
+      ['event','booking_validation_failed',{...params,reason:'arrival_window'}],
+    ]);
+  });
+
+  it('drops arbitrary service labels and respects analytics withdrawal, private routes and preview hosts', () => {
+    const events = fakeTag();
+    trackBookingFormDiagnostic('start','test@example.test');
+    vi.mocked(privatePage.canUseGoogleTags).mockReturnValue(false);
+    trackBookingFormDiagnostic('invalid_fields','office');
+    vi.mocked(privatePage.canUseGoogleTags).mockReturnValue(true);
+    saveConsent({analytics:false,advertising:true},'custom');
+    trackBookingFormDiagnostic('arrival_window','office');
+    localStorage.removeItem(CONSENT_STORAGE_KEY);
+    trackBookingFormDiagnostic('start','office');
+    expect(events()).toEqual([['event','booking_request_started',{...params,service_type:'other'}]]);
+  });
+});
 
 describe('optional GA4 context never controls booking acceptance or retry identity', () => {
   it('reuses the request key after a lost response when advertising consent, attribution and the GA4 session change', async () => {
