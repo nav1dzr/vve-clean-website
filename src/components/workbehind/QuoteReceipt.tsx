@@ -6,6 +6,7 @@ import PriceTaxNote from '../PriceTaxNote';
 
 type Row = { label: string; target: string; qty: number; amount: number };
 interface ReceiptProps {
+  offer?: React.ReactNode;
   carpet: CarpetPriceResult | null;
   property: Row[];
   price: number;
@@ -17,7 +18,7 @@ interface ReceiptProps {
 }
 
 /** Read the same calculated amounts as the booking handoff. The receipt never prices a job. */
-export default function QuoteReceipt({carpet, property, price, manual, estimate, rugOnly, waLink, request}: ReceiptProps) {
+export default function QuoteReceipt({carpet, property, price, manual, estimate, rugOnly, waLink, request, offer}: ReceiptProps) {
   const lines = carpet ? carpet.lines.map(({key, label, qty, lineTotal}) =>
     ({label, qty, target: 'quote-item-'+key, amount:lineTotal})) : property;
   const ready = lines.length > 0 && !manual && price > 0;
@@ -53,6 +54,7 @@ export default function QuoteReceipt({carpet, property, price, manual, estimate,
         {manual ? 'Ask for a photo quote on WhatsApp' : 'Chat on WhatsApp'}
       </a>
       <PriceTaxNote compact />
+      {offer}
     </div>
   </aside>;
 }

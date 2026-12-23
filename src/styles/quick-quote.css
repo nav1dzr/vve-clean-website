@@ -2,7 +2,14 @@
 .qq-promo { display: block; background: var(--wb-carpet); color: white; }
 .qq-promo .wb-w { min-height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 4px 24px; flex-wrap: wrap; padding-block: 14px; }
 .qq-promo strong { font: 700 27px/1.15 var(--wb-disp); text-transform: uppercase; }
-.qq-promo span span { text-decoration: underline; text-underline-offset: 4px; font-weight: 600; }
+.qq-promo p { font-size:14px; color:#e3effc; }
+.qq-promo a { display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:46px; font-weight:600; font-size:16px; }
+.qq-promo a b { color:#ffda89; font-size:20px; }
+.qq-promo a:hover,.qq-promo a:last-child { text-decoration:underline; text-underline-offset:4px; }
+@media(max-width:740px) {
+  .qq-promo .wb-w { display:grid; grid-template-columns:1fr; }
+  .qq-promo a { border-top:1px solid #ffffff45; }
+}
 .qq { background: var(--wb-ink); color:white; }
 .qq-inner { display:grid; grid-template-columns:minmax(220px, .8fr) minmax(0,1.45fr); gap:clamp(32px,6vw,90px); align-items:center; padding-block:clamp(36px,5vw,78px); }
 .qq-kicker { display:flex; align-items:center; gap:11px; font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.13em; color:var(--wb-gold); }

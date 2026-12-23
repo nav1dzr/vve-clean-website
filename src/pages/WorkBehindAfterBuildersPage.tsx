@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import OfferHint from '../components/workbehind/OfferHint';
 import { Link } from 'react-router-dom';
 import { BookingProvider } from '../context/BookingContext';
 import AfterBuildersEnquiry from '../components/AfterBuildersEnquiry';
@@ -227,6 +228,7 @@ export default function WorkBehindAfterBuildersPage() {
               <div>
                 <h2 className="wb-h2" id="wbs-ab-quote">Tell us what needs cleaning</h2>
                 <p className="wb-sub">A few choices help us understand the job. Leave anything you are unsure about and send photos later.</p>
+                {import.meta.env.VITE_OFFERS_PREVIEW==='draft' && <OfferHint service="builders"/>}
                 <p className="wbs-note"><b>A quote request, not a booking.</b> We’ll check the work, price and date with you. {CONDITIONAL_DEPOSIT_NOTE}</p>
                 <p className="wb-cap">Prefer WhatsApp? Send a view of each affected room and a close-up of any residue. Keep people and personal documents out of the photos.</p>
               </div>

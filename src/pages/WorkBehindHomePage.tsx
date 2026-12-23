@@ -16,6 +16,7 @@ import {
 import { BUILDERS_BUDGET_GUIDE } from '../../shared/afterBuildersGuide.js';
 import { CONDITIONAL_DEPOSIT_NOTE, RESCHEDULING_NOTICE, VAT_NOTE } from '../data/businessPolicy';
 import { REVIEWS } from '../data/reviews';
+import { OFFERS } from '../data/weeklyOffers';
 import GoogleBadge from '../components/GoogleBadge';
 
 // Homepage in "The Work Behind" design, following the owner's concept ZIP
@@ -108,9 +109,14 @@ export default function WorkBehindHomePage() {
 
           <QuickQuote />
           {import.meta.env.VITE_OFFERS_PREVIEW === 'draft' && (
-            <Link className="qq-promo" to="/offers">
-              <span className="wb-w"><strong>This week’s cleaning packages</strong><span>Explore our weekly offers →</span></span>
-            </Link>
+            <aside className="qq-promo" aria-label="Preview weekly packages">
+              <div className="wb-w">
+                <div><strong>Weekly offers</strong><p>Draft prices · Preview only</p></div>
+                {OFFERS.slice(0,2).map(offer=>offer.proposedP!==null && offer.usualP!==null && offer.usualP>offer.proposedP &&
+                  <Link key={offer.id} to={'/offers?offer='+offer.id}>{offer.title} <b>{gbp(offer.proposedP)}</b></Link>)}
+                <Link to="/offers">See all offers →</Link>
+              </div>
+            </aside>
           )}
 
           <section className="wb-sec wb-sec--strip" id="work" aria-labelledby="wb-work-title">

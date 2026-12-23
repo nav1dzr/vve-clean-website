@@ -1,4 +1,5 @@
 import QuoteReceipt from './workbehind/QuoteReceipt';
+import OfferHint from './workbehind/OfferHint';
 import '../styles/visit-quote.css';
 import PriceTaxNote from './PriceTaxNote';
 import { formatQuotePrice } from '../lib/formatQuotePrice';
@@ -379,7 +380,10 @@ function QuoteCalculatorForm({
 }: Props = {}) {
   const quoteStarted = useRef(false);
   const completedQuoteServices = useRef(new Set<QuoteAnalyticsService>());
-  const recordQuoteStart = () => { if (!quoteStarted.current) { quoteStarted.current = true; trackFunnelStep('quote_start', mode); } };
+  const recordQuoteStart = (event: {target: EventTarget}) => {
+    if (event.target instanceof Element && event.target.closest('[data-offer-hint]')) return;
+    if (!quoteStarted.current) { quoteStarted.current = true; trackFunnelStep('quote_start', mode); }
+  };
   const { ref, visible } = useReveal();
   const contentVisible = aboveFold || visible || locationHashIsQuote();
   const navigate = useNavigate();
@@ -1840,6 +1844,12 @@ function QuoteCalculatorForm({
 
           {/* ── Right: price panel ── */}
           {itemised ? <QuoteReceipt
+            offer={import.meta.env.VITE_OFFERS_PREVIEW==='draft' && !isManualQuote && !promoCode && (
+              isMoveIn
+                ? <OfferHint service="moving" size={deepSize} baths={deepBaths} wcs={moveInWcs} hasExtras={Object.values(addOnCounts).some(Boolean)}/>
+                : <OfferHint service={isCarpetFocused?'carpet':'upholstery'} counts={carpetCounts} condition={carpetCondition}
+                    addHall={()=>setCarpetCounts(previous=>({...previous,hallway:1}))}/>
+            )}
             carpet={carpetResult}
             property={moveInTotals ? [
               {label: deepSizeLabel + ' · 1 bathroom', target: 'quote-size', qty: 1, amount: moveInTotals.basePriceP / 100},

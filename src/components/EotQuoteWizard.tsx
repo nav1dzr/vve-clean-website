@@ -2,6 +2,7 @@ import PriceTaxNote from './PriceTaxNote';
 import ServiceDecisionTrust from './ServiceDecisionTrust';
 import { readQuoteBasket, saveQuoteBasket, restoreShape } from '../lib/quoteBasket';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import OfferHint from './workbehind/OfferHint';
 import { trackQuoteStepCompleted } from '../lib/analytics';
 import { useQuoteCalculated } from '../hooks/useQuoteCalculated';
 import '../styles/eot-quote.css';
@@ -823,7 +824,9 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
         : isQuoteReviewCondition ? 'Photo review required before a fixed price can be confirmed' : null;
 
   return (
-    <div onClickCapture={() => { basketChanged.current = true; }} onChangeCapture={() => { basketChanged.current = true; }} ref={wizardRootRef} className="et-quote">
+    <div onClickCapture={e => {
+      if (!(e.target instanceof Element && e.target.closest('[data-offer-hint]'))) basketChanged.current = true;
+    }} onChangeCapture={() => { basketChanged.current = true; }} ref={wizardRootRef} className="et-quote">
       <div className="quote-eot-progress">
         <div className="et-heading">
           <h2 className="font-display">End of Tenancy Quote</h2>
@@ -985,6 +988,11 @@ export default function EotQuoteWizard({ onBook, onChangeService, restoreConfig 
                 );
               })}
             </div>
+            {import.meta.env.VITE_OFFERS_PREVIEW==='draft' && state.propertyType==='flat' && !state.is5Plus &&
+              state.size==='bed2' && state.fullBathrooms===1 && !state.extraWcs && !upholsteryTotalP &&
+              !activeCarpetRoomIds.length && !hasExtraFridgeFreezers &&
+              !(state.pkg==='tailored' && Object.entries(state.tailoredAddOns).some(([k,v])=>k!=='fridgeFreezerInside' && Boolean(v))) &&
+              <OfferHint service="tenancy" tailored={state.pkg==='tailored'}/>}
           </div>
         )}
 
