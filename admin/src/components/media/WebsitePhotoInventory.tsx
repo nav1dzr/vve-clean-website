@@ -37,16 +37,23 @@ function PositionCard({ position, onReplaceGallery, onReplaceWebsite }: {
   const canChange = Boolean(position.gallerySlot || position.websiteSlot);
   const serviceLabel = position.gallerySlot?.topicKey === "property-services" ? "Property services" : position.gallerySlot?.topicKey === "sofa" ? "Sofa & upholstery" : position.gallerySlot?.topicKey === "end-of-tenancy" ? "End of tenancy" : "Carpet";
   const kind = position.kind === "before_after" ? "pair" : position.kind === "video" ? "video" : "photo";
-  const action = `${position.media ? "Change" : "Add"} ${kind}`;
+  const { shared } = position;
+  const sharedSlot = shared?.slot;
+  const action = sharedSlot ? "This page only" : shared ? "Change linked pages" : `${position.media ? "Change" : "Add"} ${kind}`;
   return <article className="min-w-0 overflow-hidden rounded-2xl border border-silver-200 bg-white shadow-sm" aria-label={`${position.page} · ${position.section} · ${position.media?.label ?? "Awaiting first upload"}`}>
     <div className="px-4 pb-3 pt-4"><p className="text-xs font-semibold text-navy-700">{position.page}</p>
       <h3 className="mt-1 text-base font-semibold leading-6 text-navy-950">{position.section}</h3></div>
     {position.media ? <InventoryMedia key={JSON.stringify(position.media)} item={position.media} /> : <div className="flex aspect-[4/3] sm:aspect-video flex-col items-center justify-center gap-3 bg-gradient-to-br from-sky-50 to-silver-100 p-6 text-center text-navy-700"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-9 w-9 text-sky-700"><rect x="3" y="3" width="18" height="18" rx="3" /><path d="m3 17 6-6 4 4 3-3 5 5" /><circle cx="16" cy="8" r="1.5" /></svg><p className="text-sm font-medium">Ready for your first {kind}</p></div>}
     <div className="p-4">
       <div className="flex items-start gap-2"><span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${position.source === "crm" ? "bg-emerald-50 text-emerald-900" : "bg-silver-100 text-navy-700"}`}>{position.source === "crm" ? "Your upload" : position.source === "empty" ? "Empty" : "Website original"}</span></div>
-      <div className="mt-3 flex items-center gap-3">
+      {shared && <div className="mt-3 rounded-xl bg-sky-50 px-3 py-2 text-sm leading-5 text-navy-950">
+        <p className="font-semibold">{sharedSlot ? "Where should this change?" : "These pages change together"}</p>
+        <p className="mt-1 text-xs leading-5 text-navy-700">{shared.pages.join(" · ")}</p>
+      </div>}
+      <div className={`mt-3 flex gap-2 ${sharedSlot ? "flex-col" : "flex-wrap items-center"}`}>
         {canChange ? <button type="button" aria-label={`${action}: ${position.page} · ${position.section}`} className={`${control} flex-1 !border-navy-950 !bg-navy-950 font-semibold !text-white hover:!bg-navy-800`} onClick={() => position.websiteSlot ? onReplaceWebsite(position.websiteSlot) : position.gallerySlot && onReplaceGallery(position.gallerySlot, serviceLabel)}>{action}</button>
           : <span className="flex-1 text-xs text-navy-700">Setup needed to change this</span>}
+        {sharedSlot && <button type="button" aria-label={`All linked pages: ${position.page} · ${position.section}`} className={`${control} flex-1 font-semibold hover:bg-sky-50`} onClick={() => onReplaceGallery(sharedSlot, serviceLabel)}>All linked pages</button>}
         <a href={publicUrl(position.href)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-navy-700 underline underline-offset-4">View page <span aria-hidden="true">↗</span></a>
       </div>
       {(position.note || position.fallback || position.media?.label) && <details className="mt-3 border-t border-silver-200 pt-3 text-xs leading-5 text-navy-700"><summary className="w-fit cursor-pointer rounded font-medium focus-visible:ring-2 focus-visible:ring-sky-500">Details</summary>
@@ -76,7 +83,7 @@ export default function WebsitePhotoInventory({ library, assets, onReplaceGaller
   const filtered = source !== "all" || kind !== "all" || Boolean(query);
   const clearFilters = () => { setSource("all"); setKind("all"); setQuery(""); setLimit(12); };
   return <section aria-labelledby="website-photo-map-heading">
-    <div className="mb-5"><h2 id="website-photo-map-heading" className="text-xl font-semibold text-navy-950">Choose the photo you want to change</h2><p className="mt-1 text-sm text-navy-700">Pick a page, find its photo, then choose a replacement.</p></div>
+    <div className="mb-5"><h2 id="website-photo-map-heading" className="text-xl font-semibold text-navy-950">Choose the photo you want to change</h2><p className="mt-1 text-sm text-navy-700">Choose a page and a replacement. You’ll see every linked position before you publish.</p></div>
     <div className="rounded-2xl border border-silver-200 bg-white p-4 shadow-sm">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-xs font-semibold text-navy-700">Website page<select value={page} onChange={event => { setPage(event.target.value); setLimit(12); }} className={`${control} mt-1 block w-full font-medium`}><option value="all">All pages</option>{INVENTORY_PAGES.map(value => <option key={value}>{value}</option>)}</select></label>

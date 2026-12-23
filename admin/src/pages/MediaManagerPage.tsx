@@ -10,6 +10,7 @@ import {
 import { authFetch } from "../lib/authFetch";
 import { useAuth } from "../auth/useAuth";
 import BulkMediaEditor from "../components/BulkMediaEditor";
+import AreaPublicationField from "../components/AreaPublicationField";
 import MediaNavigationGuard from "../components/MediaNavigationGuard";
 import { clearMediaDetailsDraft, readMediaDetailsDraft, saveMediaDetailsDraft, type MediaDetails } from "../lib/mediaDraftRecovery";
 
@@ -22,7 +23,8 @@ import ReplacementComparison from "../components/media/ReplacementComparison";
 import LiveNowPanel from "../components/media/LiveNowPanel";
 import { mediaCaptionPresets, type MediaCaptionPreset } from "../lib/mediaCaptionPresets";
 import { InventoryMedia } from "../components/media/WebsitePhotoInventory";
-import { inheritedPositionMedia, positionAssignment, WEBSITE_ORIGIN } from "../lib/websiteMediaInventory";
+import { inheritedPositionMedia, linkedDestinations, WEBSITE_ORIGIN } from "../lib/websiteMediaInventory";
+import { publicationArea } from "../lib/areaPublication";
 import { findWebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
 
 import type {
@@ -806,7 +808,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
               </label>
               <details className="mb-5 rounded-xl border border-silver-300 bg-white p-4">
                 <summary className="cursor-pointer font-semibold">How this changes the existing website photos</summary>
-                <p className="my-3 text-sm text-navy-700">The first published service result can also supply its opening photo. Sofa and end-of-tenancy opening photos are reused in the homepage carousel. A video is not used as a still hero photo. Built-in gallery items remain separate: these positions add to the gallery, rather than replacing a similarly numbered built-in item.</p>
+                <p className="my-3 text-sm text-navy-700">These positions add work to your gallery. The first suitable result can also supply a service opening or a homepage service card until you choose its own photo. To replace an existing picture, use Website media.</p>
                 <p className="mb-3 text-sm">Use Live on website to find the original for each position.</p>
               </details>
               <div role="group" aria-label="Position type" className="mb-5 flex flex-wrap gap-2">
@@ -891,7 +893,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                       ? "Choose both photographs from the same job. Both change together after publication."
                       : "Choose one ready item, then preview where it will appear."}
                   </p>
-                  <details className="mt-3 text-sm text-navy-700"><summary className="w-fit cursor-pointer py-1 font-semibold">Where this is shown</summary><UsageList library={library} assets={byId} usages={target.usages} heading={targetUnavailable ? "Planned placement" : "Used on"} /></details>
+                  <UsageList library={library} assets={byId} usages={target.usages} selections={[target.assignments]} heading={targetUnavailable ? "Planned placement" : "Used on"} />
                   {targetUnavailable && (
                     <div className="mt-4 rounded-xl border border-amber-300 bg-white p-4 text-sm text-navy-800">
                       <p className="font-semibold">This position is not connected to a website page yet.</p>
@@ -914,7 +916,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                   </div>
                   {removal && <section aria-label="Remove published position" className="mt-4 rounded-xl border border-amber-300 bg-white p-4">
                     <h3 className="font-semibold">Review removal</h3>
-                    <UsageList library={library} assets={byId} usages={removal.impact} heading="Affected pages" />
+                    <UsageList library={library} assets={byId} usages={removal.impact} selections={[removal.expected]} heading="Affected pages" />
                     <p className="mt-2 text-sm leading-6">This CRM position will stop appearing. Pages may use another published result or a built-in photo. Gallery photos supplied with the website remain visible. The files stay in your library, and you can restore the previous selection from history.</p>
                     <div className="mt-3 flex flex-wrap gap-3">
                       <button className={button} disabled={busy} onClick={() => setRemoval(null)}>Keep published</button>
@@ -1001,7 +1003,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                             : "No library media here yet. The built-in gallery photos stay as they are; this is added ahead of them."}
                         />
                       </div>
-                      <UsageList library={library} assets={byId} usages={review.impact} heading="Pages that will change" />
+                      <UsageList library={library} assets={byId} usages={review.impact} selections={[review.expected, review.selections]} heading="Pages that will change" />
                       <p className="my-3 text-sm text-navy-700">
                         Previous media stays in your library. Other staff
                         changes are checked before this version is saved.
@@ -1432,11 +1434,16 @@ function DefaultPhoto({ usages, library, assets }: { usages: MediaUsage[]; libra
   return <div className="max-w-sm overflow-hidden rounded-lg bg-silver-100 p-3"><InventoryMedia item={item} /><p className="mt-2 text-sm text-navy-700">{inherited ? "From a shared published selection." : "Original website media."}</p></div>;
 }
 
-function UsageList({ usages, heading = "Used on", library, assets }: { usages: MediaUsage[]; heading?: string; library?: MediaLibrary; assets?: Map<string, MediaAsset> }) {
+function UsageList({ usages, heading = "Used on", library, assets, selections = [] }: { usages: MediaUsage[]; heading?: string; library?: MediaLibrary; assets?: Map<string, MediaAsset>; selections?: MediaAssignment[][] }) {
   const destinations = usages.filter(isCurrentMediaUsage).flatMap(usage => {
     const entry = findWebsiteMediaPosition(usage.pageKey);
-    return entry ? entry.pages.filter(page => !(page.overriddenBy && library && assets && positionAssignment(page.overriddenBy, library, assets))) : [{ path: PAGE_PATHS[usage.pageKey], label: positionPageLabel(usage), section: usage.componentLabel }];
+    if (!entry) return [{ path: PAGE_PATHS[usage.pageKey], label: positionPageLabel(usage), section: usage.componentLabel }];
+    return library && assets ? linkedDestinations(entry, library, assets) : entry.pages;
   });
+  for (const selection of selections) {
+    const area = assets && publicationArea(usages, selection, assets);
+    if (area) destinations.push({ path: area.path, label: area.name, section: "Local job gallery" });
+  }
   const visibleUsages = [...new Map(destinations.map(page => [JSON.stringify(page), page])).values()];
   return (
     <div className="mt-3">
@@ -1730,19 +1737,20 @@ function MetadataEditor({
         }} />
         <span className="mt-1 block text-sm font-normal text-navy-700">Describes the photo or video for people using screen readers. Add any visible details you want to include.</span>
       </label>
+      <AreaPublicationField
+        value={values.locationLabel}
+        original={asset.locationLabel}
+        fieldClass={field}
+        onChange={(locationLabel) => setValues((previous) => ({ ...previous, locationLabel }))}
+      />
       <details className="mt-4">
         <summary className="cursor-pointer font-semibold text-navy-950">More details (optional)</summary>
-        {[
-          ["locationLabel", "Known area (optional)", 100],
-          ["pairKey", "Job / pair name (optional)", 64],
-        ].map(([key, label, max]) => (
-          <label key={key} className="mt-3 block font-semibold text-navy-950">
-            {label}
-            <input className={field} maxLength={Number(max)} value={values[key as keyof typeof values]} onChange={(event) =>
-              setValues((previous) => ({ ...previous, [key]: event.target.value }))
-            } />
-          </label>
-        ))}
+        <label className="mt-3 block font-semibold text-navy-950">
+          Job / pair name (optional)
+          <input className={field} maxLength={64} value={values.pairKey} onChange={(event) =>
+            setValues((previous) => ({ ...previous, pairKey: event.target.value }))
+          } />
+        </label>
       </details>
       <div className="mt-4 flex gap-3">
         <button disabled={busy} className={primary}>

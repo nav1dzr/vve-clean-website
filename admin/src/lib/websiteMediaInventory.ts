@@ -1,6 +1,8 @@
 import type { GalleryItem } from "../../../src/data/galleryMedia";
 import { WEBSITE_MEDIA_POSITIONS, findWebsiteMediaPosition, type WebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
 import type { GallerySlot, MediaAsset, MediaLibrary, WebsiteSlot } from "../types/media";
+import { isCurrentMediaUsage } from "./mediaStatus";
+import { publicationArea } from "./areaPublication";
 
 // The CRM build permits an alternative website origin only in a preview.
 export const WEBSITE_ORIGIN = import.meta.env.VITE_MEDIA_PREVIEW_WEBSITE_ORIGIN || "https://www.vveclean.co.uk";
@@ -17,6 +19,8 @@ export type InventoryPosition = {
   fallback?: GalleryItem;
   gallerySlot?: GallerySlot;
   websiteSlot?: WebsiteSlot;
+  /** The optional slot is the separate, shared source of a page-specific position. */
+  shared?: { pages: string[]; slot?: GallerySlot };
 };
 
 const SERVICES = [
@@ -88,6 +92,27 @@ export function inheritedPositionMedia(entry: WebsiteMediaPosition, library: Med
   return shared ?? (entry.fallbackService ? serviceOpeningPhoto(library, assets, entry.fallbackService) : null);
 }
 
+// Only explicit placement links count. Reusing a file, title or thumbnail
+// elsewhere is not permission to overwrite an unrelated position.
+export function linkedDestinations(entry: WebsiteMediaPosition, library: MediaLibrary, assets: Map<string, MediaAsset>) {
+  return entry.pages.filter(page =>
+    !(page.overriddenBy && positionAssignment(page.overriddenBy, library, assets))
+    && !(page.section.endsWith(" · Tagged job") && positionAssignment(entry.key, library, assets)));
+}
+
+function sharedPlacement(entry: WebsiteMediaPosition, local: GallerySlot | undefined, library: MediaLibrary, assets: Map<string, MediaAsset>): InventoryPosition["shared"] {
+  if (!local) return;
+  const source = entry.fallbackKey ? findWebsiteMediaPosition(entry.fallbackKey) : entry;
+  if (!source || source.kind !== local.kind) return;
+  const linked = linkedDestinations(source, library, assets);
+  const pages = [...new Set(linked.map(page => page.label === "Local area pages" ? page.section.split(" · ")[0] : page.label))];
+  if (pages.length < 2) return;
+  if (source === entry) return { pages };
+  if (local.assignments.length || !linked.some(page => page.overriddenBy === entry.key)) return;
+  const { gallerySlot: slot } = positionSlots(source, library);
+  if (slot && slot.id !== local.id && slot.kind === local.kind && slot.topicKey === local.topicKey) return { pages, slot };
+}
+
 export function buildWebsiteMediaInventory(library: MediaLibrary, assets: Map<string, MediaAsset>): InventoryPosition[] {
   const positions: InventoryPosition[] = [];
   for (const entry of WEBSITE_MEDIA_POSITIONS) {
@@ -96,20 +121,23 @@ export function buildWebsiteMediaInventory(library: MediaLibrary, assets: Map<st
     const inherited = inheritedPositionMedia(entry, library, assets);
     const underlying = inherited ?? entry.defaultMedia;
     const media = current ?? underlying;
+    const shared = sharedPlacement(entry, gallerySlot, library, assets);
     for (const page of entry.pages) {
       // A replacement has no verified location from the original job.
       if (current && page.label === "Local area pages" && page.section.endsWith(" · Tagged job")) continue;
       // The page-specific card shows the effective photo and controls an override.
       // Shared gallery positions remain editable from their own page in the inventory.
       if (page.overriddenBy) continue;
-      const note = inherited && !current ? "This page uses a shared selection. Choose a replacement here to change this position only."
+      const note = shared?.slot ? "A page-only choice stays independent when the shared pair changes."
+        : inherited && !current ? "This page uses a shared selection. Choose a replacement here to change this position only."
+        : current && entry.fallbackKey && gallerySlot ? "This pair is specific to this page. Remove the choice to use the shared comparison again."
         : page.label === "Local area pages" && entry.kind === "video" ? "This area page shows a selection of cleaning videos from across London."
-        : entry.pages.length > 1 ? "This item is shared. Preview the affected pages before publishing." : undefined;
+        : shared ? "The shared selection changes only the linked pages shown above." : undefined;
       positions.push({
         id: [entry.key, page.path, page.section].join("|"), page: page.label, section: page.section, href: page.path, kind: entry.kind,
         media, source: current || inherited ? "crm" : media ? "built-in" : "empty",
         fallback: current ? underlying ?? undefined : inherited ? entry.defaultMedia ?? undefined : undefined,
-        websiteSlot, gallerySlot, note,
+        websiteSlot, gallerySlot, note, shared,
       });
     }
   }
@@ -119,7 +147,15 @@ export function buildWebsiteMediaInventory(library: MediaLibrary, assets: Map<st
     for (const [pageKey, page, href] of routes) {
       for (const slot of slotsOnPage(library, pageKey)) {
         const media = inventorySlotMedia(slot, assets);
-        if (media) positions.push({ id: `${pageKey}-${slot.id}`, page, href, section: `${service.label} · ${slot.label}`, media, kind: slot.kind, source: "crm", gallerySlot: slot });
+        if (!media) continue;
+        const area = publicationArea(slot.usages, slot.assignments, assets);
+        const pages = [...new Set(slot.usages.filter(isCurrentMediaUsage).map(usage => usage.pageLabel))];
+        if (area) pages.push(area.name);
+        const info = { media, kind: slot.kind, source: "crm" as const, gallerySlot: slot, shared: pages.length > 1 ? { pages } : undefined };
+        positions.push({ id: `${pageKey}-${slot.id}`, page, href, section: `${service.label} · ${slot.label}`, ...info });
+        if (area && pageKey === service.gallery) positions.push({
+          id: `area-${pageKey}-${slot.id}`, page: "Local area pages", section: `${area.name} · ${slot.label}`, href: area.path, ...info,
+        });
       }
     }
   }

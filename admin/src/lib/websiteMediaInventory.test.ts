@@ -122,9 +122,48 @@ describe("website photograph inventory", () => {
     const assets = new Map(["sharedbefore", "sharedafter", "homebefore", "homeafter"].map(id => [id, asset(id)]));
     const positionIn = (page: string) => buildWebsiteMediaInventory(library, assets).find(position => position.page === page && position.href.endsWith(page === "Homepage" ? "#commercial" : "#main-content"));
     expect(positionIn("Homepage")).toMatchObject({ media: { after: "https://images.example/homeafter.jpg" }, fallback: { after: "https://images.example/sharedafter.jpg" } });
+    expect(positionIn("Homepage")?.shared).toBeUndefined();
+    const linkedPages = () => buildWebsiteMediaInventory(library, assets).find(item => item.gallerySlot?.id === shared.id)?.shared?.pages;
+    expect(linkedPages()).not.toContain("Homepage");
+    expect(linkedPages()).toContain("Commercial carpet");
     expect(positionIn("Commercial carpet")).toMatchObject({ media: { after: "https://images.example/sharedafter.jpg" } });
     home.assignments = [];
     expect(positionIn("Homepage")).toMatchObject({ media: { after: "https://images.example/sharedafter.jpg" } });
+    expect(positionIn("Homepage")?.shared?.slot).toBe(shared);
+    expect(linkedPages()).toContain("Homepage");
+  });
+
+  it.each(WEBSITE_MEDIA_POSITIONS.filter(entry => entry.targetType === "gallery" && entry.fallbackKey))(
+    "offers two separate scopes only when both editors exist for $key", (entry) => {
+      const parent = WEBSITE_MEDIA_POSITIONS.find(item => item.key === entry.fallbackKey)!;
+      const makeSlot = (item: typeof entry) => slot(item.key, "", { topicKey: item.topicKey!, code: item.slotKey, kind: "before_after", assignments: [],
+        usages: [{ key: item.key, pageKey: item.key, pageLabel: item.pageLabel, componentLabel: item.purposeLabel }] });
+      const library = empty();
+      const local = makeSlot(entry);
+      const linked = makeSlot(parent);
+      const selection = () => buildWebsiteMediaInventory(library, new Map()).find(position => position.id.startsWith(entry.key + "|"));
+      library.gallerySlots = [local];
+      expect(selection()?.shared).toBeUndefined();
+      library.gallerySlots.push(linked);
+      expect(selection()?.shared?.slot).toBe(linked);
+      expect(selection()?.shared?.pages).toContain(entry.pageLabel);
+      expect(selection()?.gallerySlot).toBe(local);
+      local.assignments = [{ assetId: "missing", role: "before" }];
+      expect(selection()?.shared).toBeUndefined();
+    });
+
+  it("shows a linked local card only for complete pairs sharing a deliberate public area choice", () => {
+    const library = empty();
+    const pair = slot("gallery-pair", "before", { kind: "before_after", assignments: [{ role: "before", assetId: "before" }, { role: "after", assetId: "after" }],
+      usages: [{ key: "g", pageKey: "gallery-carpet", pageLabel: "Gallery", componentLabel: "Results" }] });
+    library.gallerySlots = [pair];
+    const local = (before: string, after: string) => buildWebsiteMediaInventory(library, new Map([
+      ["before", asset("before", { locationLabel: before })], ["after", asset("after", { locationLabel: after })],
+    ])).filter(position => position.page === "Local area pages" && position.gallerySlot === pair);
+    expect(local("Angel, N1", "Angel, N1")).toEqual([]);
+    expect(local("vve-area/angel", "vve-area/bow")).toEqual([]);
+    expect(local("vve-area/highgate", "vve-area/highgate")).toEqual([]);
+    expect(local("vve-area/angel", "vve-area/angel")).toMatchObject([{ href: "/cleaning-angel#wba-proof", shared: { pages: ["Gallery", "Angel"] } }]);
   });
 
   it("maps the commercial pair and area-specific video selection without inventing local job claims", () => {
