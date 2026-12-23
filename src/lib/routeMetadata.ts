@@ -48,10 +48,10 @@ const routes: RouteDefinition[] = [
     path: '/',
     title: 'VVE Clean London | Carpet, Sofa & End of Tenancy Cleaning',
     description:
-      'Carpet, sofa and end of tenancy cleaning across East and North London. Compare prices, see our work and request a preferred cleaning time.',
+      'Carpet, sofa and end of tenancy cleaning in London. Compare prices and check availability by postcode. Enquiries welcome from across London.',
     ogTitle: 'VVE Clean London | Carpet, Sofa & End of Tenancy Cleaning',
     ogDescription:
-      'Carpet, sofa and end of tenancy cleaning across East and North London. Compare prices, see our work and request a preferred cleaning time.',
+      'Carpet, sofa and end of tenancy cleaning in London. Compare prices and check availability by postcode. Enquiries welcome from across London.',
     changefreq: 'weekly',
     priority: '1.0',
     sources: ['src/pages/HomePage.tsx', 'src/components/Hero.tsx'],
@@ -85,10 +85,10 @@ const routes: RouteDefinition[] = [
     path: '/commercial',
     title: 'Commercial & Communal Cleaning London | VVE Clean',
     description:
-      'Commercial cleaning for offices, shops, cafés and communal areas across East and North London. Request a site review and a written scope and quote.',
+      'Commercial cleaning for London offices, shops, cafés and communal areas. Send your postcode to request a site visit and a written quote.',
     ogTitle: 'Commercial Cleaning London | VVE Clean',
     ogDescription:
-      'Cleaning for offices, shops, cafés and communal areas across East and North London. Agree the scope, schedule and payment arrangements in your written quote.',
+      'Cleaning for London offices, shops, cafés and communal areas. Agree the scope, schedule and payment arrangements in your written quote.',
     changefreq: 'monthly',
     priority: '0.7',
     sources: ['src/pages/CommercialPage.tsx'],
@@ -145,7 +145,7 @@ const routes: RouteDefinition[] = [
       `Carpet cleaning in London: bedrooms from ${CARPET_ROOM} per room, ${CARPET_MIN} visit minimum. Fibre checks, stain assessment and extraction where suitable.`,
     ogTitle: 'Carpet Cleaning London | VVE Clean',
     ogDescription:
-      `Carpet bedrooms from ${CARPET_ROOM} per room, ${CARPET_MIN} visit minimum. Fibre checks and hot-water extraction where suitable across East and North London.`,
+      `Carpet cleaning in London from ${CARPET_ROOM} per bedroom, ${CARPET_MIN} visit minimum. Fibre checks and hot-water extraction where suitable.`,
     changefreq: 'monthly',
     priority: '0.9',
     sources: ['src/pages/CarpetCleaningPage.tsx'],
@@ -157,7 +157,7 @@ const routes: RouteDefinition[] = [
       `Sofa and upholstery cleaning in London: 2-seater sofa ${SOFA_FROM}, ${CARPET_MIN} visit minimum. Fabric checks and hot-water extraction where suitable.`,
     ogTitle: 'Sofa & Upholstery Cleaning London | VVE Clean',
     ogDescription:
-      `Professional sofa cleaning from ${SOFA_FROM} for a 2-seater (${CARPET_MIN} minimum booking). Hot-water extraction across East and North London.`,
+      `Sofa cleaning in London from ${SOFA_FROM} for a 2-seater (${CARPET_MIN} minimum booking). Ask about availability for your postcode.`,
     changefreq: 'monthly',
     priority: '0.8',
     sources: ['src/pages/SofaCleaningPage.tsx'],
@@ -190,7 +190,7 @@ const routes: RouteDefinition[] = [
     path: '/after-builders-cleaning-london',
     title: 'After Builders Cleaning London | Prices & Quotes | VVE Clean',
     description:
-      'After builders cleaning in East & North London. View indicative budget ranges, choose the work needed and request an assessed written quote.',
+      'After builders cleaning in London. View indicative budget ranges, choose the work needed and request an assessed written quote.',
     ogTitle: 'After Builders Cleaning London | Prices & Fixed Quotes',
     ogDescription:
       'Plan your after-builders clean with a budget guide, room-by-room cleaning choices and clearly assessed extras. Agree your final written quote before booking.',
@@ -202,7 +202,7 @@ const routes: RouteDefinition[] = [
     path: '/move-in-cleaning-london',
     title: 'Move-in Cleaning London | Prices | VVE Clean',
     description:
-      `Move-in cleaning in East & North London. Studio from ${MOVE_IN_FROM}. Add carpet, sofa and appliance cleaning and see one total before you book.`,
+      `Move-in cleaning in London. Studio from ${MOVE_IN_FROM}. Add carpet, sofa and appliance cleaning and see one total before you book.`,
     ogTitle: 'Move-in Cleaning London | VVE Clean',
     ogDescription:
       `A deep clean before you move in, studio from ${MOVE_IN_FROM}. Choose the property, add carpets or a sofa, and request a time without paying.`,
@@ -300,7 +300,7 @@ const notFoundRoute: RouteDefinition = {
   path: '/__not-found',
   title: 'Page not found | VVE Clean London',
   description:
-    'That page could not be found. Browse VVE Clean services, prices and contact details, or get an instant cleaning quote for East and North London.',
+    'That page could not be found. Browse VVE Clean services, prices and contact details, or get an instant quote and check your London postcode.',
   ogTitle: 'Page not found | VVE Clean',
   ogDescription: 'That page could not be found — get an instant cleaning quote instead.',
   robots: 'noindex, follow',

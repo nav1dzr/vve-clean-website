@@ -58,7 +58,7 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
                 ) : (
                   <>
                     <h1 id="wba-title" className="wbo-h1"><span className="wbo-kick">East and North London</span> Check cleaning availability in {area.name}.</h1>
-                    <p className="wbs-open__sub">{area.name} is outside our currently published postcode list. Send your full postcode and the service you need, and we will check whether a visit is possible before you book.</p>
+                    <p className="wbs-open__sub">Planning a clean in {area.name}? Send your full postcode and the service you need. We’ll check availability before you book.</p>
                   </>
                 )}
               </div>
@@ -71,7 +71,7 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
                 ) : (
                   <div className="wba-check wba-check--intro" id="postcode">
                     <p className="wba-check-title">Planning a visit in {postcodes}?</p>
-                    <OutwardPostcodeCheck key={area.slug} areaName={area.name} />
+                    <OutwardPostcodeCheck key={area.slug} />
                   </div>
                 )
               ) : (
@@ -134,7 +134,7 @@ export default function WorkBehindAreaPage({ area }: { area: AreaInfo }) {
                 <p className="wb-sub">{BOOKING_REQUEST_NOTE}</p>
               </div>
               <div>
-                {covered && review && <div className="wba-check" id="postcode"><OutwardPostcodeCheck key={area.slug} areaName={area.name} /></div>}
+                {covered && review && <div className="wba-check" id="postcode"><OutwardPostcodeCheck key={area.slug} /></div>}
                 {nearby.length > 0 && (
                   <nav aria-label={`Covered areas near ${area.name}`} style={{ marginTop: 20 }}>
                     <p className="wbs-h3" style={{ color: '#fff' }}>Nearby areas we cover</p>

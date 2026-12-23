@@ -40,7 +40,7 @@ export default function AboutPage() {
               Meet VVE Clean
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-7 text-sky-50 sm:text-lg">
-              We clean carpets, upholstery and properties across East and North London, from a sofa at home to an empty flat ready for its next tenant.
+              We clean carpets, upholstery and properties across East and North London, from a sofa at home to an empty flat ready for its next tenant. We welcome enquiries from across London and check availability by postcode.
             </p>
           </div>
         </section>

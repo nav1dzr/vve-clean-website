@@ -222,6 +222,10 @@
 .wbc-ways a:hover, .wbc-ways a:focus-visible { border-color: var(--wb-gold); }
 .wbc-ways b { font: 700 24px/1 var(--wb-disp); text-transform: uppercase; letter-spacing: .03em; }
 .wbc-ways span { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+@media (max-width: 369px) {
+  .wbc-ways a { gap: 8px; padding-inline: 12px; }
+  .wbc-ways a[href^="mailto:"] span { font-size: 15px; }
+}
 .wbc-ways__main a { background: var(--wb-gold); border-color: var(--wb-gold); color: var(--wb-ink); }
 .wbc-ways__main span { font-weight: 500; font-size: 15px; }
 @media (min-width: 1001px) { .wbc-open { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center; } }
@@ -231,6 +235,11 @@
 .wbc-routes b { font: 700 21px/1.05 var(--wb-disp); text-transform: uppercase; flex: 0 0 auto; }
 .wbc-routes span { margin-left: auto; text-align: right; font-size: 15px; color: var(--wb-soft); }
 .wbc-routes--quiet { margin-top: 0; }
+@media (max-width: 480px) {
+  .wbc-routes a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding-block: 14px; }
+  .wbc-routes span { grid-column: 1; margin: 0; text-align: left; }
+  .wbc-routes a::after { grid-column: 2; grid-row: 1 / 3; }
+}
 .wbc-include { margin-top: 12px; }
 .wbc-form { background: #fff; border-top: 4px solid var(--wb-gold); box-shadow: 0 10px 30px rgba(20, 28, 42, .1); padding: 22px 18px; }
 @media (min-width: 700px) { .wbc-form { padding: 28px; } }

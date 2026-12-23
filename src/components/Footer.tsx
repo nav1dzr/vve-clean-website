@@ -47,7 +47,7 @@ export default function Footer() {
             <p className="text-silver-400 text-sm leading-relaxed mb-2">
               Cleaning for end of tenancy, carpets, upholstery, after-builders work and commercial premises across London.
             </p>
-            <p className="text-royal-400 text-xs mb-5">Serving East &amp; North London — {COVERAGE_POSTCODE_LIST}</p>
+            <p className="text-royal-400 text-xs mb-5">Regular East &amp; North London postcodes — {COVERAGE_POSTCODE_LIST}</p>
             {/* Icon-only links: without an aria-label a screen reader reads
                 out the raw share URL. */}
             <div className="flex gap-3">

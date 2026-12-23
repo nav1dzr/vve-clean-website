@@ -91,6 +91,19 @@ describe('the routed local page', () => {
     expect(areaGalleryItems([before, { ...before, media_role: 'after', delivery_url: '/other.jpg' }])[0].type).toBe('before-after');
   });
 
+  it.each(['W5', 'SW2', 'SE1'])('invites an enquiry for %s without promising coverage', async postcode => {
+    render(page(AREAS_BY_SLUG.hackney));
+    await act(async () => {});
+    const input = screen.getByLabelText('Check your postcode');
+    fireEvent.change(input, { target: { value: postcode } });
+    fireEvent.click(screen.getByText('Check'));
+    expect(screen.getByText(/check availability for/)).toHaveTextContent(postcode);
+    expect(screen.queryByText(/Yes, we cover/)).toBeNull();
+    expect(screen.getByText('Ask about availability')).toHaveAttribute('href', '/contact#enquiry');
+    fireEvent.change(input, { target: { value: 'E8' } });
+    expect(screen.queryByText('Ask about availability')).toBeNull();
+  });
+
   it('accepts compact postcodes and clears previous results when editing', async () => {
     render(page(AREAS_BY_SLUG.hackney));
     await act(async () => {});

@@ -13,6 +13,7 @@ describe('Company information', () => {
     const footer = within(screen.getByRole('contentinfo'));
     expect(footer.getByRole('link', { name: 'Company details' })).toHaveAttribute('href', '/about#company-details');
     expect(footer.getByText(/your property in East and North London by appointment/)).toBeInTheDocument();
+    expect(footer.getByText(/other London postcodes, ask us to check availability/)).toBeInTheDocument();
     expect(footer.queryByText(/registered office/i)).not.toBeInTheDocument();
   });
 

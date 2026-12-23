@@ -25,7 +25,7 @@ const PRICE_ROUTES = [
 const QUOTE_ROUTES = [
   { to: '/commercial#enquiry', name: 'Commercial', note: 'Written quote after a free site visit' },
   { to: '/after-builders-cleaning-london#builders-quote', name: 'After builders', note: 'Written quote after we see the work' },
-  { to: '/cleaning-highgate#postcode', name: 'Outside our area?', note: 'Send your full postcode; we check availability first' },
+  { to: '/contact#enquiry', name: 'Elsewhere in London?', note: 'Send your postcode and service so we can check availability' },
 ];
 const INCLUDE = ['The service you need', 'The property postcode', 'The size, or the rooms and items to clean', 'Its condition, with photos if anything is unusual', 'Your preferred date'];
 

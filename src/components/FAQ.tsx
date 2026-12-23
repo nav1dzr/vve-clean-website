@@ -64,7 +64,7 @@ export const FAQS = [
   {
     q: 'Which areas do you cover?',
     group: 'Booking and availability',
-    a: `Our main coverage is East and North London: ${COVERAGE_POSTCODE_LIST}. If your postcode is outside that list, ask us before booking and we will confirm whether we can travel to you.`,
+    a: `We welcome enquiries from across London, including West and South London. Our regular East and North London postcodes are ${COVERAGE_POSTCODE_LIST}. For other areas, send your full postcode, service and preferred date so we can check availability.`,
   },
   {
     q: 'Do you clean occupied homes?',

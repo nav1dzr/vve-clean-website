@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { OutwardPostcodeCheck } from '../components/workbehind/PostcodeChecks';
 import { Link } from 'react-router-dom';
 import { BookingProvider } from '../context/BookingContext';
 import FAQ from '../components/FAQ';
@@ -57,29 +58,6 @@ function JobPhoto({ still, after = false }: { still: WbStill; after?: boolean })
   );
 }
 
-function PostcodeCheck() {
-  const [message, setMessage] = useState('');
-  const check = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const raw = String(new FormData(event.currentTarget).get('postcode') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!raw) { setMessage('Type your postcode, such as E8 1AA.'); return; }
-    const outward = raw.length >= 5 ? raw.slice(0, -3) : raw;
-    setMessage((COVERAGE_POSTCODES as readonly string[]).includes(outward)
-      ? `Yes, we cover ${outward}.`
-      : `${outward} is outside our usual area. Ask us and we will tell you if we can travel to you.`);
-  };
-  return (
-    <form className="wb-pc" onSubmit={check} noValidate>
-      <label htmlFor="wb-postcode">Check your postcode</label>
-      <div className="wb-pc__row">
-        <input id="wb-postcode" name="postcode" autoComplete="postal-code" placeholder="E8 1AA" maxLength={8} />
-        <button className="wb-btn wb-btn--dark" type="submit">Check</button>
-      </div>
-      <output aria-live="polite">{message}</output>
-    </form>
-  );
-}
-
 export default function WorkBehindHomePage() {
   const publishedHero = useHomeHeroPhoto();
   const [failedHeroSrc, setFailedHeroSrc] = useState('');
@@ -119,7 +97,7 @@ export default function WorkBehindHomePage() {
                 <figcaption>{hero ? hero.caption || hero.alt : WB_PHOTO.heroWide.caption}</figcaption>
               </figure>
               <div className="wb-hero__pitch">
-                <p>Carpet, sofa and end of tenancy cleaning across East and North London.</p>
+                <p>Carpet, sofa and end of tenancy cleaning. Enquiries welcome from across London.</p>
                 <div className="wb-acts">
                   <WbLink className="wb-btn" href="#quote">Get my price</WbLink>
                   <GoogleBadge variant="inline" />
@@ -278,7 +256,7 @@ export default function WorkBehindHomePage() {
             <div className="wb-w wb-trade">
               <div>
                 <h2 className="wb-h2" id="wb-trade-title">Offices, shops and communal areas</h2>
-                <p className="wb-sub">Regular and one-off cleaning across East and North London. Tell us about the space and the hours it is available. We visit first, free of charge, then send a fixed written quote.</p>
+                <p className="wb-sub">Planning a regular or one-off clean in London? Tell us about the space and the hours it is available. We visit first, free of charge, then send a fixed written quote.</p>
                 <ul className="wb-list wb-list--price">
                   <li><span>Regular contract cleaning</span><span>{gbp(COMMERCIAL_REGULAR_MIN_CHARGE_P)} minimum a visit</span></li>
                   <li><span>Communal areas</span><span>from {gbp(COMMERCIAL_COMMUNAL_FROM_P)} a visit</span></li>
@@ -301,8 +279,8 @@ export default function WorkBehindHomePage() {
             <div className="wb-w wb-areas">
               <div>
                 <h2 className="wb-h2" id="wb-areas-title">Where we work</h2>
-                <p className="wb-sub">East and North London. If your postcode is not listed, ask us and we will tell you whether we can travel to you.</p>
-                <PostcodeCheck />
+                <p className="wb-sub">East and North London are our regular areas. We also welcome enquiries from West, South and Central London. Check your postcode below.</p>
+                <OutwardPostcodeCheck inputId="wb-postcode" />
               </div>
               <p className="wb-codes">{codeRows.map(row => <span key={row[0]}>{row.join(' ')}</span>)}</p>
             </div>

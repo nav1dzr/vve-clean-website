@@ -9,35 +9,38 @@ const DISTRICT = /^[A-Z]{1,2}\d[A-Z\d]?$/;
 const outwardOf = (compact: string) => (compact.length >= 5 ? compact.slice(0, -3) : compact);
 const SERVICES = ['End of tenancy cleaning', 'Move-in cleaning', 'Carpet cleaning', 'Sofa and upholstery cleaning', 'After builders cleaning', 'Commercial cleaning'];
 
-/** Covered area pages: checks the outward code against the published coverage list. Nothing is sent anywhere. */
-export function OutwardPostcodeCheck({ areaName }: { areaName: string }) {
-  const id = useId();
+/** The homepage and covered area pages check the outward code against the published coverage list. Nothing is sent anywhere. */
+export function OutwardPostcodeCheck({ inputId }: { inputId?: string }) {
+  const generatedId = useId();
+  const id = inputId ?? generatedId;
   const [message, setMessage] = useState('');
-  const [canQuote, setCanQuote] = useState(false);
+  const [canQuote, setCanQuote] = useState<boolean | null>(null);
   const check = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const compact = tidy(String(new FormData(event.currentTarget).get('postcode') || ''));
     if (!DISTRICT.test(compact) && !FULL_POSTCODE.test(compact)) {
-      setCanQuote(false);
+      setCanQuote(null);
       setMessage('Enter a postcode district or a full postcode, such as N1 or N1 2AB.');
       return;
     }
     const outward = outwardOf(compact);
-    setCanQuote(COVERED.includes(outward));
-    setMessage(COVERED.includes(outward)
+    const covered = COVERED.includes(outward);
+    setCanQuote(covered);
+    setMessage(covered
       ? `Yes, we cover ${outward}. We’ll check the exact address and date when you send your request.`
-      : `${outward} is not on our published list for ${areaName}. Send your full postcode and we will tell you whether we can travel to you.`);
+      : `We’ll check availability for ${outward}. Send your full postcode, the service you need and your preferred date.`);
   };
   return (
     <form className="wb-pc" onSubmit={check} noValidate>
       <label htmlFor={id}>Check your postcode</label>
       <div className="wb-pc__row">
         <input id={id} name="postcode" autoComplete="postal-code" placeholder="N1 2AB" maxLength={8}
-          onChange={() => { setMessage(''); setCanQuote(false); }} />
+          onChange={() => { setMessage(''); setCanQuote(null); }} />
         <button className="wb-btn wb-btn--dark" type="submit">Check</button>
       </div>
       <output aria-live="polite">{message}</output>
       {canQuote && <Link className="wb-link" to="/#quote">Get my price</Link>}
+      {canQuote === false && <Link className="wb-link" to="/contact#enquiry">Ask about availability</Link>}
     </form>
   );
 }
