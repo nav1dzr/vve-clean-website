@@ -11,13 +11,13 @@
 //   2. nor any aggregate star row, which is the same claim drawn instead of
 //      written — a text scan cannot see it, so it is checked here by flag and
 //      in components/ratingDisplay.test.tsx by rendering;
-//   3. if it is ever set, every surface must show the SAME numbers — the old
-//      failure mode was three copies drifting apart.
+//   3. all scores and counts come from one checked response at runtime.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { googleRatingSourceLabel, googleReviewCountLabel, parseGoogleRating } from '../lib/googleRatingDisplay';
 import {
   GOOGLE_RATING_ARIA_LABEL,
   GOOGLE_RATING_LABEL,
@@ -61,7 +61,6 @@ function sourceFiles(dir = src, acc: string[] = []): string[] {
 
 const SURFACES = sourceFiles()
   .map((f) => f.slice(src.length + 1).replace(/\\/g, '/'))
-  // googleRating.ts itself documents the removed claim and holds the example.
   .filter((f) => f !== 'data/googleRating.ts');
 
 describe('the rating is centralised', () => {
@@ -78,16 +77,13 @@ describe('the rating is centralised', () => {
 });
 
 describe('while the rating is unverified, nothing claims a number', () => {
-  // If VERIFIED_GOOGLE_RATING is ever set, this whole block is skipped and the
-  // consistency block below takes over instead.
-  const unverified = VERIFIED_GOOGLE_RATING === null;
-
-  it.runIf(unverified)('falls back to wording that asserts no figure', () => {
+  it('never embeds a snapshot or a numeric fallback in the website build', () => {
+    expect(VERIFIED_GOOGLE_RATING).toBeNull();
     expect(GOOGLE_RATING_LABEL).toBe('Google Reviews');
     expect(GOOGLE_RATING_LABEL).not.toMatch(/\d/);
   });
 
-  it.runIf(unverified)('draws no aggregate stars either', () => {
+  it('draws no aggregate stars either', () => {
     // Removing the digits alone left five filled gold stars beside the Google
     // logo, which states the same figure without writing it down. The two are
     // now gated on one flag. See components/ratingDisplay.test.tsx, which
@@ -95,7 +91,7 @@ describe('while the rating is unverified, nothing claims a number', () => {
     expect(SHOW_AGGREGATE_STARS).toBe(false);
   });
 
-  it.runIf(unverified).each(SURFACES)('%s draws no unguarded five-star row', (file) => {
+  it.each(SURFACES)('%s draws no unguarded five-star row', (file) => {
     const code = readCode(file);
     const fiveStars = /\[\s*1\s*,\s*2\s*,\s*3\s*,\s*4\s*,\s*5\s*\]|length:\s*5\s*\}/.test(code);
     if (!fiveStars) return;
@@ -105,13 +101,13 @@ describe('while the rating is unverified, nothing claims a number', () => {
       .toMatch(/SHOW_AGGREGATE_STARS|\brating\b/);
   });
 
-  it.runIf(unverified)('keeps the accessible name free of a rating claim', () => {
+  it('keeps the accessible name free of a rating claim', () => {
     // Screen-reader users were previously told "rated 5.0 out of 5 on Google".
     expect(GOOGLE_RATING_ARIA_LABEL).not.toMatch(/\d/);
     expect(GOOGLE_RATING_ARIA_LABEL).not.toMatch(/out of/i);
   });
 
-  it.runIf(unverified).each(SURFACES)('%s hardcodes no star rating', (file) => {
+  it.each(SURFACES)('%s hardcodes no star rating', (file) => {
     const code = readCode(file);
     // Catches "5.0", "Rated 5.0", "4.9 out of 5" and similar in JSX text.
     expect(code).not.toMatch(/>\s*[0-5]\.\d\s*</);
@@ -119,7 +115,7 @@ describe('while the rating is unverified, nothing claims a number', () => {
     expect(code).not.toMatch(/[0-5]\.\d\s+out of\s+5/i);
   });
 
-  it.runIf(unverified)('publishes no aggregateRating in structured data', () => {
+  it('publishes no aggregateRating in structured data', () => {
     // Marking up an unverifiable rating is what turns it into a rich-result
     // claim Google can penalise.
     const indexHtml = readFileSync(resolve(src, '../index.html'), 'utf8');
@@ -127,28 +123,23 @@ describe('while the rating is unverified, nothing claims a number', () => {
   });
 });
 
-describe('if a verified rating is added, it stays consistent', () => {
-  const verified = VERIFIED_GOOGLE_RATING !== null;
-
-  it.runIf(verified)('carries a plausible value, a count and a check date', () => {
-    const r = VERIFIED_GOOGLE_RATING!;
-    expect(r.value).toBeGreaterThan(0);
-    expect(r.value).toBeLessThanOrEqual(5);
-    expect(r.count).toBeGreaterThan(0);
-    expect(Number.isInteger(r.count)).toBe(true);
-    // Forces whoever sets it to record when they actually looked.
-    expect(r.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+describe('when Google provides a fresh aggregate', () => {
+  const sample = { value: 4.6, count: 107, verifiedOn: '2026-12-01T09:00:00Z', live: true };
+  it('requires the score, count and check date together', () => {
+    expect(parseGoogleRating(sample)).toEqual(sample);
+    for (const field of Object.keys(sample)) {
+      expect(parseGoogleRating({ ...sample, [field]: undefined })).toBeNull();
+    }
   });
 
-  it.runIf(verified)('is the only number the labels quote', () => {
-    const r = VERIFIED_GOOGLE_RATING!;
-    expect(GOOGLE_RATING_LABEL).toContain(String(r.value));
-    expect(GOOGLE_RATING_ARIA_LABEL).toContain(String(r.value));
-    expect(GOOGLE_RATING_ARIA_LABEL).not.toMatch(/\d+\s+(?:Google\s+)?reviews/i);
+  it('derives the count and visit date from the same snapshot', () => {
+    const snapshot = { ...parseGoogleRating(sample)!, live: false };
+    expect(googleReviewCountLabel(snapshot.count)).toBe('107 reviews');
+    expect(googleRatingSourceLabel(snapshot)).toBe('Checked 1 Dec 2026');
   });
 
-  it.runIf(verified).each(SURFACES)('%s still hardcodes no rating of its own', (file) => {
-    expect(readCode(file)).not.toMatch(/Rated\s+[0-5]\.\d/i);
+  it.each(SURFACES)('%s hardcodes no Google review count', (file) => {
+    expect(readCode(file)).not.toMatch(/\b\d+(?:,\d{3})*\s+(?:Google\s+)?reviews?\b/i);
   });
 });
 

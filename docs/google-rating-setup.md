@@ -8,6 +8,21 @@ Each visit shares one request across the mounted badges and client-side navigati
 
 The website function `api/google-rating.js` queries the configured business only. Its requested fields are `rating,userRatingCount,attributions`. It returns the public aggregate and check time only. If additional provider credits would be needed, the site keeps the link alone. Individual customer reviews are separate from this feature.
 
+## Phase 7 checks
+
+The read-only Vercel check found all three settings scoped only to the November review preview branch. The production website and combined preview have no matching configuration. A link without a score is expected there. The combined phone demo is static and does not contact Places.
+
+Run the website tests with simulated responses. The configured test in `src/components/GoogleBadge.test.tsx` exercises the actual server handler and browser hook together. Five visible placements share one aggregate request. The source checks always inspect both hardcoded scores and hardcoded counts. No real credentials or external requests are needed.
+
+When assessing a future authorised deployment, use the website project's environment names and branch scope to diagnose a missing rating. Never print the key or send it in a message.
+
+| HTTP result | Behaviour |
+| --- | --- |
+| 200 with a validated aggregate | Check the score, count and date against the intended business. |
+| 200 with a null rating | The lookup is disabled, has incomplete settings or received a permanent provider rejection. Check settings and profile before retrying. |
+| 403 or 429 | The browser does not retry. Check provider access and quota. |
+| 503 | The browser allows one retry after 30 seconds. Check the provider response and any extra attribution requirements if this repeats. |
+
 ## Preview and release
 
 1. The November setup was specific to the `codex/release-google-reviews-20261114` website preview. Check the scope on the actual deployment under review. Code merges do not transfer branch-specific environment variables.

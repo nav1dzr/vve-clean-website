@@ -11,14 +11,16 @@
 // they fail whichever way the claim comes back: as text, as an aria-label, or
 // as pictures.
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import GoogleBadge from './GoogleBadge';
 import TrustBadges from './TrustBadges';
 import Reviews from './Reviews';
-import { SHOW_AGGREGATE_STARS, VERIFIED_GOOGLE_RATING } from '../data/googleRating';
+import { useGoogleRating } from '../hooks/useGoogleRating';
 
-const unverified = VERIFIED_GOOGLE_RATING === null;
+vi.mock('../hooks/useGoogleRating', () => ({ useGoogleRating: vi.fn() }));
+const snapshot = { value: 4.6, count: 107, verifiedOn: '2026-12-01T09:00:00Z', live: false };
+beforeEach(() => { vi.mocked(useGoogleRating).mockReturnValue(null); });
 
 /**
  * The largest number of sibling icons under any single parent.
@@ -45,17 +47,17 @@ function ariaText(container: HTMLElement): string {
 }
 
 describe('the hero Google badge, while the rating is unverified', () => {
-  it.runIf(unverified)('draws no star rating', () => {
+  it('draws no star rating', () => {
     const { container } = render(<GoogleBadge />);
     expect(largestIconRun(container)).toBeLessThan(4);
   });
 
-  it.runIf(unverified)('shows no number', () => {
+  it('shows no number', () => {
     const { container } = render(<GoogleBadge />);
     expect(container.textContent).not.toMatch(/\d/);
   });
 
-  it.runIf(unverified)('still identifies itself as Google, and links there', () => {
+  it('still identifies itself as Google, and links there', () => {
     const { container } = render(<GoogleBadge />);
     // Neutral presentation, not a silent badge: the visitor is told what the
     // link is, and can go and read the reviews for themselves.
@@ -63,7 +65,7 @@ describe('the hero Google badge, while the rating is unverified', () => {
     expect(container.querySelector('a')?.getAttribute('href')).toBe('https://www.google.com/maps/place//data=!4m4!3m3!1s0x26aa7415b170a881:0xefae08882640d180!9m1!1b1');
   });
 
-  it.runIf(unverified)('claims no rating in its accessible name', () => {
+  it('claims no rating in its accessible name', () => {
     const { container } = render(<GoogleBadge />);
     expect(ariaText(container)).not.toMatch(/\d/);
     expect(ariaText(container)).not.toMatch(/out of|star/i);
@@ -71,18 +73,18 @@ describe('the hero Google badge, while the rating is unverified', () => {
 });
 
 describe('the reviews section, while the rating is unverified', () => {
-  it.runIf(unverified)('draws no aggregate star row in its heading badge', () => {
+  it('draws no aggregate star row in its heading badge', () => {
     const { container } = render(<Reviews />);
     expect(largestIconRun(container)).toBeLessThan(4);
   });
 
-  it.runIf(unverified)('shows no rating figure anywhere in the section', () => {
+  it('shows no rating figure anywhere in the section', () => {
     const { container } = render(<Reviews />);
     expect(container.textContent).not.toMatch(/\b[0-5]\.\d\b/);
     expect(container.textContent).not.toMatch(/\d\s*(?:out of|\/)\s*5/i);
   });
 
-  it.runIf(unverified)('claims no rating in any accessible name', () => {
+  it('claims no rating in any accessible name', () => {
     const { container } = render(<Reviews />);
     expect(ariaText(container)).not.toMatch(/Rated \d/i);
   });
@@ -108,43 +110,50 @@ describe('the reviews section, while the rating is unverified', () => {
 });
 
 describe('once a rating is verified, the stars come back', () => {
-  it('gates the star row on exactly the same condition as the number', () => {
-    // One flag, so the two can never drift apart — the failure mode being
-    // guarded is "we removed the digits and left the stars".
-    expect(SHOW_AGGREGATE_STARS).toBe(VERIFIED_GOOGLE_RATING !== null);
+  it('shows no star or score until the checked snapshot arrives', () => {
+    const { container, rerender } = render(<GoogleBadge />);
+    expect(container.querySelector('.lucide-star')).toBeNull();
+    expect(container.textContent).not.toMatch(/\d/);
+    vi.mocked(useGoogleRating).mockReturnValue(snapshot);
+    rerender(<GoogleBadge />);
+    expect(container.querySelector('.lucide-star')).toBeInTheDocument();
+    expect(container).toHaveTextContent('4.6');
   });
 
-  it.runIf(!unverified)('renders the verified value beside them', () => {
+  it('renders the verified value beside the star and in its accessible name', () => {
+    vi.mocked(useGoogleRating).mockReturnValue(snapshot);
     const { container } = render(<GoogleBadge />);
     expect(container.querySelector('.lucide-star')).toBeInTheDocument();
-    expect(container.querySelector('a')).toHaveAttribute('aria-label', expect.stringContaining(`${VERIFIED_GOOGLE_RATING!.value.toFixed(1)} out of 5`));
-    expect(container.textContent).toContain(String(VERIFIED_GOOGLE_RATING!.value));
+    expect(container.querySelector('a')).toHaveAccessibleName(/4\.6 out of 5 on Google from 107 reviews/);
+    expect(container.textContent).toContain(String(snapshot.value));
   });
 });
 
 describe('the Google trust card source', () => {
-  it('provides the same source date as the main badge and a working review-profile link', () => {
+  it.each([null, snapshot])('provides the same source date as the main badge and a working review-profile link (%#)', rating => {
+    vi.mocked(useGoogleRating).mockReturnValue(rating);
     render(<><GoogleBadge /><TrustBadges /></>);
     const link = screen.getByRole('link', { name: 'Read VVE Clean reviews on Google (opens in a new tab)' });
     expect(link).toHaveAttribute('href', screen.getByRole('link', { name: /Read our Google reviews|Read our reviews on Google/i }).getAttribute('href'));
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     const card = link.parentElement!;
-    if (VERIFIED_GOOGLE_RATING) {
+    if (rating) {
       const date = within(card).getByText(/^(Checked|Updated) /);
       expect(screen.getAllByText(date.textContent!)).toHaveLength(2);
       expect(date.textContent).toMatch(/^Checked /);
-      expect(card.textContent).toContain(`${VERIFIED_GOOGLE_RATING.value.toFixed(1)} out of 5 on Google`);
+      expect(card.textContent).toContain(`${rating.value.toFixed(1)} out of 5 on Google`);
     } else {
       expect(card.textContent).not.toMatch(/\d/);
       expect(within(card).queryByText(/^(Checked|Updated) /)).not.toBeInTheDocument();
     }
   });
 
-  it('pairs each displayed score with its checked review count', () => {
+  it.each([null, snapshot, { ...snapshot, count: 1 }])('pairs each displayed score with its checked review count (%#)', rating => {
+    vi.mocked(useGoogleRating).mockReturnValue(rating);
     const { container } = render(<><GoogleBadge /><TrustBadges /><Reviews /></>);
-    if (VERIFIED_GOOGLE_RATING) {
-      const { count } = VERIFIED_GOOGLE_RATING;
+    if (rating) {
+      const { count } = rating;
       const countLabel = `${count.toLocaleString('en-GB')} ${count === 1 ? 'review' : 'reviews'}`;
       const badgeLinks = screen.getAllByRole('link', { name: /VVE Clean is rated/ });
       expect(badgeLinks).toHaveLength(2);
@@ -153,7 +162,7 @@ describe('the Google trust card source', () => {
         expect(badge).toHaveAccessibleName(expect.stringContaining(countLabel));
       }
       expect(screen.getByText(/out of 5 on Google from/)).toHaveTextContent(countLabel);
-      expect(screen.getAllByText(VERIFIED_GOOGLE_RATING.value.toFixed(1))).toHaveLength(2);
+      expect(screen.getAllByText(rating.value.toFixed(1))).toHaveLength(2);
       expect(screen.getAllByText(/^Checked /)).toHaveLength(3);
     } else {
       expect(container.textContent).not.toMatch(/\d+\s+reviews?/i);
@@ -172,12 +181,13 @@ it('keeps reading reviews and writing a review as separate actions', () => {
 });
 
 describe('compact Google badge', () => {
-  it('keeps a visible check date and complete accessible rating in the smaller layout', () => {
+  it.each([null, snapshot])('keeps a visible check date and complete accessible rating in the smaller layout (%#)', rating => {
+    vi.mocked(useGoogleRating).mockReturnValue(rating);
     render(<GoogleBadge variant="compact" />);
     const link = screen.getByRole('link');
     expect(link).toHaveAttribute('href', 'https://www.google.com/maps/place//data=!4m4!3m3!1s0x26aa7415b170a881:0xefae08882640d180!9m1!1b1');
     expect(link).toHaveClass('min-h-[44px]', 'max-w-full');
-    if (VERIFIED_GOOGLE_RATING) {
+    if (rating) {
       expect(screen.getByText(/^Checked /)).toBeVisible();
       expect(link).toHaveAccessibleName(expect.stringContaining('out of 5 on Google'));
       const count = within(link).getByText(/^[\d,]+ reviews?$/);
