@@ -1,5 +1,7 @@
 export const COMPANY_DETAILS_HREF = '/about#company-details';
 export const COMPANY_IDENTITY = 'VVE Limited trading as VVE Clean. Registered in England and Wales, company number 17234391.';
+// This is the existing public contact address. It is separate from the registered office.
+export const PUBLIC_CONTACT_ADDRESS = "23-25 Queensway, London W2 4QP";
 export const MOBILE_SERVICE = 'We come to your property in East and North London by appointment. For other London postcodes, ask us to check availability.';
 
 // This is public website copy. Only set it to an address approved for publication

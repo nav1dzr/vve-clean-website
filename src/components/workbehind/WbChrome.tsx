@@ -1,4 +1,4 @@
-import { COMPANY_DETAILS_HREF, COMPANY_IDENTITY, MOBILE_SERVICE } from '../../data/companyDisclosure';
+import { COMPANY_DETAILS_HREF, COMPANY_IDENTITY, MOBILE_SERVICE, PUBLIC_CONTACT_ADDRESS } from '../../data/companyDisclosure';
 import { useEffect, useId, useRef, useState, type AnchorHTMLAttributes, type ImgHTMLAttributes, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import BrandLogo from '../BrandLogo';
@@ -102,6 +102,7 @@ export function WbFooter() {
         <div>
           <b>VVE Clean</b>
           <p>{MOBILE_SERVICE}</p>
+          <p>Contact address: {PUBLIC_CONTACT_ADDRESS}. No walk-ins.</p>
           <p>{COMPANY_IDENTITY}</p>
           <Link style={{ minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 4 }} to={COMPANY_DETAILS_HREF}>Company details</Link>
         </div>

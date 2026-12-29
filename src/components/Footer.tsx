@@ -1,4 +1,4 @@
-import { COMPANY_DETAILS_HREF, MOBILE_SERVICE } from '../data/companyDisclosure';
+import { COMPANY_DETAILS_HREF, MOBILE_SERVICE, PUBLIC_CONTACT_ADDRESS } from '../data/companyDisclosure';
 import { Phone, Mail, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
@@ -140,6 +140,7 @@ export default function Footer() {
                 <MapPin className="text-royal-400 flex-shrink-0 mt-0.5" size={15} />
                 <div>
                   <span className="text-silver-300 text-sm">{MOBILE_SERVICE}</span>
+                  <p className="mt-2 text-silver-300 text-sm">Contact address: {PUBLIC_CONTACT_ADDRESS}. No walk-ins.</p>
                   <Link to={COMPANY_DETAILS_HREF} className="flex items-center min-h-[44px] text-sm text-white underline underline-offset-4">Company details</Link>
                 </div>
               </li>
