@@ -1,0 +1,17 @@
+.wb .of-hint { background:#fff2d0; color:#17273c; margin-block:14px; border-radius:5px; border-left:4px solid #edac21; text-align:left; }
+.wb .of-hint > div:first-child { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:center; }
+.wb .of-hint { scroll-margin:100px 0 calc(110px + env(safe-area-inset-bottom,0px)); }
+.wb .of-hint button { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:46px; color:inherit; padding:8px; cursor:pointer; text-align:left; }
+.wb .of-hint button:first-child { justify-content:flex-start; font:650 16px/1.25 var(--wb-body,Arial,sans-serif); padding-left:12px; }
+.wb .of-hint small { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:#65430a; }
+.wb .of-hint svg { flex:none; }
+.wb .of-hint button:first-child svg:last-child { margin-left:auto; }
+.wb .of-hint button[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
+.wb .of-hint-copy { padding:0 14px 4px; }
+.wb .of-hint .of-add { color:white; background:#143a62; border-radius:4px; margin-block:9px; font-weight:700; }
+.wb .of-hint-copy p { font-size:15px; line-height:1.4; margin:5px 0; color:inherit; }
+.wb .of-hint a { color:#063d70; text-underline-offset:3px; display:inline-flex; align-items:center; text-decoration:underline; font-weight:700; min-height:44px; font-size:16px; }
+@media(prefers-reduced-motion:no-preference) {
+  .wb .of-hint { animation:hint-in 170ms ease-out both; }
+  @keyframes hint-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+}

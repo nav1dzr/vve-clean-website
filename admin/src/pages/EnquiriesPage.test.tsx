@@ -10,6 +10,20 @@ import EnquiriesPage from './EnquiriesPage';
 const row = { id: '6155fbfb-7db7-4c5a-b7bb-9b8c67edb8d8', full_name: 'Synthetic customer', email: 'test@example.com', message: 'Please quote.', status: 'new', notes: '', created_at: '2026-09-08T10:00:00Z', updated_at: '2026-09-08T10:00:00Z', delivery: { customerEmail: { status: 'failed' } } };
 beforeEach(() => { sessionStorage.clear(); vi.resetAllMocks(); authFetch.mockResolvedValue({ enquiries: [row], total: 1 }); });
 describe('CRM enquiry editing and delivery recovery', () => {
+  it('requires an explicit withdrawal and sends no customer details or messaging instructions', async () => {
+    authFetch.mockResolvedValueOnce({ enquiries: [{ ...row, advertising_consent: true }], total: 1 });
+    render(<MemoryRouter><EnquiriesPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByText('Advertising measurement consent'));
+    const withdraw = screen.getByRole('button', { name: 'Withdraw measurement consent' });
+    expect(withdraw).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('The customer asked to withdraw advertising measurement consent.'));
+    fireEvent.click(withdraw);
+    await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(3));
+    expect(JSON.parse(authFetch.mock.calls[1][1].body)).toEqual({
+      id: row.id, action: 'withdraw-measurement', expectedUpdatedAt: row.updated_at, confirmWithdrawal: true,
+    });
+    expect(screen.queryByText('Advertising measurement consent')).not.toBeInTheDocument();
+  });
   it('protects unsaved notes from refresh or retry, and submits the displayed revision', async () => {
     render(<MemoryRouter><EnquiriesPage /></MemoryRouter>); await screen.findByText(row.full_name);
     fireEvent.change(screen.getByLabelText('Staff notes'), { target: { value: 'Call tomorrow.' } });
@@ -65,7 +79,7 @@ describe('enquiry to booking handoff', () => {
     expect(screen.getByLabelText(/Service \*/)).toHaveValue('Carpet cleaning');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Choose');
-    await user.selectOptions(screen.getByLabelText(/Payment arrangement/), 'after_clean');
+    await user.click(screen.getByRole('radio', { name: /No deposit/ }));
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
     expect(await screen.findByRole('heading', { name: 'Saved booking' })).toBeInTheDocument();
     const call = authFetch.mock.calls.find(([url]) => url.includes('action=bookings'));

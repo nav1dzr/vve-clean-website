@@ -5,8 +5,8 @@ import type { GalleryPhotoItem } from '../../data/galleryMedia';
 import { EOT_OPENING_PHOTO, EOT_ROOM_DETAILS } from '../../data/eotOpeningPhotos';
 import { selectServiceHeroMedia, usePublishedReferences } from '../../lib/managedGalleryMedia';
 import { resolveWebsiteMediaPosition } from '../../lib/websiteMediaPositions';
-import GoogleBadge from '../GoogleBadge';
-import { EOT_BASE_PRICES_P, EOT_EXTRA_BATH_P, EOT_EXTRA_WC_P, EOT_GUARANTEE_HOURS, penceToDisplay as gbp } from '../../data/pricing';
+import ServiceProof from './ServiceProof';
+import { EOT_BASE_PRICES_P, EOT_TAILORED_START_PRICES_P, EOT_EXTRA_BATH_P, EOT_EXTRA_WC_P, EOT_GUARANTEE_HOURS, penceToDisplay as gbp } from '../../data/pricing';
 import { VAT_SHORT_NOTE } from '../../data/businessPolicy';
 import { EOT_SIZES } from '../../data/endOfTenancyContent';
 import '../../styles/wb-openings.css';
@@ -23,7 +23,6 @@ import '../../styles/wb-openings.css';
 // by phones (see LayoutImg).
 
 const DAYS = EOT_GUARANTEE_HOURS / 24;
-const HEADLINE_PRICE = `Studio ${gbp(EOT_BASE_PRICES_P.studio)} · 2 bedrooms ${gbp(EOT_BASE_PRICES_P.bed2)}`;
 const GUARANTEE = `Tell us within ${DAYS} days if we missed agreed work and we come back once to re-clean it.`;
 
 function RoomPhoto({ photo, original, lead = false }: { photo: GalleryPhotoItem; original: GalleryPhotoItem; lead?: boolean }) {
@@ -34,7 +33,6 @@ function RoomPhoto({ photo, original, lead = false }: { photo: GalleryPhotoItem;
     <figure className={lead ? 'wbo-eot__lead' : 'wbo-eot__tile wbo-wide'}>
       {lead ? <img {...image} sizes="(max-width: 1000px) 100vw, (max-width: 1600px) 59vw, 944px" {...HIGH_PRIORITY} />
         : <LayoutImg {...image} only="wide" sizes="(max-width: 1600px) 20vw, 315px" loading="lazy" decoding="async" />}
-      {lead && <span className="wbo-tag wbo-narrow">{HEADLINE_PRICE}</span>}
       <figcaption>{shown.label}</figcaption>
     </figure>
   );
@@ -51,10 +49,18 @@ export function EotOpening({ included }: { included: readonly string[] }) {
       <div className="wbo-eot__in">
         <div className="wbo-eot__head">
           <h1 id="wbo-eot-title" className="wbo-h1">
-            <span className="wbo-kick">End of tenancy cleaning</span>{' '}
-            <span className="wbo-narrow">Oven to skirting boards.</span>
-            <span className="wbo-wide">Every room. Every cupboard.</span>
+            <span className="wbo-kick">Moving out in London?</span>{' '}
+            End of tenancy cleaning
           </h1>
+          <section className="wbo-compare" aria-label="Two-bedroom flat prices">
+            <h2>Two-bedroom flat · One bathroom</h2>
+            <dl>
+              <div><dt>Tailored</dt><dd>from {gbp(EOT_TAILORED_START_PRICES_P.bed2)}</dd></div>
+              <div><dt>Complete</dt><dd>{gbp(EOT_BASE_PRICES_P.bed2)}</dd></div>
+            </dl>
+            <p>Both include the oven, hob and extractor. Complete adds the inside of cupboards, wardrobes and appliances such as the fridge and washing machine.</p>
+          </section>
+          <ServiceProof />
         </div>
 
         <div id="room-details" className="wbo-eot__media">
@@ -67,11 +73,11 @@ export function EotOpening({ included }: { included: readonly string[] }) {
 
         <div className="wbo-eot__sheet wbo-narrow">
           <div>
-            <h2 className="wbo-sheet__h">Every room gets</h2>
+            <h2 className="wbo-sheet__h">What’s in a Complete clean</h2>
             <ul className="wbo-ticks">{included.map(item => <li key={item}>{item}</li>)}</ul>
           </div>
           <div>
-            <h2 className="wbo-sheet__h">Fixed price, one bathroom</h2>
+            <h2 className="wbo-sheet__h">Complete prices · One bathroom</h2>
             <table className="wbo-ladder">
               <tbody>{EOT_SIZES.map(([label, pence]) => <tr key={label}><th scope="row">{label}</th><td>{gbp(pence)}</td></tr>)}</tbody>
             </table>
@@ -80,9 +86,9 @@ export function EotOpening({ included }: { included: readonly string[] }) {
         </div>
 
         <div className="wbo-eot__pitch">
-          <p className="wbo-price wbo-wide">{HEADLINE_PRICE}</p>
-          <p className="wbo-wide">Complete clean of a vacant flat: oven, fridge and the inside of every cupboard included. {GUARANTEE}</p>
-          <div className="wb-acts"><WbLink className="wb-btn" href="#quote">Get my price</WbLink><GoogleBadge variant="inline" /></div>
+          <p className="wbo-price wbo-wide">Studio Complete {gbp(EOT_BASE_PRICES_P.studio)}</p>
+          <p className="wbo-wide">{GUARANTEE}</p>
+          <div className="wb-acts"><WbLink className="wb-btn" href="#quote">Get my price</WbLink></div>
         </div>
       </div>
     </section>

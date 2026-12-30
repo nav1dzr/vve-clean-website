@@ -8,6 +8,8 @@ import DashboardHome from './pages/DashboardHome';
 import BookingListPage from './pages/BookingListPage';
 import BookingDetailPage from './pages/BookingDetailPage';
 import SearchPage from './pages/SearchPage';
+import QuotationListPage from './pages/QuotationListPage';
+import QuotationEditorPage from './pages/QuotationEditorPage';
 import InvoiceListPage from './pages/InvoiceListPage';
 import InvoiceEditorPage from './pages/InvoiceEditorPage';
 import InvoiceDetailPage from './pages/InvoiceDetailPage';
@@ -41,6 +43,9 @@ const router = createBrowserRouter(createRoutesFromElements(
       <Route path="/bookings" element={<BookingListPage />} />
       <Route path="/bookings/:id" element={<BookingDetailPage />} />
       <Route path="/search" element={<SearchPage />} />
+      <Route path="/quotations" element={<QuotationListPage />} />
+      <Route path="/quotations/new" element={<QuotationEditorPage key="new" />} />
+      <Route path="/quotations/:id" element={<QuotationEditorPage />} />
       <Route path="/invoices" element={<InvoiceListPage />} />
       <Route path="/invoices/new" element={<InvoiceEditorPage />} />
       <Route path="/invoices/:id" element={<InvoiceDetailPage />} />

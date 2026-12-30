@@ -12,6 +12,58 @@ const asset = (id: string, extra: Partial<MediaAsset> = {}): MediaAsset => ({ id
 const slot = (id: string, assetId: string, extra: Partial<GallerySlot> = {}): GallerySlot => ({ id, topicKey: "carpet", code: id, kind: "photo", label: id, sortOrder: 1, assignments: [{ role: "primary", assetId }], usages: [{ key: id, pageKey: "carpet-main-results", pageLabel: "Carpet", componentLabel: "Results" }], ...extra });
 
 describe("website photograph inventory", () => {
+  it("shows the same before title for gallery and area comparisons, preserving both descriptions", () => {
+    const library = empty();
+    const pair = slot("pair", "before", { kind: "before_after",
+      assignments: [{ role: "after", assetId: "after" }, { role: "before", assetId: "before" }],
+      usages: [{ key: "g", pageKey: "gallery-carpet", pageLabel: "Gallery", componentLabel: "Results" }] });
+    library.gallerySlots = [pair];
+    const before = asset("before", { title: "Hall carpet", locationLabel: "vve-area/angel" });
+    const after = asset("after", { title: "Finished hall", locationLabel: "vve-area/angel" });
+    const assets = new Map([["before", before], ["after", after]]);
+    const cards = () => buildWebsiteMediaInventory(library, assets).filter(position => position.gallerySlot === pair);
+    for (const order of [pair.assignments, [...pair.assignments].reverse()]) {
+      pair.assignments = order;
+      for (const page of ["Gallery", "Local area pages"]) {
+        expect(cards().find(item => item.page === page)?.media)
+          .toMatchObject({ label: before.title, beforeAlt: before.altText, afterAlt: after.altText });
+      }
+    }
+    after.title = "Flat 7";
+    after.usages = pair.usages;
+    expect(mediaStatusSummary(after).tone).toBe("problem");
+    expect(matchesMediaFilter(after, "live")).toBe(false);
+    expect(matchesMediaFilter(after, "failed")).toBe(true);
+    expect(cards()).toEqual([]);
+    expect(inventorySlotMedia(slot("photo", "after"), assets)).toBeNull();
+    after.title = "Clean carpet";
+    before.altText = "client@example.test";
+    expect(cards()).toEqual([]);
+  });
+
+  it("changes and restores the homepage and tenancy hero independently even when both use the same upload", () => {
+    const home = "homepage-work-behind-opening";
+    const tenancy = "service-end-of-tenancy-hero";
+    const library = empty();
+    const assets = new Map(["common", "new-home"].map(id => [id, asset(id)]));
+    library.websiteSlots = [home, tenancy].map(key => ({
+      id: key, key, pageLabel: key, purposeLabel: "Opening", description: "", sortOrder: 1,
+      assignments: [{ role: "primary", assetId: "common" }],
+      usages: [{ key, pageKey: key, pageLabel: key, componentLabel: "Opening" }],
+    }));
+    const position = (key: string) => buildWebsiteMediaInventory(library, assets).find(item => item.websiteSlot?.key === key)!;
+    expect(position(home).shared).toBeUndefined();
+    expect(position(tenancy).shared).toBeUndefined();
+    library.websiteSlots[0].assignments[0].assetId = "new-home";
+    expect(position(home).media).toMatchObject({ src: "https://images.example/new-home.jpg" });
+    expect(position(tenancy).media).toMatchObject({ src: "https://images.example/common.jpg" });
+    library.websiteSlots[1].assignments = [];
+    expect(position(tenancy).source).toBe("built-in");
+    expect(position(home).media).toMatchObject({ src: "https://images.example/new-home.jpg" });
+    library.websiteSlots[0].assignments = [];
+    expect(position(home).source).toBe("built-in");
+  });
+
   it("keeps the old homepage assignment out of the new opening and lets staff reuse or remove the very same photo", () => {
     const previousKeys = ["homepage-hero", "homepage-hero-image"];
     const newKey = "homepage-work-behind-opening";
@@ -122,9 +174,48 @@ describe("website photograph inventory", () => {
     const assets = new Map(["sharedbefore", "sharedafter", "homebefore", "homeafter"].map(id => [id, asset(id)]));
     const positionIn = (page: string) => buildWebsiteMediaInventory(library, assets).find(position => position.page === page && position.href.endsWith(page === "Homepage" ? "#commercial" : "#main-content"));
     expect(positionIn("Homepage")).toMatchObject({ media: { after: "https://images.example/homeafter.jpg" }, fallback: { after: "https://images.example/sharedafter.jpg" } });
+    expect(positionIn("Homepage")?.shared).toBeUndefined();
+    const linkedPages = () => buildWebsiteMediaInventory(library, assets).find(item => item.gallerySlot?.id === shared.id)?.shared?.pages;
+    expect(linkedPages()).not.toContain("Homepage");
+    expect(linkedPages()).toContain("Commercial carpet");
     expect(positionIn("Commercial carpet")).toMatchObject({ media: { after: "https://images.example/sharedafter.jpg" } });
     home.assignments = [];
     expect(positionIn("Homepage")).toMatchObject({ media: { after: "https://images.example/sharedafter.jpg" } });
+    expect(positionIn("Homepage")?.shared?.slot).toBe(shared);
+    expect(linkedPages()).toContain("Homepage");
+  });
+
+  it.each(WEBSITE_MEDIA_POSITIONS.filter(entry => entry.targetType === "gallery" && entry.fallbackKey))(
+    "offers two separate scopes only when both editors exist for $key", (entry) => {
+      const parent = WEBSITE_MEDIA_POSITIONS.find(item => item.key === entry.fallbackKey)!;
+      const makeSlot = (item: typeof entry) => slot(item.key, "", { topicKey: item.topicKey!, code: item.slotKey, kind: "before_after", assignments: [],
+        usages: [{ key: item.key, pageKey: item.key, pageLabel: item.pageLabel, componentLabel: item.purposeLabel }] });
+      const library = empty();
+      const local = makeSlot(entry);
+      const linked = makeSlot(parent);
+      const selection = () => buildWebsiteMediaInventory(library, new Map()).find(position => position.id.startsWith(entry.key + "|"));
+      library.gallerySlots = [local];
+      expect(selection()?.shared).toBeUndefined();
+      library.gallerySlots.push(linked);
+      expect(selection()?.shared?.slot).toBe(linked);
+      expect(selection()?.shared?.pages).toContain(entry.pageLabel);
+      expect(selection()?.gallerySlot).toBe(local);
+      local.assignments = [{ assetId: "missing", role: "before" }];
+      expect(selection()?.shared).toBeUndefined();
+    });
+
+  it("shows a linked local card only for complete pairs sharing a deliberate public area choice", () => {
+    const library = empty();
+    const pair = slot("gallery-pair", "before", { kind: "before_after", assignments: [{ role: "before", assetId: "before" }, { role: "after", assetId: "after" }],
+      usages: [{ key: "g", pageKey: "gallery-carpet", pageLabel: "Gallery", componentLabel: "Results" }] });
+    library.gallerySlots = [pair];
+    const local = (before: string, after: string) => buildWebsiteMediaInventory(library, new Map([
+      ["before", asset("before", { locationLabel: before })], ["after", asset("after", { locationLabel: after })],
+    ])).filter(position => position.page === "Local area pages" && position.gallerySlot === pair);
+    expect(local("Angel, N1", "Angel, N1")).toEqual([]);
+    expect(local("vve-area/angel", "vve-area/bow")).toEqual([]);
+    expect(local("vve-area/highgate", "vve-area/highgate")).toEqual([]);
+    expect(local("vve-area/angel", "vve-area/angel")).toMatchObject([{ href: "/cleaning-angel#wba-proof", shared: { pages: ["Gallery", "Angel"] } }]);
   });
 
   it("maps the commercial pair and area-specific video selection without inventing local job claims", () => {

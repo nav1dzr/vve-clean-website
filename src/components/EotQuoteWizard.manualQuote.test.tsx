@@ -34,7 +34,7 @@ describe('manual quote contact messages', () => {
     const body = message(whatsapp, 'text');
     expect(body).toContain('rug cleaning assessment');
     expect(body).not.toMatch(/heavy condition|biohazard|mould/i);
-    expect(body).toContain('2 beds house / maisonette · 2 bathrooms · 1 WC');
+    expect(body).toContain('2-bed house / maisonette · 2 bathrooms · 1 WC');
     expect(body).toContain('Package preference: Tailored');
     expect(body).toContain('Carpet areas: Bedroom, Stairs (2 flights)');
     expect(body).toContain('1 × 2-seater sofa');

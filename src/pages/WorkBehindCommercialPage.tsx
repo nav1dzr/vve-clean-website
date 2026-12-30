@@ -68,7 +68,7 @@ export default function WorkBehindCommercialPage() {
             <div className="wb-w wbs-open__grid">
               <div className="wbs-open__text">
                 <h1 id="wbs-co-title" className="wbo-h1"><span className="wbo-kick">Commercial cleaning London</span> Your site. Your hours. A written spec.</h1>
-                <p className="wbs-open__sub">Offices, shops, cafés, communal areas and end-of-lease units across East and North London. We visit first, free of charge, then send a fixed written quote.</p>
+                <p className="wbs-open__sub">We clean offices, shops, cafés, communal areas and end-of-lease units. We welcome enquiries from across London. We visit first, free of charge, then send a fixed written quote.</p>
                 <ul className="wbs-chips" aria-label="Work we handle">
                   {WORK.map(item => <li key={item.title}><a href="#work">{item.title}</a></li>)}
                   {LINKED.map(item => <li key={item.to}><Link to={item.to}>{item.label}</Link></li>)}

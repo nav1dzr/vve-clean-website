@@ -11,10 +11,13 @@ import StatusControl from '../components/StatusControl';
 import BalanceControl from '../components/BalanceControl';
 import InternalNotesSection from '../components/InternalNotesSection';
 import BookingInvoicesSection from '../components/BookingInvoicesSection';
+import QuotationSourceActions from '../components/QuotationSourceActions';
 import CompletionReportsSection from '../components/CompletionReportsSection';
 import BookingCustomerSection from '../components/BookingCustomerSection';
 import BookingJourneyPanel from '../components/BookingJourneyPanel';
+import { BookingFollowUp } from '../components/BookingFollowUp';
 import {
+  appointmentStatusBadge,
   bookingPaymentBadge,
   formatServiceDate,
   formatCurrency,
@@ -126,17 +129,23 @@ function BookingDetailContent({ id }: { id: string | undefined }) {
   }
 
   const b = state.data;
-  const workflowManaged = Boolean(b.journeyState) || (
-    b.attribution.firstSource === 'admin_manual'
-    && ['after_clean', 'deposit_after_agreement'].includes(String(b.quoteConfig?.manualPaymentPlan || ''))
-  );
+  const manual = b.attribution.firstSource === 'admin_manual';
+  const manualPlan = manual ? b.quoteConfig?.manualPaymentPlan : undefined;
+  const explicitPlan = manualPlan === 'after_clean' || manualPlan === 'deposit_after_agreement' ? manualPlan : undefined;
+  // A website request also starts in review, before the first agreement is
+  // saved. The legacy status picker cannot confirm a customer appointment.
+  const workflowManaged = Boolean(b.journeyState || explicitPlan || (!manual && b.awaitingAvailabilityReview));
+  const appointment = b.journeyState || (workflowManaged ? 'draft' : b.status);
+  const canRecordLoss = !['confirmed', 'scheduled', 'rescheduled', 'in_progress', 'change_pending', 'completed', 'payment_review'].includes(appointment || '');
+  const plan = b.paymentPlan || (!b.journeyState ? explicitPlan : undefined);
+  const reviewing = appointment === 'draft' || (!workflowManaged && b.awaitingAvailabilityReview);
   const dateLabel = b.serviceDate ? formatServiceDate(b.serviceDate) : formatPreferred(b.preferredDate, b.preferredTime);
   const tel = telHref(b.phone);
   const wa = whatsappHref(b.phone);
   const mail = mailtoHref(b.email);
   const addressLine = [b.address, b.postcode].filter(Boolean).join(', ');
-  const enquiryId = b.quoteConfig?.sourceEnquiryId;
-  const primaryContact = b.quoteConfig?.manualCustomerId;
+  const enquiryId = manual ? b.quoteConfig?.sourceEnquiryId : undefined;
+  const primaryContact = b.savedCustomerId;
   const roles = b.quoteConfig?.bookingContactRoles as Record<string, unknown> | undefined;
 
   async function handleCopy(kind: 'address' | 'ref', text: string) {
@@ -182,8 +191,13 @@ function BookingDetailContent({ id }: { id: string | undefined }) {
           </p>}
           <p className="truncate text-xs text-navy-500">Internal ID: {b.id}</p>
         </div>
-        {b.awaitingAvailabilityReview ? (
+        {reviewing ? (
           <StatusBadge label="Check availability" className="bg-sky-100 text-sky-900" />
+        ) : workflowManaged ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge {...appointmentStatusBadge(b)} />
+            {(plan === 'after_clean' || b.paymentStatus === 'paid') && <StatusBadge {...bookingPaymentBadge(b)} />}
+          </div>
         ) : (
           <StatusBadge {...bookingPaymentBadge(b)} />
         )}
@@ -193,20 +207,20 @@ function BookingDetailContent({ id }: { id: string | undefined }) {
 
       {b.isTest && <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm font-semibold text-amber-950">Test record · keep separate from customer work.</p>}
 
-      {b.awaitingAvailabilityReview && (
+      {reviewing && (
         <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm leading-relaxed text-navy-900">
-          <p className="font-semibold">Booking details to review — no payment taken</p>
+          <p className="font-semibold">{b.paymentStatus === 'paid' || (b.depositAmount ?? 0) > 0 ? 'Review booking details' : 'Booking details to review — no payment taken'}</p>
           <p className="mt-1">
             Check the cleaning list, total, date and arrival window below. Review the payment arrangement before sending. This record is not a confirmed appointment yet.
           </p>
+          {plan && <p className="mt-2 font-medium">{plan === 'after_clean' ? 'No deposit · Payment on the cleaning day' : '£30 deposit · Request after agreeing the job'}</p>}
         </div>
       )}
 
-      {workflowManaged ? (
-        <p className="mb-4 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-navy-800">
-          Use the booking workflow below to manage the customer agreement and finish the job. Deposit and balance each have their own payment status.
-        </p>
-      ) : (
+      <div className="mb-4"><QuotationSourceActions bookingId={b.id} /></div>
+      {!b.isTest && <BookingFollowUp bookingId={b.id} canRecordLoss={canRecordLoss} />}
+
+      {!workflowManaged && (
         <Section title="Internal job status">
           <p className="mb-3 text-sm text-navy-700">This older status record does not send a customer confirmation. Use the booking workflow below to agree and confirm an appointment.</p>
           <StatusControl bookingId={b.id} status={b.status} onUpdated={handleStatusUpdated} />
@@ -271,7 +285,7 @@ function BookingDetailContent({ id }: { id: string | undefined }) {
         />
       </Section>}
 
-      <BookingCustomerSection bookingId={b.id} fullName={b.fullName} email={b.email} phone={b.phone} completed={b.status === 'completed'} />
+      <BookingCustomerSection bookingId={b.id} savedCustomerId={primaryContact} fullName={b.fullName} email={b.email} phone={b.phone} completed={!b.isTest && appointment === 'completed'} />
 
       <BookingInvoicesSection bookingId={b.id} />
       {import.meta.env.VITE_COMPLETION_REPORTS_ENABLED === 'true' && <CompletionReportsSection bookingId={b.id} />}

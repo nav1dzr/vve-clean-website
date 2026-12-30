@@ -143,7 +143,7 @@ export default function CookieSettingsModal() {
               </label>
               <p className="text-silver-600 text-xs mt-1 leading-relaxed">
                 Lets Google measure and improve the relevance of our adverts. See our{' '}
-                <Link to="/privacy-policy#cookies" className="text-royal-600 underline">
+                <Link to="/privacy-policy#cookies" onClick={closeSettings} className="text-royal-600 underline">
                   Privacy Policy
                 </Link>{' '}
                 for details.

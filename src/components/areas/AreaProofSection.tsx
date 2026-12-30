@@ -3,6 +3,7 @@ import type { AreaInfo } from '../../data/areas';
 import { REVIEWS } from '../../data/reviews';
 import { matchesNamedArea } from '../../lib/areaMatch';
 import { areaHasRealProof } from '../../lib/areaProof';
+import { publicJobNotes } from '../../lib/localEvidence';
 import { GoogleIcon } from '../Reviews';
 import RecentJobsByArea from '../gallery/RecentJobsByArea';
 
@@ -13,10 +14,11 @@ import RecentJobsByArea from '../gallery/RecentJobsByArea';
  * implies local proof that isn't real — see docs/LOCATION_PAGES_ASSESSMENT.md.
  */
 export default function AreaProofSection({ area }: { area: AreaInfo }) {
-  if (!areaHasRealProof(area)) return null;
+  if (area.coverageConfirmed === false) return null;
+  if (!areaHasRealProof(area)) return <RecentJobsByArea key={area.slug} areaName={area.name} section />;
 
   const review = REVIEWS.find((r) => matchesNamedArea(r.location, area.name));
-  const jobNotes = area.jobNotes ?? [];
+  const jobNotes = publicJobNotes(area.jobNotes);
 
   return (
     <section className="max-w-4xl mx-auto px-4 py-16">

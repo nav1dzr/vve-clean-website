@@ -1,3 +1,4 @@
+import { COMPANY_IDENTITY, PUBLIC_CONTACT_ADDRESS } from '../data/companyDisclosure';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { BOOKING_REQUEST_NOTE } from '../data/businessPolicy';
 import { Link } from 'react-router-dom';
@@ -39,7 +40,7 @@ export default function AboutPage() {
               Meet VVE Clean
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-7 text-sky-50 sm:text-lg">
-              We clean carpets, upholstery and properties across East and North London, from a sofa at home to an empty flat ready for its next tenant.
+              We clean carpets, upholstery and properties across East and North London, from a sofa at home to an empty flat ready for its next tenant. We welcome enquiries from across London and check availability by postcode.
             </p>
           </div>
         </section>
@@ -118,11 +119,16 @@ export default function AboutPage() {
           </div>
         </section>
 
-        <section className="bg-surface px-4 py-16">
+        <section id="company-details" aria-labelledby="company-details-title" className="scroll-mt-28 bg-surface px-4 py-16">
           <div className="mx-auto max-w-5xl rounded-3xl border border-line bg-white p-7 sm:p-10">
             <ShieldCheck className="text-royal-500" size={30} aria-hidden="true" />
-            <h2 className="mt-4 font-display text-2xl font-bold text-navy-900">Company details</h2>
-            <p className="mt-4 leading-7 text-muted">VVE Limited trading as VVE Clean. Registered in England and Wales, company number 17234391. Registered office: 23-25 Queensway, London W2 4QP. Cleaning services are delivered at customer premises.</p>
+            <h2 id="company-details-title" className="mt-4 font-display text-2xl font-bold text-navy-900">Company details</h2>
+            <p className="mt-4 leading-7 text-muted">{COMPANY_IDENTITY}</p>
+            <div className="mt-5">
+              <h3 className="font-semibold text-navy-900">Contact address</h3>
+              <p className="mt-1 leading-7 text-muted">{PUBLIC_CONTACT_ADDRESS}</p>
+              <p className="mt-2 text-sm text-muted">No walk-ins. We visit your property by appointment.</p>
+            </div>
           </div>
         </section>
       </main>

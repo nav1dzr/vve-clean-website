@@ -9,6 +9,7 @@ export interface Enquiry {
   notes: string;
   created_at: string;
   updated_at: string;
+  advertising_consent?: boolean | null;
   delivery: Record<string, { status: string; error?: string }>;
 }
 

@@ -40,6 +40,80 @@ async function select(files: File[]) {
 }
 
 describe("independent files in an upload batch", () => {
+  it("keeps an old failed photo and two interrupted tenancy videos separate from new uploads", async () => {
+    const normal = mocks.fetch.getMockImplementation()!;
+    const older = ["photo.jpg", "first.mov", "second.mov"].map((filename, index) => ({
+      filename, id: filename, title: "", altText: "", category: "end-of-tenancy", beforeAfter: "none", usages: [],
+      mediaType: index ? "video" : "image", status: index ? "uploading" : "failed", size: 2300,
+      createdAt: "2026-09-02T09:01:00Z", processingError: index ? "" : "Private R2 original not found after upload.",
+    }));
+    mocks.fetch.mockImplementation((url: string, request?: Request) => !request && url.includes("category=end-of-tenancy")
+      ? { ...library, assets: older } : normal(url, request));
+    render(<MediaManagerPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Upload & library" }));
+    await screen.findByRole("heading", { name: "Upload to Carpet" });
+    fireEvent.change(screen.getByLabelText("Service"), { target: { value: "end-of-tenancy" } });
+    await screen.findByRole("button", { name: "Review unfinished uploads (3)" });
+    expect(new Set(screen.getAllByText("Upload not finished").map(label => label.closest("article"))).size).toBe(2);
+    expect(screen.getAllByRole("button", { name: "Retry processing" })).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText("Photos or videos"), { target: { files: [third] } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload selected files" }));
+    await screen.findByText(/1 file uploaded and checked/);
+    expect(requests("complete").map(([url]) => url.split("id=").pop())).toEqual([third.name]);
+    expect(requests("retry-upload")).toHaveLength(0);
+    expect(requests("assign")).toHaveLength(0);
+  });
+
+  it("pauses an interrupted phone batch and resumes with only the unattempted MOV", async () => {
+    const photo = new File(["heic"], "IMG_1122.HEIC", { type: "application/octet-stream" });
+    const movie = new File(["mov"], "IMG_1123.MOV");
+    Object.defineProperty(movie, "size", { value: 500 * 1024 * 1024 });
+    const online = vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(true);
+    try {
+      mocks.upload.mockImplementationOnce(async () => { online.mockReturnValue(false); });
+      await select([photo, movie]);
+      await screen.findByText(/You’re offline/);
+      expect(mocks.upload).toHaveBeenCalledTimes(1);
+      expect(mocks.upload.mock.calls[0][4]).toBe("image/heic");
+      online.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("button", { name: "Upload selected files" }));
+      await screen.findByText(/1 file uploaded and checked/);
+      expect(mocks.upload).toHaveBeenCalledTimes(2);
+      expect(mocks.upload.mock.calls[1][4]).toBe("video/quicktime");
+      expect(requests("complete")).toHaveLength(2);
+    } finally {
+      online.mockRestore();
+    }
+  });
+
+  it.each(["Retry processing", "Retry file"])("clears just the recovered queue record after %s in the library", async method => {
+    const normal = mocks.fetch.getMockImplementation()!;
+    const failed = {
+      id: first.name, title: "", altText: "", mediaType: "image", status: "failed",
+      category: "carpet", beforeAfter: "none", locationLabel: "", pairKey: "", service: "Carpet", placement: "gallery-carpet",
+      filename: first.name, size: first.size, contentType: first.type, usages: [], createdAt: "", updatedAt: "",
+      processingError: "The private R2 original was not found after upload.",
+    };
+    mocks.fetch.mockImplementation((url: string, request?: Request) => request
+      ? normal(url, request) : { ...library, assets: [failed] });
+    mocks.upload.mockRejectedValueOnce(new Error("Connection lost")).mockRejectedValueOnce(new Error("Transfer paused"));
+    await select([first, second]);
+    await screen.findByRole("button", { name: "Retry remaining files" });
+    expect(screen.getByLabelText("Cleaning stage")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Review unfinished uploads (1)" }));
+    expect(screen.getByLabelText("Show")).toHaveValue("failed");
+    expect(screen.getByText(/We couldn’t find the original/)).toBeVisible();
+    if (method === "Retry processing") fireEvent.click(screen.getByRole("button", { name: method }));
+    else fireEvent.change(screen.getByLabelText("Retry file"), { target: { files: [first] } });
+    await screen.findByText(/Original checked/);
+    expect(screen.queryByLabelText("Remove first.jpg from upload queue")).toBeNull();
+    expect(screen.getByLabelText("Remove second.jpg from upload queue")).toBeVisible();
+    expect(within(screen.getByRole("alert", { name: "Files to retry" })).queryByText(/Connection lost/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry remaining files" }));
+    await screen.findByText(/1 file uploaded and checked/);
+    expect(requests("complete").map(([url]) => url.split("id=").pop())).toEqual([first.name, second.name]);
+  });
+
   it("appends a second selection, deduplicates existing files, and preserves their retry state", async () => {
     mocks.upload.mockRejectedValueOnce(new Error("First file connection interrupted"));
     await select([first]);

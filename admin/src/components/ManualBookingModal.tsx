@@ -8,6 +8,21 @@ import type { BookingDetail } from '../types/booking';
 import { INVOICE_RECOVERY_CLEARED_EVENT } from '../lib/invoiceDraftRecovery';
 import { clearPendingManualBooking, readPendingManualBooking, rememberPendingManualBooking } from '../lib/pendingManualBooking';
 
+const paymentChoices = [
+  { value: 'deposit_after_agreement', label: '£30 deposit', detail: 'Agree the details first. Payment confirms the booking.' },
+  { value: 'after_clean', label: 'No deposit', detail: 'Confirm separately. Payment is due on the cleaning day.' },
+] as const;
+
+// A phone conversation often gives us "9-11". Keep the API's 24-hour
+// format and never guess a meridiem or a window spanning midnight.
+function arrivalRange(value: string) {
+  const parts = value.trim().match(/^([01]?\d|2[0-3])(?::([0-5]\d))?\s*[–-]\s*([01]?\d|2[0-3])(?::([0-5]\d))?$/);
+  if (!parts) return null;
+  const start = parts[1].padStart(2, '0') + ':' + (parts[2] || '00');
+  const end = parts[3].padStart(2, '0') + ':' + (parts[4] || '00');
+  return start < end ? start + '–' + end : null;
+}
+
 interface Props {
   onClose: () => void;
   onCreate: (input: ManualBookingInput) => Promise<void>;
@@ -76,6 +91,11 @@ function ManualBookingForm({ onClose, onCreate, customerEmail, ownerId, customer
       setError('Choose £30 deposit or no deposit for this booking.');
       return;
     }
+    const arrival = arrivalRange(arrivalWindow);
+    if (!pending.current && arrivalWindow.trim() && !arrival) {
+      setError('Enter a 24-hour arrival window with the end after the start, for example 9–11 or 14:30–16:00.');
+      return;
+    }
     const input: ManualBookingInput = pending.current || {
       requestId: enquiry?.id || crypto.randomUUID(),
       ...(enquiry ? {
@@ -85,7 +105,7 @@ function ManualBookingForm({ onClose, onCreate, customerEmail, ownerId, customer
         : source ? { source } : {}),
       service: service.trim(), serviceDate: serviceDate || null,
       totalPrice: totalPrice ? Number(totalPrice) : null, notes: notes.trim() || null,
-      paymentPlan, arrivalWindow: arrivalWindow.trim() || null,
+      paymentPlan, arrivalWindow: arrival,
       ...(!customerEmail && email.trim() ? { email: email.trim() } : {}),
     };
     if (!rememberPendingManualBooking(ownerId, recoveryScope, input)) {
@@ -140,7 +160,7 @@ function ManualBookingForm({ onClose, onCreate, customerEmail, ownerId, customer
     <Modal titleId="manual-booking-title" title="Create booking draft" onClose={() => { if (!submittingRef.current) onClose(); }}>
       <form onSubmit={handleSubmit}>
         <p className="mb-3 text-sm text-navy-700">
-          Save the job details first. You can review the appointment and choose whether to send an email on the next screen.
+          Choose the service and payment arrangement. You can fill in the rest later. Saving a draft won’t confirm the job or send an email.
         </p>
         {(pending.current || recovery.status === 'review') && <section className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
           <p>{recovery.status === 'review' ? 'An earlier request could not be safely restored. It may already be saved.' : 'Your original request is kept for a safe retry, including after refreshing. Retry checks the same booking instead of creating another.'}</p>
@@ -159,18 +179,22 @@ function ManualBookingForm({ onClose, onCreate, customerEmail, ownerId, customer
         {enquiry && <p className="mb-3 rounded-lg bg-sky-50 p-3 text-sm text-navy-800">
           Website enquiry · {enquiry.contactSummary}. The original message stays with the enquiry.
         </p>}
-        {!enquiry && <label className="mb-3 block">
-          <span className={labelClass}>How did this booking come in?</span>
-          <select value={source} onChange={(event) => setSource(event.target.value as ManualBookingSource | '')} className={inputClass}>
-            <option value="">Source not specified</option>
-            {MANUAL_BOOKING_SOURCES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>}
+        {!enquiry && <fieldset className="mb-4 min-w-0">
+          <legend className={labelClass}>How did this booking come in?</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {MANUAL_BOOKING_SOURCES.map(({ value, label }) => (
+              <button key={value} type="button" aria-pressed={source === value} onClick={() => setSource(source === value ? '' : value)}
+                className={'min-h-11 grow rounded-lg border px-2 text-sm font-medium ' + (source === value ? 'border-navy-950 bg-navy-950 text-white' : 'border-silver-300 bg-white text-navy-900')}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>}
         <label className="mb-3 block">
           <span className={labelClass}>Service *</span>
           <input type="text" list="manual-booking-services" value={service} onChange={(e) => setService(e.target.value)} placeholder="Choose or type a service" className={inputClass} />
           <datalist id="manual-booking-services">
-            {['Carpet cleaning', 'Sofa & upholstery cleaning', 'End of tenancy cleaning', 'After builders cleaning', 'Window cleaning', 'Gutter cleaning', 'Office cleaning'].map((name) => <option key={name} value={name} />)}
+            {['Carpet cleaning', 'Sofa & upholstery cleaning', 'End of tenancy cleaning', 'Move-in cleaning', 'After builders cleaning', 'Commercial cleaning', 'Window cleaning', 'Gutter cleaning', 'Office cleaning'].map((name) => <option key={name} value={name} />)}
           </datalist>
         </label>
         {enquiry && <div className="mb-3">
@@ -178,32 +202,35 @@ function ManualBookingForm({ onClose, onCreate, customerEmail, ownerId, customer
             address={address} postcode={postcode} onAddressChange={setAddress} onPostcodeChange={setPostcode} />
           <p className="mt-1 text-xs text-navy-600">Enter the property to be cleaned. You can also add it before sending the agreement.</p>
         </div>}
-        <label className="mb-3 block">
-          <span className={labelClass}>Service date</span>
-          <input type="date" value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} className={inputClass} />
-        </label>
-        <label className="mb-3 block">
-          <span className={labelClass}>Arrival window</span>
-          <input type="text" value={arrivalWindow} onChange={(e) => setArrivalWindow(e.target.value)} maxLength={40} placeholder="e.g. 09:00–11:00" className={inputClass} />
-          <span className="mt-1 block text-xs text-navy-600">Optional now. Confirm the arrival window before sending.</span>
-        </label>
-        <label className="mb-3 block">
-          <span className={labelClass}>Total price (£)</span>
-          <input type="number" min="0" step="0.01" value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} className={inputClass} />
-        </label>
-        <label className="mb-3 block">
-          <span className={labelClass}>Payment arrangement *</span>
-          <select value={paymentPlan} onChange={(e) => setPaymentPlan(e.target.value as ManualBookingInput['paymentPlan'] | '')} className={inputClass}>
-            <option value="">Choose for this booking…</option>
-            <option value="deposit_after_agreement">£30 deposit — confirm after payment</option>
-            <option value="after_clean">No deposit — payment on the cleaning day</option>
-          </select>
-          <span className="mt-1 block text-xs text-navy-600">You can review this choice before sending the booking email.</span>
-        </label>
+        <fieldset className="mb-4 min-w-0">
+          <legend className={labelClass}>Payment arrangement *</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {paymentChoices.map(({ value, label, detail }) => (
+              <label key={value} className={'flex cursor-pointer items-start gap-2 rounded-xl border p-3 ' + (paymentPlan === value ? 'border-sky-600 bg-sky-50' : 'border-silver-300 bg-white')}>
+                <input type="radio" name="paymentPlan" value={value} checked={paymentPlan === value} onChange={() => setPaymentPlan(value)} className="mt-0.5 size-4 shrink-0" />
+                <span className="text-sm font-semibold text-navy-950">{label}<span className="mt-0.5 block text-xs font-normal leading-relaxed text-navy-700">{detail}</span></span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="mb-3 grid grid-cols-2 gap-3 border-t border-silver-200 pt-3">
+          <label className="col-span-2 min-w-0 sm:col-span-1">
+            <span className={labelClass}>Service date</span>
+            <input type="date" value={serviceDate} onChange={(e) => setServiceDate(e.target.value)} className={inputClass + ' min-w-0'} />
+          </label>
+          <label className="col-span-2 min-w-0 sm:col-span-1">
+            <span className={labelClass}>Arrival window</span>
+            <input type="text" value={arrivalWindow} onChange={(e) => setArrivalWindow(e.target.value)} maxLength={40} placeholder="9–11 or 14:30–16:00" className={inputClass} />
+          </label>
+          <label className="col-span-2">
+            <span className={labelClass}>Total price (£)</span>
+            <input type="number" inputMode="decimal" min="0" step="0.01" value={totalPrice} onChange={(e) => setTotalPrice(e.target.value)} placeholder="Leave blank if still quoting" className={inputClass} />
+          </label>
+        </div>
         {!customerEmail && <label className="mb-3 block">
           <span className={labelClass}>Email for booking confirmation (optional)</span>
           <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
-          <span className="mt-1 block text-xs text-navy-600">This customer has no saved email. Add one to email this booking; otherwise keep it as a manual record.</span>
+          <span className="mt-1 block text-xs text-navy-600">For this booking only. Leave blank for a phone-only customer.</span>
         </label>}
         <label className="mb-3 block">
           <span className={labelClass}>Notes</span>

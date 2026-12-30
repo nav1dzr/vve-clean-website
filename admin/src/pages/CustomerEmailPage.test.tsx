@@ -27,6 +27,29 @@ async function compose() {
 }
 describe('customer email composer', () => {
   beforeEach(() => { sessionStorage.clear(); request.mockReset(); setup(); });
+  it('withholds Send for a pending review and requires a new preview after it completes', async () => {
+    const normal = request.getMockImplementation();
+    let status = 'sending';
+    request.mockImplementation(async (url, init) => {
+      const data = await normal?.(url, init);
+      if (!url.includes('action=emails')) return data;
+      return { ...data, previousReview: { id: 'pending', status, created_at: '2026-10-19T12:00:00Z' } };
+    });
+    renderPage('/customers/test/email?template=review');
+    await screen.findByText('Previous review request · 19 Oct 2026');
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have completed real cleaning work/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use review template' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft & preview' }));
+    await screen.findByText(/Another review request is in progress/);
+    expect(screen.queryByRole('button', { name: 'Send email' })).toBeNull();
+    status = 'accepted';
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh history' }));
+    await screen.findByText(/Check the latest history/);
+    expect(screen.queryByRole('button', { name: 'Send email' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft & preview' }));
+    expect(await screen.findByRole('checkbox', { name: /I have checked Sent mail/ })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Send email' })).toBeDisabled();
+  });
   it('prepares review wording only on a deliberate completed-work action, then uses the usual preview and send', async () => {
     renderPage('/customers/test/email?template=review');
     await screen.findByText('Test Company');
@@ -92,9 +115,32 @@ describe('customer email composer', () => {
     const normal = request.getMockImplementation();
     request.mockImplementation((url, init) => !init && url.includes('action=emails') ? Promise.resolve({ emails: [{ id: 'previous', recipient: 'client@example.com', subject: 'Review', body: GOOGLE_REVIEW_URL, style: 'branded', status: 'uncertain', created_at: '2026-10-19T12:00:00Z' }], sendingConfigured: true }) : normal?.(url, init));
     renderPage('/customers/test/email?template=review');
-    await screen.findByText(/A previous review email appears in the recent history/);
-    expect(screen.getByText(/This checks the latest 20 composer records only/)).toBeInTheDocument();
+    await screen.findByText(/Previous review request · 19 Oct 2026/);
+    expect(screen.getByText(/Check other inboxes/)).toBeInTheDocument();
     expect(request.mock.calls.every(([, init]) => !init)).toBe(true);
+  });
+  it('warns on an older request outside the visible history and stops a stale confirmation', async () => {
+    const normal = request.getMockImplementation();
+    const previousReview = { id: 'older', attempted_at: '2025-04-21T13:00:00Z', created_at: '2025-04-20T13:00:00Z', status: 'accepted' };
+    request.mockImplementation(async (url, init) => {
+      if (!url.includes('action=emails')) return normal?.(url, init);
+      if (init && JSON.parse(init.body).operation === 'send') {
+        expect(JSON.parse(init.body).previousReviewId).toBe('older');
+        throw Object.assign(new Error('Review request history changed'), { status: 412 });
+      }
+      return { ...await normal?.(url, init), previousReview };
+    });
+    renderPage('/customers/test/email?template=review');
+    await screen.findByText('Previous review request · 21 Apr 2025');
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have completed real cleaning work/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use review template' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft & preview' }));
+    await screen.findByText('Previewed message');
+    expect(screen.getAllByText('Previous review request · 21 Apr 2025')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have checked the recipient/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send email' }));
+    await screen.findByText('Review request history changed');
+    expect(screen.queryByRole('button', { name: 'Send email' })).toBeNull();
   });
   it('does not send on edit or preview and requires explicit recipient confirmation', async () => {
     renderPage(); await compose();

@@ -50,12 +50,27 @@ export interface CustomerDetail {
 // Booking/invoice/receipt cards reuse the same shapes as the booking and
 // invoice list pages — imported by the pages that render customer history
 // rather than redeclared here.
+export interface CustomerActivityEntry {
+  type: 'profile' | 'email' | 'report' | 'quotation' | 'enquiry';
+  id: string;
+  at: string;
+  status: string;
+  possible?: boolean;
+  reference?: string;
+  invoiceId?: string;
+}
+
 export interface CustomerHistoryResponse extends CustomerDetail {
+  activity?: { entries: CustomerActivityEntry[]; unavailable: string[]; limited: boolean };
   bookings: Array<{
+    match?: 'saved' | 'contact';
+    journeyState?: string;
+    journeyUnavailable?: boolean;
     id: string; bookingRef: string | null; fullName: string; service: string | null;
     status: string; paymentStatus: string; balanceStatus: string | null; totalPrice: number | null; createdAt: string;
   }>;
   invoices: Array<{
+    supersededByInvoiceId?: string | null;
     id: string; invoiceNumber: string | null; customerName: string; total: number; amountDue: number;
     documentStatus: string; paymentStatus: string; dueDate: string | null; issueDate: string | null; createdAt: string;
   }>;

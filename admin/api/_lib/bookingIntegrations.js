@@ -1,4 +1,8 @@
 import { createSign } from "node:crypto";
+import { calendarAction, calendarEvent } from "./bookingCalendar.js";
+import { isHostedPreview } from "./previewIsolation.js";
+
+export { calendarEvent };
 
 const money = (p) => new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(p / 100);
 export function ownerBookingTitle(payload) {
@@ -34,25 +38,31 @@ export async function sendBookingTelegram(payload, { test = false } = {}) {
   if (!response.ok || result.ok !== true) throw new Error(`Telegram delivery failed (${response.status}).`);
 }
 
-export function calendarEvent(booking, journey) {
-  const s = journey.state === "change_pending" ? journey.previous_snapshot : journey.snapshot;
-  if (!s || !["confirmed", "change_pending", "completed", "cancelled"].includes(journey.state)) return null;
-  const [start, end] = s.time.split(/\s*[-–]\s*/);
-  return {
-    id: `vve${journey.booking_id.replaceAll("-", "")}`,
-    status: journey.state === "cancelled" ? "cancelled" : "confirmed",
-    summary: `VVE Clean · ${booking.full_name} · ${s.service}`,
-    location: `${s.address}, ${s.postcode}`,
-    description: [`Reference: ${booking.booking_ref}`, `Arrival window: ${s.time} (London time). This is not the full cleaning duration.`,
-      s.items, `Contact: ${booking.phone || ""}`, `Agreed total: ${money(s.totalPence)}`,
-      `Paid: ${money(journey.paid_pence)}`, `Remaining: ${money(Math.max(0, s.totalPence - journey.paid_pence + journey.refunded_pence))}`,
-      `CRM: https://admin.vveclean.co.uk/bookings/${journey.booking_id}`].join("\n"),
-    start: { dateTime: `${s.date}T${start}:00`, timeZone: "Europe/London" },
-    end: { dateTime: `${s.date}T${end}:00`, timeZone: "Europe/London" },
-    visibility: "private", extendedProperties: { private: { vveBookingId: journey.booking_id, vveRevision: String(journey.revision) } },
-  };
+// Only a dedicated secondary calendar is eligible. Test mode never falls
+// back to a live ID. Check the cutover before selecting or claiming work.
+export function calendarSettings({ test = false } = {}) {
+  if (process.env.BOOKING_CALENDAR_ENABLED !== "true") return { status: "disabled" };
+  const from = (process.env.BOOKING_CALENDAR_SYNC_FROM || "").replace(/(T\d\d:\d\d:\d\d)Z$/, "$1.000Z");
+  const live = process.env.BOOKING_CALENDAR_ID?.trim().toLowerCase();
+  const preview = process.env.BOOKING_CALENDAR_TEST_ID?.trim().toLowerCase();
+  const calendar = test || isHostedPreview() || process.env.BOOKING_JOURNEY_MODE !== "live" ? preview : live;
+  if (!Number.isFinite(Date.parse(from)) || new Date(from).toISOString() !== from
+    || !/^[a-z0-9_-]+@group\.calendar\.google\.com$/.test(calendar)
+    || live === preview || !process.env.BOOKING_CALENDAR_SERVICE_ACCOUNT_EMAIL?.trim()
+    || !process.env.BOOKING_CALENDAR_PRIVATE_KEY?.trim()) return { status: "needs_review" };
+  return { status: "ready", calendar, from };
 }
-async function calendarToken() {
+
+async function googleRequest(url, options) {
+  try {
+    return await fetch(url, { ...options, redirect: "error" });
+  } catch {
+    // Request errors can include credentials, provider responses and URLs.
+    throw new Error("Calendar connection interrupted. Retry will check the existing event first.");
+  }
+}
+
+async function calendarToken(signal) {
   const email = process.env.BOOKING_CALENDAR_SERVICE_ACCOUNT_EMAIL;
   const key = process.env.BOOKING_CALENDAR_PRIVATE_KEY?.replaceAll("\\n", "\n");
   if (!email || !key) throw new Error("Google Calendar service connection is not configured.");
@@ -62,31 +72,38 @@ async function calendarToken() {
   let signature;
   try { signature = createSign("RSA-SHA256").update(unsigned).sign(key, "base64url"); }
   catch { throw new Error("Google Calendar signing key is invalid."); }
-  const response = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
+  const response = await googleRequest("https://oauth2.googleapis.com/token", { method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${signature}` }), signal: AbortSignal.timeout(12000) });
-  const data = await response.json();
-  if (!response.ok || !data.access_token) throw new Error("Google Calendar authentication failed.");
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${signature}` }), signal });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.access_token) throw new Error("Google Calendar authentication failed.");
   return data.access_token;
 }
-export async function syncBookingCalendar(booking, journey, { test = false } = {}) {
+export async function syncBookingCalendar(booking, journey, { test = false, createdAt } = {}) {
+  const settings = calendarSettings({ test });
+  if (settings.status !== "ready" || !(Date.parse(createdAt) >= Date.parse(settings.from))) return "deferred";
   const event = calendarEvent(booking, journey);
-  if (!event) return;
-  const calendar = test ? process.env.BOOKING_CALENDAR_TEST_ID : process.env.BOOKING_CALENDAR_ID;
-  if (!calendar || (test && calendar === process.env.BOOKING_CALENDAR_ID)) throw new Error(test ? "A separate test calendar is required." : "VVE Clean calendar is not connected.");
-  const token = await calendarToken();
-  const base = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar)}/events`;
+  if (!event) return "skip";
+  const signal = AbortSignal.timeout(8000);
+  const token = await calendarToken(signal);
+  const base = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(settings.calendar)}/events`;
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  const existing = await fetch(`${base}/${event.id}`, { headers, signal: AbortSignal.timeout(12000) });
+  const resource = `${base}/${event.id}`;
+  const fields = "id,status,etag,extendedProperties(private),attendeesOmitted,attendees(id)";
+  const existing = await googleRequest(`${resource}?fields=${fields}&maxAttendees=1`, { headers, signal });
   if (![200, 404, 410].includes(existing.status)) throw new Error(`Calendar lookup failed (${existing.status}).`);
-  const prior = existing.ok ? await existing.json() : null;
-  if (prior && prior.extendedProperties?.private?.vveBookingId !== journey.booking_id) throw new Error("Calendar event ownership could not be verified.");
-  if (prior && Number(prior.extendedProperties?.private?.vveRevision) > journey.revision) return;
-  if (!prior && event.status === "cancelled") return;
-  const response = await fetch(`${base}${prior ? `/${event.id}` : ""}?sendUpdates=none`, {
-    method: prior ? "PUT" : "POST", headers: { ...headers, ...(prior?.etag ? { "If-Match": prior.etag } : {}) },
-    body: JSON.stringify(event), signal: AbortSignal.timeout(12000),
+  const prior = existing.ok ? await existing.json().catch(() => null) : null;
+  if (existing.ok && prior?.id !== event.id) throw new Error("Calendar event lookup could not be verified.");
+  if (existing.status === 410 && event.status !== "cancelled") throw new Error("Check the removed calendar event before retrying.");
+  const action = calendarAction(event, prior);
+  if (action === "unchanged") return action;
+  const response = await googleRequest(`${prior ? resource : base}?sendUpdates=none`, {
+    method: action === "cancel" ? "DELETE" : prior ? "PUT" : "POST",
+    headers: { ...headers, ...(prior ? { "If-Match": prior.etag } : {}) },
+    ...(action === "cancel" ? {} : { body: JSON.stringify(event) }), signal,
   });
-  // Conflicts retry through the outbox and re-read the current booking and event.
-  if (!response.ok) throw new Error(`Calendar update failed (${response.status}); retry will check the latest booking.`);
+  // A lost response, insert conflict or version conflict goes back through
+  // the outbox. A fresh GET precedes every retry, including manual retries.
+  if (!response.ok) throw new Error(`Calendar update failed (${response.status}). Retry will check the latest booking.`);
+  return action;
 }

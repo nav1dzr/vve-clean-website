@@ -1,3 +1,5 @@
+import { isPublicMediaText, MEDIA_PRIVACY_MESSAGE } from "../../shared/publicMediaText.js";
+
 const IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -95,6 +97,9 @@ export function validateNewAsset(body) {
         "Choose a supported photo up to 20 MB or video up to 500 MB, with its original file extension.",
     };
   }
+  const metadata = normaliseMetadata(body);
+  if (!isPublicMediaText(metadata.title) || !isPublicMediaText(metadata.altText))
+    return { ok: false, error: MEDIA_PRIVACY_MESSAGE };
   return {
     ok: true,
     value: {
@@ -102,7 +107,7 @@ export function validateNewAsset(body) {
       contentType,
       size,
       mediaType,
-      ...normaliseMetadata(body),
+      ...metadata,
     },
   };
 }

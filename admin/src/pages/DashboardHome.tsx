@@ -8,6 +8,7 @@ import ErrorState from '../components/ErrorState';
 import { CardListSkeleton } from '../components/Skeleton';
 import SearchBox from '../components/SearchBox';
 import NeedsAttention from '../components/NeedsAttention';
+import { WeeklyBookingSummary } from '../components/BookingFollowUp';
 
 type State =
   | { status: 'loading' }
@@ -71,6 +72,8 @@ export default function DashboardHome() {
               }
             />
           </div>
+
+          <WeeklyBookingSummary />
 
           {state.data.unscheduledCount > 0 && (
             <p className="text-sm text-navy-700">

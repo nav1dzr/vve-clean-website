@@ -102,6 +102,18 @@ describe('InvoiceDetailPage — draft', () => {
     expect(screen.getByRole('button', { name: /delete draft/i })).toBeInTheDocument();
   });
 
+  it('keeps both saved customer records when editing a draft without a separate service address', async () => {
+    const user = userEvent.setup();
+    mockRouteBasedFetch({ ...draftInvoice, billingCustomerId: 'test-payer', serviceCustomerId: 'test-owner' });
+    renderDetail();
+    await user.type(await screen.findByLabelText('Payment terms'), ' Test change');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const patch = authFetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(patch![1].body)).toMatchObject({
+      billingCustomerId: 'test-payer', serviceCustomerId: 'test-owner', serviceContact: null,
+    });
+  });
+
   it('shows the saved draft payment details and hides them while the payment choice is being edited', async () => {
     mockRouteBasedFetch({ ...draftInvoice, paymentOption: 'both', stripePaymentLinkUrl: bothInstructions.stripePaymentLinkUrl, paymentInstructions: bothInstructions });
     renderDetail();

@@ -6,6 +6,7 @@ import { isValidUuid, validateNote } from '../_lib/normalise.js';
 import { extractIdParam } from '../_lib/routeParams.js';
 import { readJsonBody } from '../_lib/body.js';
 import { handleBookingJourney } from '../_lib/bookingJourneyAction.js';
+import { handleBookingFollowUp } from '../_lib/bookingFollowUp.js';
 import { bookingReadiness, isBookingWorker } from '../_lib/bookingReadiness.js';
 
 export const config = { api: { bodyParser: false } };
@@ -68,7 +69,7 @@ export default async function handler(req, res) {
   if (action === 'status') return handleStatus(req, res, headers);
   if (action === 'notes') return handleNotes(req, res, headers);
   if (action === 'measurement-consent') return handleMeasurementConsentWithdrawal(req, res, headers);
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' && !(action === 'follow-up' && req.method === 'POST')) {
     res.writeHead(405, headers);
     return res.end(JSON.stringify({ error: 'Method not allowed' }));
   }
@@ -90,6 +91,8 @@ export default async function handler(req, res) {
     res.writeHead(500, headers);
     return res.end(JSON.stringify({ error: 'Server misconfiguration' }));
   }
+
+  if (action === 'follow-up') return handleBookingFollowUp(req, res, headers, supabase, id, auth.admin.id);
 
   try {
     const { data, error } = await supabase
@@ -259,7 +262,7 @@ async function handleStatus(req, res, headers) {
       return res.end(JSON.stringify({ error: 'Use Arrange and confirm this booking to change this managed booking and keep customer messages and payments consistent.' }));
     }
     const { data: booking, error: bookingError } = await supabase.from('bookings')
-      .select('first_source,quote_config').eq('id', bookingId).maybeSingle();
+      .select('first_source,request_key,quote_config').eq('id', bookingId).maybeSingle();
     if (bookingError) {
       res.writeHead(503, headers);
       return res.end(JSON.stringify({ error: 'Could not check the booking workflow. Please retry.' }));

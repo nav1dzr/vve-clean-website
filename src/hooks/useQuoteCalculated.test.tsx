@@ -1,3 +1,4 @@
+import { saveConsent, ACCEPT_ALL_CATEGORIES, CONSENT_STORAGE_KEY } from '../lib/consent';
 import { StrictMode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,11 +7,14 @@ import { useQuoteCalculated } from './useQuoteCalculated';
 vi.mock('../lib/privatePage', () => ({ canUseGoogleTags: () => true }));
 const gtag = vi.fn();
 beforeEach(() => {
+  saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all');
   vi.useFakeTimers();
   vi.stubGlobal('gtag', gtag); gtag.mockClear();
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  localStorage.removeItem(CONSENT_STORAGE_KEY);
+  cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const events = (name: string) => gtag.mock.calls.filter((call) => call[1] === name);
 function mount() {
   return renderHook(({ amount, eligible, signature }) =>

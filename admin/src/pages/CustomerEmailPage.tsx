@@ -7,13 +7,21 @@ import { INVOICE_RECOVERY_CLEARED_EVENT } from '../lib/invoiceDraftRecovery';
 import { containsReviewLink, hasReviewRecipient, reviewRequestDraft } from '../lib/reviewRequestDraft';
 import CopyReviewLink from '../components/CopyReviewLink';
 
-interface EmailRecord extends CustomerEmailDraft { status: 'draft' | 'sending' | 'accepted' | 'uncertain'; created_at: string; accepted_at: string | null }
-interface EmailPreview { email: EmailRecord; html: string; text: string }
-interface History { emails: EmailRecord[]; sendingConfigured: boolean }
+interface EmailRecord extends CustomerEmailDraft { status: 'draft' | 'sending' | 'accepted' | 'uncertain'; created_at: string; attempted_at?: string | null; accepted_at: string | null }
+type ReviewAttempt = Pick<EmailRecord, 'id' | 'status' | 'created_at' | 'attempted_at'>;
+interface EmailPreview { email: EmailRecord; html: string; text: string; previousReview?: ReviewAttempt | null }
+interface History { emails: EmailRecord[]; sendingConfigured: boolean; previousReview?: ReviewAttempt | null; reviewHistoryUnavailable?: boolean }
 const fieldClass = 'min-h-11 w-full rounded-lg border border-silver-300 bg-white px-3 py-2 text-base text-navy-950 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100';
 const buttonClass = 'min-h-11 rounded-lg border border-silver-300 px-4 py-2 text-sm font-semibold text-navy-950 disabled:opacity-50';
 const statusLabel = { draft: 'Saved draft', sending: 'Sending status unconfirmed', accepted: 'Accepted by email provider', uncertain: 'Delivery unconfirmed — check Sent mail' };
 const blank = (): CustomerEmailDraft => ({ id: crypto.randomUUID(), recipient: '', subject: '', body: '', style: 'simple' });
+
+function ReviewWarning({ attempt }: { attempt: ReviewAttempt }) {
+  const date = new Date(attempt.attempted_at || attempt.created_at).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric' });
+  return <p role="status" className="my-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+    <strong>Previous review request · {date}</strong><br />{statusLabel[attempt.status]}. Check Sent mail before asking again.
+  </p>;
+}
 
 export default function CustomerEmailPage() {
   const { id } = useParams<{ id: string }>();
@@ -26,6 +34,7 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
   const [draft, setDraft] = useState(() => readCustomerEmailDraft(userId, customerId) || blank());
   const [customer, setCustomer] = useState<{ name: string; email: string | null } | null>(null);
   const [history, setHistory] = useState<EmailRecord[]>([]);
+  const [reviewAttempt, setReviewAttempt] = useState<ReviewAttempt | null>(null);
   const [configured, setConfigured] = useState(false);
   const [preview, setPreview] = useState<EmailPreview | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -45,7 +54,12 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
   draftRef.current = draft;
   const endpoint = '/api/customers/' + customerId + '?action=emails';
   const reviewEmail = containsReviewLink(draft.body);
-  const previousReview = history.find(row => row.id !== draft.id && containsReviewLink(row.body) && row.status !== 'draft');
+  const previousReview = reviewAttempt?.id !== draft.id && reviewAttempt
+    ? reviewAttempt : history.find(row => row.id !== draft.id && containsReviewLink(row.body) && row.status !== 'draft');
+  const reviewBlocked = reviewEmail && !!preview && (
+    !historyLoaded || previousReview?.status === 'sending' ||
+    preview.previousReview?.id !== previousReview?.id || preview.previousReview?.status !== previousReview?.status
+  );
   const hasWorkingMessage = Boolean(draft.subject.trim() || draft.body.trim());
 
   useEffect(() => {
@@ -61,7 +75,7 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
     void authFetch<History>(endpoint).then(data => {
       if (!active.current) return;
       setHistory(data.emails); setConfigured(data.sendingConfigured);
-      setHistoryLoaded(true);
+      setReviewAttempt(data.previousReview || null); setHistoryLoaded(!data.reviewHistoryUnavailable);
       const previous = data.emails.find(row => row.id === draftRef.current.id);
       if (previous && previous.status !== 'draft') {
         setResult(previous);
@@ -93,22 +107,31 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
       const data = await authFetch<EmailPreview>(endpoint, { method: 'POST', body: JSON.stringify({ operation: 'preview', ...current }) });
       if (!active.current || draftRef.current.id !== current.id) return;
       setPreview(data); setConfirm(false);
+      if ('previousReview' in data) { setReviewAttempt(data.previousReview || null); setHistoryLoaded(true); }
       setHistory(rows => [data.email, ...rows.filter(row => row.id !== data.email.id)]);
       setNotice('Draft saved. Check the preview and recipient before sending.');
     } catch (err) { if (active.current) setError(err instanceof Error ? err.message : 'Could not prepare this email.'); }
     finally { busyRef.current = false; if (active.current) setBusy(false); }
   }
   async function send() {
-    if (!preview || !confirm || busyRef.current || (reviewEmail && !completedWork)) return;
+    if (!preview || !confirm || reviewBlocked || busyRef.current || (reviewEmail && !completedWork)) return;
     busyRef.current = true; setBusy(true); setError(''); setNotice('');
     try {
-      const data = await authFetch<{ email: EmailRecord; warning?: string }>(endpoint, { method: 'POST', body: JSON.stringify({ operation: 'send', id: preview.email.id, confirmedRecipient: preview.email.recipient }) });
+      const data = await authFetch<{ email: EmailRecord; warning?: string }>(endpoint, { method: 'POST', body: JSON.stringify({
+        operation: 'send', id: preview.email.id, confirmedRecipient: preview.email.recipient,
+        ...(reviewEmail ? { previousReviewId: preview.previousReview?.id || null } : {}),
+      }) });
       if (!active.current) return;
       setResult(data.email); setHistory(rows => [data.email, ...rows.filter(row => row.id !== data.email.id)]);
+      if (reviewEmail && data.email.status !== 'draft') setReviewAttempt(data.email);
       if (data.warning) setNotice(data.warning);
       if (data.email.status === 'accepted') clearCustomerEmailDraft(userId, customerId);
-    } catch {
+    } catch (err) {
       if (!active.current) return;
+      if (reviewEmail && err instanceof Error && 'status' in err && err.status === 412) {
+        setPreview(null); setConfirm(false); setHistoryLoaded(false); setError(err.message);
+        return;
+      }
       setResult({ ...preview.email, status: 'uncertain' });
       setError('The send result is unclear. Do not send another copy. Check the status below and your Sent mail first.');
     } finally { busyRef.current = false; if (active.current) setBusy(false); }
@@ -119,7 +142,7 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
       const data = await authFetch<History>(endpoint);
       if (!active.current) return;
       setHistory(data.emails); setConfigured(data.sendingConfigured);
-      setHistoryLoaded(true);
+      setReviewAttempt(data.previousReview || null); setHistoryLoaded(!data.reviewHistoryUnavailable);
       if (result) {
         const latest = data.emails.find(row => row.id === result.id);
         if (latest) {
@@ -141,11 +164,11 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
     <details open={searchParams.get('template') === 'review' || reviewEmail} className="mb-5 rounded-xl border border-sky-200 bg-sky-50 p-4">
       <summary className="cursor-pointer font-semibold text-navy-950">Prepare a Google review email</summary>
       <p className="mt-3 text-sm text-navy-700">Use this for a real completed clean, including work arranged by phone. It asks for honest feedback, without requesting a particular rating. The template is editable and uses the usual preview and Send steps.</p>
-      <p className="mt-2 text-sm text-navy-700">Check previous correspondence before sending. This shortcut does not track all review requests across jobs, devices or other inboxes.</p>
+      <p className="mt-2 text-sm text-navy-700">We check this customer’s full CRM email history for the Google review link. Check other inboxes and messages separately.</p>
       <div className="mt-3"><CopyReviewLink /></div>
       {!hasReviewRecipient(draft.recipient) && <p className="mt-3 text-sm text-navy-700">Enter a checked customer email in To below, or use Copy Google review link. An internal email address is not a substitute.</p>}
-      {!historyLoaded && <p className="mt-3 text-sm text-navy-700">Email history must load before preparing a review template.</p>}
-      {previousReview && <p role="status" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">A previous review email appears in the recent history: {statusLabel[previousReview.status]}. Check its date and your Sent mail before preparing another request. This checks the latest 20 composer records only, not other inboxes or all past requests.</p>}
+      {!historyLoaded && <p className="mt-3 text-sm text-navy-700">Email history must load before preparing a review template. Use Refresh history below to try again.</p>}
+      {previousReview && <ReviewWarning attempt={previousReview} />}
       <label className="mt-3 flex items-start gap-3 text-sm text-navy-900"><input type="checkbox" className="mt-1" checked={completedWork} disabled={busy || !!result || !loaded} onChange={event => setCompletedWork(event.target.checked)} /><span>I have completed real cleaning work for this customer and checked that this is the right person to ask. This is not a test or cancelled job.</span></label>
       {hasWorkingMessage && <label className="mt-3 flex items-start gap-3 text-sm text-navy-900"><input type="checkbox" className="mt-1" checked={replaceDraft} disabled={busy || !!result} onChange={event => setReplaceDraft(event.target.checked)} /><span>Replace my current subject and message with the review template. Saved previews stay in the history.</span></label>}
       <button type="button" disabled={busy || !!result || !loaded || !historyLoaded || !completedWork || !hasReviewRecipient(draft.recipient) || (hasWorkingMessage && !replaceDraft)} onClick={() => { if (!customer) return; edit(reviewRequestDraft(customer.name)); setNotice('Review wording added to your working copy. Edit it if needed, then save and check the preview. Nothing has been sent.'); }} className="mt-4 min-h-11 rounded-lg border border-sky-700 px-4 py-2 text-sm font-semibold text-sky-800 disabled:opacity-50">Use review template</button>
@@ -164,7 +187,9 @@ function Composer({ customerId, userId }: { customerId: string; userId: string }
     {preview && <section aria-label="Email preview" className="mt-6">
       <h2 className="text-lg font-semibold text-navy-950">Customer preview</h2><p className="mt-1 text-sm text-navy-700">To: {preview.email.recipient}<br />Subject: {preview.email.subject}</p>
       <div className="mt-4 overflow-hidden rounded-xl border border-silver-300 bg-white" dangerouslySetInnerHTML={{ __html: preview.html }} />
-      {!result && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-4"><label className="flex items-start gap-3 text-sm text-navy-900"><input type="checkbox" className="mt-1" checked={confirm} disabled={busy} onChange={event => setConfirm(event.target.checked)} /><span>I have checked the recipient, wording, prices and terms. Send this email to <strong>{preview.email.recipient}</strong>.</span></label><button type="button" disabled={!confirm || busy || !configured || (reviewEmail && !completedWork)} onClick={() => void send()} className="mt-4 min-h-11 rounded-lg bg-sky-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send email'}</button></div>}
+      {!result && reviewEmail && previousReview && <ReviewWarning attempt={previousReview} />}
+      {!result && reviewBlocked && <p role="status" className="mt-4 text-sm text-amber-950">{previousReview?.status === 'sending' ? 'Another review request is in progress. Refresh history before sending again.' : 'Check the latest history, then save and preview your draft again.'}</p>}
+      {!result && !reviewBlocked && <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-4"><label className="flex items-start gap-3 text-sm text-navy-900"><input type="checkbox" className="mt-1" checked={confirm} disabled={busy} onChange={event => setConfirm(event.target.checked)} /><span>I have checked the recipient, wording, prices and terms. {reviewEmail && previousReview && 'I have checked Sent mail and want to ask again. '}Send this email to <strong>{preview.email.recipient}</strong>.</span></label><button type="button" disabled={!confirm || busy || !configured || (reviewEmail && !completedWork)} onClick={() => void send()} className="mt-4 min-h-11 rounded-lg bg-sky-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send email'}</button></div>}
     </section>}
     {result && <section role="status" className="mt-6 rounded-xl border border-silver-300 bg-white p-4"><h2 className="font-semibold text-navy-950">{statusLabel[result.status]}</h2><p className="mt-2 text-sm text-navy-700">{result.status === 'accepted' ? 'The mail provider accepted this message. This does not confirm delivery or that the customer has read it.' : 'Do not send another copy until you have checked the status and Sent mail. We will not automatically retry this message.'}</p><button className={'mt-3 ' + buttonClass} onClick={() => void refreshHistory()}>Check sending status</button>{result.status === 'accepted' && <button className={'ml-2 mt-3 ' + buttonClass} onClick={() => startDraft({ ...blank(), recipient: customer?.email || '' })}>Write another email</button>}</section>}
     <section className="mt-8"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-navy-950">Email history</h2><button className={buttonClass} onClick={() => void refreshHistory()}>Refresh history</button></div><p className="mt-1 text-xs text-navy-600">The latest 20 drafts and sending attempts from this composer. Customer replies arrive in your contact inbox.</p>

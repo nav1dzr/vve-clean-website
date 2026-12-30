@@ -5,6 +5,7 @@ import type { CustomerHistoryResponse, CustomerDuplicateWarning } from '../types
 import type { ManualBookingInput, ManualBookingResponse } from '../types/customer';
 import { customerTypeLabel } from '../lib/format';
 import ManualBookingModal from '../components/ManualBookingModal';
+import CustomerActivity from '../components/CustomerActivity';
 import { customerSourceChoice } from '../lib/customerSource';
 import { useAuth } from '../auth/useAuth';
 import EmptyState from '../components/EmptyState';
@@ -15,7 +16,7 @@ import CopyReviewLink from '../components/CopyReviewLink';
 import CompletionReportsSection from '../components/CompletionReportsSection';
 import {
   formatMoney, formatDateTime, telHref, whatsappHref, mailtoHref,
-  bookingStatusBadge, invoiceDocumentStatusBadge, invoicePaymentStatusBadge,
+  appointmentStatusBadge, invoiceDocumentStatusBadge, invoicePaymentStatusBadge,
 } from '../lib/format';
 
 type State = { customerId?: string } & (
@@ -133,6 +134,8 @@ export default function CustomerDetailPage() {
         </div>
       </Section>
 
+      {c.activity && <CustomerActivity key={c.id} customer={c} />}
+
       <Section title="Ask for a review">
         <p className="mb-3 text-sm text-navy-700">For work you have completed, prepare an editable email or copy the public Google review link. Nothing is sent automatically.</p>
         <div className="flex flex-wrap items-start gap-2">
@@ -173,8 +176,8 @@ export default function CustomerDetailPage() {
             {c.bookings.map((b) => (
               <li key={b.id} className="border-t border-silver-200 pt-2 first:border-t-0 first:pt-0">
                 <Link to={`/bookings/${b.id}`} className="flex items-center justify-between gap-2 text-sm hover:text-sky-600">
-                  <span>{b.bookingRef || b.service || 'Booking'}</span>
-                  <StatusBadge {...bookingStatusBadge(b.status)} />
+                  <span>{b.bookingRef || b.service || 'Booking'}{b.match === 'contact' && <small className="block text-amber-800">Contact match · check identity</small>}</span>
+                  <StatusBadge {...appointmentStatusBadge(b)} />
                 </Link>
               </li>
             ))}
@@ -191,8 +194,10 @@ export default function CustomerDetailPage() {
                 <Link to={`/invoices/${i.id}`} className="flex items-center justify-between gap-2 text-sm hover:text-sky-600">
                   <span>{i.invoiceNumber || 'Draft'}</span>
                   <span className="flex gap-1">
-                    <StatusBadge {...invoiceDocumentStatusBadge(i.documentStatus)} />
-                    <StatusBadge {...invoicePaymentStatusBadge(i.paymentStatus)} />
+                    {i.supersededByInvoiceId ? <StatusBadge label="Replaced" className="bg-silver-100 text-navy-700" /> : <>
+                      <StatusBadge {...invoiceDocumentStatusBadge(i.documentStatus)} />
+                      {i.documentStatus === 'issued' && <StatusBadge {...invoicePaymentStatusBadge(i.paymentStatus)} />}
+                    </>}
                   </span>
                 </Link>
               </li>

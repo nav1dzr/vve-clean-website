@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import NeedsAttention from './NeedsAttention';
 
@@ -34,6 +34,42 @@ describe('NeedsAttention', () => {
     authFetchMock.mockResolvedValue(counts());
     show();
     expect(await screen.findByText('Nothing is waiting for you right now.')).toBeInTheDocument();
+  });
+
+  it('groups open agreements into one list with booking links and London deadlines', async () => {
+    authFetchMock.mockResolvedValueOnce({
+      ...counts({depositsAwaited:1, requestsToReview:1}),
+      followUps:{
+        asOf:'2026-07-16T09:30:00Z', truncated:false,
+        items:[
+          {id:'offer', kind:'expiring', deadline:'2026-07-16T11:15:00Z', reference:'EXAMPLE1'},
+          {id:'unsent', kind:'unsent', received:'2026-07-16T09:00:00Z', reference:'EXAMPLE2'},
+          {id:'closed', kind:'expired', deadline:'2026-07-15T22:00:00Z', reference:'EXAMPLE3'},
+          {id:'manual', kind:'noDeposit', firstReplyAt:'2026-07-15T13:00:00Z', reference:'EXAMPLE4'},
+        ],
+      },
+    }).mockResolvedValueOnce({...counts(), followUps:{items:[],truncated:false}});
+    show();
+    const summary = await screen.findByText(/4 bookings to follow up/);
+    expect(summary).toHaveTextContent('1 expiring within 6 hours');
+    expect(screen.queryByText(/waiting for a deposit/)).not.toBeInTheDocument();
+    fireEvent.click(summary);
+    expect(screen.getByRole('link',{name:/Deposit hold ends soon.*12:15/})).toHaveAttribute('href','/bookings/offer');
+    expect(screen.getByRole('link',{name:/Agreement not sent/})).toHaveAttribute('href','/bookings/unsent');
+    expect(screen.getByRole('link',{name:/Hold expired/})).toHaveAttribute('href','/bookings/closed');
+    expect(screen.getByRole('link',{name:/No deposit required.*First reply.*14:00.*Do not request a deposit/})).toHaveAttribute('href','/bookings/manual');
+    expect(screen.getByText(/Check the last conversation/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Refresh list'}));
+    expect(await screen.findByText(/Nothing is waiting/)).toBeInTheDocument();
+    expect(authFetchMock.mock.calls).toEqual(Array(2).fill(['/api/dashboard-summary?view=attention']));
+  });
+
+  it('warns if the agreement check failed and keeps unrelated actions available', async () => {
+    authFetchMock.mockResolvedValue({...counts({newEnquiries:1, requestsToReview:null, depositsAwaited:null}), followUps:null});
+    show();
+    expect(await screen.findByRole('button',{name:'Retry follow-ups'})).toBeVisible();
+    expect(screen.getByRole('link',{name:/1 new enquiry/})).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing is waiting/)).toBeNull();
   });
 
   it('never presents a count that could not be read as zero', async () => {

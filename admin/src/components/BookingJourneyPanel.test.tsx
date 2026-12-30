@@ -20,6 +20,15 @@ const booking = {
 const empty = { enabled: true, journey: null, notifications: [], events: [] };
 beforeEach(() => { authFetchMock.mockReset(); });
 describe("CRM booking agreement controls", () => {
+  it.each(['admin_manual', 'website'])('only offers to retry initial request emails on website requests (%s)', async firstSource => {
+    authFetchMock.mockResolvedValue(empty);
+    render(<BookingJourneyPanel booking={{
+      ...booking, attribution: { ...booking.attribution, firstSource },
+      notifications: { ...booking.notifications, emailCustomerSent: false, emailBusinessSent: false },
+    }} onChanged={() => {}} />);
+    await screen.findByText('Draft agreement');
+    expect(!!screen.queryByRole('button', { name: 'Retry failed initial request emails' })).toBe(firstSource === 'website');
+  });
   it.each([
     ['1 × Exterior windows', 374],
     ['Professional carpet cleaning — 1 × Bedroom', 424],
@@ -40,6 +49,9 @@ describe("CRM booking agreement controls", () => {
     authFetchMock.mockResolvedValue({ ...empty, journey: { revision: 2, offer_version: 1, state, draft: {}, snapshot: null, paid_pence: 3000, refunded_pence: 0, customer_request: null } });
     render(<BookingJourneyPanel booking={booking} onChanged={() => {}} />);
     expect(await screen.findByRole('heading', { name: state === 'completed' ? 'Completed booking' : 'Cancelled booking' })).toBeInTheDocument();
+    expect(screen.getByText('Total not recorded')).toBeInTheDocument();
+    expect(screen.getByLabelText('Total (£)')).toHaveValue(null);
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
     expect(screen.queryByText(/then send the £30 deposit request/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save agreement and preview email' })).toBeDisabled();
   });

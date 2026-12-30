@@ -1,0 +1,76 @@
+/* The service and homepage calculators share this layout and the same catalogue. */
+.wb #quote[data-itemised] { background:var(--wb-mist); color:var(--wb-ink); padding-block:36px 58px; }
+.wb #quote[data-itemised] > .max-w-5xl { max-width:1170px; }
+.wb #quote[data-itemised] > .mt-6 { display:none; }
+.wb .vve-grid:has(.vve-receipt) { gap:24px; box-shadow:none; }
+.wb .vve-grid:has(.vve-receipt) > div { padding:0; background:none; }
+.wb #quote[data-itemised] #quote-start { padding:26px; border-top:4px solid var(--wb-carpet); background:white; }
+.wb .vve-pick { font:700 clamp(29px,3vw,39px)/1 var(--wb-disp); letter-spacing:-.012em; text-transform:uppercase; }
+.wb #quote[data-itemised] fieldset legend { font-size:16px; }
+.wb #quote[data-itemised] button[aria-pressed] { line-height:1.23; min-height:48px; font-size:15px; color:#26394c; background:white; border:1px solid #adc0d6; }
+.wb #quote[data-itemised] button[aria-pressed=true] { color:white !important; border-color:var(--wb-carpet); background:var(--wb-carpet) !important; }
+.wb .vve-condition legend { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.wb #quote[data-itemised] .vve-condition { margin-top:12px; }
+.wb .vve-condition p { font-size:15px; line-height:1.4; }
+.wb #quote[data-itemised] .vve-condition button { padding:9px 5px; font-size:14px; }
+.wb #quote[data-itemised] .vve-condition .grid { grid-template-columns: .75fr 1.15fr 1.25fr; }
+.wb #quote[data-itemised] .vve-extras { max-height:none; overflow:visible; padding:0; gap:0; }
+.wb #quote[data-itemised] [data-selected] { align-items:center; gap:8px; background:transparent; padding:12px; border:0; border-bottom:1px solid var(--wb-rule); border-radius:0; margin:0; scroll-margin-top:22vh; scroll-margin-bottom:100px; }
+.wb #quote[data-itemised] [data-selected=true] { background:#edf5fe; box-shadow:inset 3px 0 0 var(--wb-carpet); }
+.wb #quote[data-itemised] [data-selected] .mr-3 { margin:0; }
+.wb #quote[data-itemised] [data-selected] span.text-xs { font-size:17px; font-weight:600; color:var(--wb-ink); }
+.wb #quote[data-itemised] [data-selected] div.text-xs { font-size:15px; font-weight:500; }
+.wb #quote[data-itemised] [data-selected] p { font-size:14px; line-height:1.35; }
+.wb #quote[data-itemised] [data-selected] .bg-green-100 { display:none; }
+.wb #quote[data-itemised] .vve-count { gap:1px; flex-shrink:0; }
+.wb #quote[data-itemised] .vve-count button { background:white; border:1px solid #9ab1cc; color:var(--wb-carpet); }
+.wb #quote[data-itemised] .vve-count button:disabled { opacity:.38; }
+.wb #quote[data-itemised] .vve-count button:last-child:not(:disabled) { background:var(--wb-carpet); border-color:var(--wb-carpet); color:white; }
+.wb #quote[data-itemised] .vve-count button:not(:disabled):hover { box-shadow:0 0 0 3px #d6e6f8; }
+.wb #quote[data-itemised] .vve-count button:not(:disabled):active { background:var(--wb-gold); color:var(--wb-ink); }
+.wb #quote[data-itemised] .vve-count span { font-size:17px; width:30px; font-variant-numeric:tabular-nums; }
+.wb .vve-count svg { width:19px; height:19px; }
+.wb #quote[data-itemised] #quote-start fieldset[id] { scroll-margin-top:22vh; }
+.wb #quote[data-itemised] :is(button,a):focus-visible { outline:3px solid #964400; outline-offset:2px; }
+.wb #quote[data-itemised] [data-selected]:focus { outline:2px solid var(--wb-carpet); }
+.vve-receipt { color:var(--wb-ink); scroll-margin-top:12px; background:white; font-variant-numeric:tabular-nums; }
+.vve-receipt-head { background:var(--wb-ink); border-top:4px solid var(--wb-gold); color:white; padding:20px 24px; }
+.vve-receipt-head h3 { color:var(--wb-gold); font-size:14px; letter-spacing:.08em; text-transform:uppercase; font-weight:650; }
+.vve-receipt-head strong { font:700 clamp(36px,4vw,52px)/1.12 var(--wb-disp); }
+.vve-receipt-body { padding:20px 24px; font-size:16px; line-height:1.4; }
+.vve-receipt-body ul { list-style:none; margin:-6px 0 0; padding:0; }
+.vve-receipt li,.vve-adjustments p,.vve-total { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.vve-receipt li { border-bottom:1px solid var(--wb-rule); }
+.vve-receipt li button { display:flex; align-items:center; gap:7px; text-align:left; color:var(--wb-carpet); padding:7px 0; min-height:44px; font-weight:600; }
+.vve-receipt li button svg { flex-shrink:0; }
+.vve-receipt li button:hover { text-decoration:underline; }
+.vve-receipt li > span { flex-shrink:0; }
+.vve-adjustments p { padding-top:8px; font-size:15px; }
+.vve-visit-min,.vve-extra { font-size:15px; color:var(--wb-soft); }
+.vve-total { border-top:1px dashed #9cabc0; margin:14px 0 4px; padding-top:10px; font-size:18px; font-weight:600; }
+.wb .vve-request { display:flex; width:100%; margin:18px 0 10px; }
+.vve-receipt .vve-message { display:inline-flex; align-items:center; min-height:44px; font-weight:600; color:var(--wb-carpet); text-decoration:underline; text-underline-offset:3px; }
+@media (min-width:1024px) {
+  .vve-receipt { position:sticky; top:94px; grid-column:span 2; max-height:calc(100dvh - 115px); overflow:auto; }
+}
+.wb .wb-dock:has(.wb-dock-review) { grid-template-columns:auto minmax(0,1fr) auto; align-items:stretch; gap:8px; }
+.wb .wb-dock-review { display:flex; align-items:center; max-width:58px; text-align:center; justify-content:center; text-decoration:underline; text-underline-offset:3px; color:white; font-size:14px; line-height:1.25; }
+.wb .wb-dock:has(.wb-dock-review) .wb-btn { font-size:17px; min-width:0; padding-inline:8px; white-space:normal; text-align:center; }
+@media (max-width:360px) {
+  .wb .wb-dock:has(.wb-dock-review) { gap:6px; padding-inline:8px; }
+  .wb .wb-dock:has(.wb-dock-review) .wb-btn { font-size:16px; padding-inline:4px; }
+}
+@media (max-width:599px) {
+  .wb #quote[data-itemised] { padding-block:18px 32px; }
+  .wb #quote[data-itemised] > .max-w-5xl { padding-inline:10px; }
+  .wb #quote[data-itemised] #quote-start { padding:16px 13px; }
+  .wb #quote[data-itemised] [data-selected] { padding:11px 5px 11px 8px; }
+  .wb #quote[data-itemised] [data-selected] span.text-xs { font-size:16px; }
+  .wb #quote[data-itemised] .vve-condition button { font-size:13px; padding:8px 4px; }
+  .wb .vve-condition p { font-size:14px; }
+  .wb .vve-grid:has(.vve-receipt) { gap:12px; }
+  .vve-receipt-head,.vve-receipt-body { padding:16px; }
+  .wb .qq-edit { margin-inline:5px; }
+  .wb .qq-edit h2 { font-size:26px; }
+  .wb #quote[data-itemised] button { scroll-margin-bottom:96px; }
+}

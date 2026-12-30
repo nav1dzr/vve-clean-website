@@ -8,6 +8,7 @@ import { isValidUuid } from '../_lib/normalise.js';
 import { toCustomerDetail } from '../_lib/customerFields.js';
 import { createBookingFromEnquiry } from '../_lib/enquiryBooking.js';
 import { updateCustomer, getCustomerDetail, createManualBooking } from '../_lib/customerLifecycle.js';
+import { customerActivity } from '../_lib/customerActivity.js';
 import { toInvoiceEvent } from '../_lib/invoiceFields.js';
 
 export const config = { api: { bodyParser: false } };
@@ -75,8 +76,8 @@ export default async function handler(req, res) {
   }
 }
 
-// GET /api/customers/:id — detail plus derived history (bookings matched
-// by email/phone, invoices/receipts matched by the billing/service
+// GET /api/customers/:id — detail plus derived history (saved manual bookings or
+// contact matches, invoices/receipts matched by the billing/service
 // customer FK — see customerLifecycle.js's file header for why bookings
 // are matched differently) and balances. Never returns a confirmation
 // token or any service-role/credential value — toCustomerDetail() and the
@@ -89,9 +90,11 @@ async function handleDetail(req, res, headers, supabase, customerId) {
     return res.end(JSON.stringify({ error: result.error }));
   }
 
+  const activity = await customerActivity(supabase, result);
   res.writeHead(200, headers);
   return res.end(JSON.stringify({
     ...toCustomerDetail(result.customer),
+    activity,
     bookings: result.bookings,
     invoices: result.invoices,
     receipts: result.receipts,

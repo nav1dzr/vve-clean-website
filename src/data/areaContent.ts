@@ -9,7 +9,7 @@ export function buildAreaFaqs(area: AreaInfo): { q: string; a: string }[] {
   if (area.coverageConfirmed === false) {
     return [{
       q: `Do you currently cover ${area.name}?`,
-      a: `${area.name} is outside the currently published postcode list. Contact VVE Clean with the full postcode so availability and any travel requirements can be confirmed before booking.`,
+      a: `We check jobs in ${area.name} individually. Send us the full postcode and the service you need so we can confirm availability and any travel requirements before booking.`,
     }];
   }
   return [
@@ -23,7 +23,7 @@ export function buildAreaFaqs(area: AreaInfo): { q: string; a: string }[] {
     },
     {
       q: `What areas near ${area.name} do you also cover?`,
-      a: `Nearby published areas include ${area.neighbourAreas.join(', ')}, along with the rest of our ${COVERAGE_SUMMARY} coverage area. Check the postcode list or ask VVE Clean before booking if your postcode is not shown.`,
+      a: `Nearby published areas include ${area.neighbourAreas.join(', ')}, along with the rest of our ${COVERAGE_SUMMARY} coverage area. Elsewhere in London? Send your full postcode and the service you need so we can check availability.`,
     },
     {
       q: `Which cleaning services can I book in ${area.name}?`,

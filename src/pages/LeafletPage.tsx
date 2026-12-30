@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Shield, Star } from 'lucide-react';
 import QuoteCalculator, { type BookingSelection } from '../components/QuoteCalculator';
 import { markLeafletVisit } from '../lib/attribution';
-import { useBookingCtx } from '../context/BookingContext';
+import { BookingProvider, useBookingCtx } from '../context/BookingContext';
 import { DISCOUNT_MIN_NOTE } from '../data/carpetPricing';
 import { bookingRouteState, storeBookingSelection } from '../lib/bookingHandoff';
 
@@ -48,6 +48,10 @@ function LeafletHeader({ whatsappHref }: { whatsappHref: string }) {
 }
 
 export default function LeafletPage() {
+  return <BookingProvider><LeafletOffer /></BookingProvider>;
+}
+
+function LeafletOffer() {
   const example = computeCarpetPrice({ sofa_2: 1, sofa_3: 1 }, 'normal', 1, 'LEAFLET20');
   const examplePayment = calculateDepositAndBalance(Math.round(example.finalTotal * 100));
   const navigate = useNavigate();
@@ -226,7 +230,7 @@ export default function LeafletPage() {
               style={{ color: 'rgba(255,255,255,0.65)' }}>CLEAN</div>
           </div>
           <nav className="flex gap-4 flex-wrap justify-center">
-            {[['/', 'Home'], ['/pricing', 'Pricing'], ['/commercial', 'Commercial'], ['/#contact', 'Contact']].map(([href, label]) => (
+            {[['/', 'Home'], ['/pricing', 'Pricing'], ['/commercial', 'Commercial'], ['/contact', 'Contact'], ['/about#company-details', 'Company details']].map(([href, label]) => (
               <a key={href} href={href}
                 className="text-xs transition-colors hover:text-white"
                 style={{ color: 'rgba(255,255,255,0.8)' }}>

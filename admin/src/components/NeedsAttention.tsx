@@ -1,6 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { authFetch } from '../lib/authFetch';
+import { formatServiceDate } from '../lib/format';
+
+const followUpLabels = {
+  customerRequest: 'Check customer request',
+  expiring: 'Deposit hold ends soon',
+  unsent: 'Agreement not sent',
+  checkTerms: 'Check agreement terms',
+  waiting: 'Awaiting deposit',
+  noDeposit: 'No deposit required',
+  expired: 'Hold expired',
+  pastDate: 'Date passed without confirmation',
+};
+
+const guidance = {
+  customerRequest: 'Read the customer’s request before taking action.',
+  expiring: 'Check for payment and any previous reminder.',
+  waiting: 'Check the payment record before contacting the customer.',
+  expired: 'Check availability again. The old hold has ended.',
+  noDeposit: 'Review the agreement. Do not request a deposit.',
+  checkTerms: 'Review payment terms before taking action.',
+  pastDate: 'Check what happened. Leave the outcome open if unsure.',
+  unsent: 'Check availability and agree the details.',
+};
+
+type FollowUp = {
+  id: string;
+  reference: string | null;
+  kind: keyof typeof followUpLabels;
+  deadline: string | null;
+  received: string | null;
+  serviceDate: string | null;
+  firstReplyAt?: string | null;
+};
+
+type FollowUps = { items: FollowUp[]; truncated: boolean; asOf: string };
 
 interface AttentionSummary {
   today: string;
@@ -8,11 +43,75 @@ interface AttentionSummary {
   yesterday: string;
   emailQueueEnabled: boolean;
   counts: Record<string, number | null>;
+  followUps?: FollowUps | null;
 }
 
 interface Item { key: string; label: (n: number) => string; href: string; urgent?: boolean }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const ukTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+});
+
+function when(iso: string | null) {
+  return iso && Number.isFinite(Date.parse(iso)) ? ukTime.format(new Date(iso)) : '';
+}
+
+function AgreementList({ queue, reload }: { queue: FollowUps; reload: () => void }) {
+  const { items, truncated } = queue;
+  const count = (...types: FollowUp['kind'][]) => items.filter(item => types.includes(item.kind)).length;
+  const urgent = count('expiring', 'customerRequest');
+  const parts = [
+    [count('customerRequest', 'checkTerms'), 'to check'],
+    [count('expiring'), 'expiring within 6 hours'],
+    [count('unsent'), 'unsent'],
+    [count('waiting'), 'awaiting deposit'],
+    [count('noDeposit'), 'without a deposit'],
+    [count('expired', 'pastDate'), 'expired or past date'],
+  ].filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
+  return (
+    <details className={`mb-2 rounded-lg border ${urgent ? 'border-amber-300 bg-amber-50' : 'border-silver-300'}`}>
+      <summary className="min-h-11 cursor-pointer px-3 py-2 text-sm font-semibold text-navy-950">
+        {plural(items.length, 'booking to follow up', 'bookings to follow up')}
+        <span className="mt-1 block text-xs font-normal text-navy-700">{parts.join(' · ')}</span>
+      </summary>
+      <div className="rounded-b-lg bg-white px-3 pb-2 text-sm text-navy-700">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+          <span>Checked {when(queue.asOf)} London time</span>
+          <button type="button" className="min-h-11 font-semibold text-sky-700 underline" onClick={reload}>Refresh list</button>
+        </div>
+        <p className="mb-2 font-medium text-navy-950">Check the last conversation before following up. This list sends no reminders.</p>
+        {truncated && <p role="status">Only the most recent 200 open requests were checked. <Link to="/bookings?status=new&paymentStatus=pending_payment" className="underline">See all open requests</Link></p>}
+        <ul className="divide-y divide-silver-300">
+          {items.map(item => {
+            const pending = ['expiring', 'waiting'].includes(item.kind);
+            const time = when(pending || item.kind === 'expired' ? item.deadline : item.received);
+            return (
+              <li key={item.id}>
+                <Link to={`/bookings/${item.id}`} className="block min-h-11 py-3 focus-visible:ring-2 focus-visible:ring-sky-400">
+                  <span className="flex flex-wrap items-center justify-between gap-x-3">
+                    <span className="font-semibold text-navy-950">{followUpLabels[item.kind]}</span>
+                    <span className="font-medium text-sky-700 underline">{item.reference || 'Open booking'}</span>
+                  </span>
+                  <span className="mt-1 block text-xs">
+                    {[
+                      time && `${pending ? 'Expires' : item.kind === 'expired' ? 'Expired' : 'Received'} ${time}`,
+                      item.serviceDate && `Visit requested for ${formatServiceDate(item.serviceDate)}`,
+                      item.firstReplyAt && `First reply ${when(item.firstReplyAt)}`,
+                    ].filter(Boolean).join(' · ')}
+                  </span>
+                  <span className="mt-1 block text-sm">{guidance[item.kind]}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="py-1 text-xs">Past requests are shown for 30 days. Check availability and payment before offering a new time.</p>
+      </div>
+    </details>
+  );
+}
 
 // The owner's next jobs, most time-sensitive first. Each line is a link to
 // the place where it is dealt with. Nothing here changes any record.
@@ -58,15 +157,22 @@ export default function NeedsAttention() {
     { key: 'invoicesNotEmailed', label: (n) => `${plural(n, 'invoice', 'invoices')} issued but not emailed`, href: '/invoices?delivery=unsent' },
     { key: 'invoicesOverdue', label: (n) => `${plural(n, 'invoice is', 'invoices are')} overdue`, href: '/invoices?overdue=1', urgent: true },
   ];
-  const active = items.filter((item) => (summary.counts[item.key] ?? 0) > 0);
-  const unavailable = items.filter((item) => summary.counts[item.key] === null && (item.key !== 'emailsNeedingAttention' || summary.emailQueueEnabled));
+  // Keep the original links when an older API is still serving the dashboard.
+  const visible = items.filter(item => summary.followUps === undefined || !['requestsToReview', 'depositsAwaited'].includes(item.key));
+  const active = visible.filter((item) => (summary.counts[item.key] ?? 0) > 0);
+  const unavailable = visible.filter((item) => summary.counts[item.key] === null && (item.key !== 'emailsNeedingAttention' || summary.emailQueueEnabled));
+  const hasFollowUps = summary.followUps && (summary.followUps.items.length > 0 || summary.followUps.truncated);
   const scheduled = summary.counts.emailsScheduled ?? 0;
   const unpaid = summary.counts.invoicesUnpaid;
 
   return (
     <section className="mb-6 rounded-xl border border-silver-300 bg-white p-4" aria-labelledby="needs-attention-heading">
       <h2 id="needs-attention-heading" className="mb-2 text-xs font-semibold uppercase tracking-wide text-navy-500">Needs attention</h2>
-      {active.length === 0 && unavailable.length === 0 && <p className="text-sm text-navy-700">Nothing is waiting for you right now.</p>}
+      {summary.followUps === null ? (
+        <p role="status" className="mb-2 text-sm text-navy-700">Booking follow-ups could not be checked. <button type="button" onClick={load} className="min-h-11 text-sky-700 underline">Retry follow-ups</button></p>
+      ) : hasFollowUps && summary.followUps ? (
+        <AgreementList queue={summary.followUps} reload={load} />
+      ) : active.length === 0 && unavailable.length === 0 && <p className="text-sm text-navy-700">Nothing is waiting for you right now.</p>}
       {active.length > 0 && (
         <ul className="space-y-2">
           {active.map((item) => (

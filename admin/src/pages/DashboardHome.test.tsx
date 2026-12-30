@@ -62,12 +62,15 @@ describe('DashboardHome', () => {
   });
 
   it('shows honest empty states for every section when there is no data', async () => {
-    authFetchMock.mockResolvedValue(emptySummary);
+    authFetchMock.mockImplementation(async (path: string) => path.endsWith('view=weekly')
+      ? { weeks: [{ weekStart: '2026-11-16', saved: 0, offered: 0, accepted: 0, paid: 0, replied: 0, confirmed: 0, lost: 0, unknown: 0 }] }
+      : emptySummary);
     renderDashboard();
 
     expect(await screen.findByText('No bookings today.')).toBeInTheDocument();
     expect(screen.getByText('No upcoming bookings scheduled.')).toBeInTheDocument();
     expect(screen.getByText('No bookings yet.')).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: 'Week starting' })).toBeInTheDocument();
   });
 
   it('shows "No data yet" for outstanding balances rather than a misleading zero', async () => {

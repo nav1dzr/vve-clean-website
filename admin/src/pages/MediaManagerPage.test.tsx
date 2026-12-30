@@ -42,6 +42,20 @@ function renderLibrary() {
   return view;
 }
 describe("media manager recovery", () => {
+  it("requires a clean caption and description before saving a published item", async () => {
+    mocks.fetch.mockResolvedValue({ ...library, assets: [{ ...readyAsset, websiteVisible: true, title: "Carpet", altText: "Clean carpet" }] });
+    renderLibrary();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit caption & details" }));
+    const save = screen.getByRole("button", { name: "Save details" });
+    for (const field of [/Title shown on the website/, /Photo or video description/]) {
+      const input = screen.getByLabelText(field);
+      fireEvent.change(input, { target: { value: "12 Example Street" } });
+      expect(screen.getByRole("alert")).toHaveTextContent("contact details");
+      expect(save).toBeDisabled();
+      fireEvent.change(input, { target: { value: "Clean carpet" } });
+      expect(save).toBeEnabled();
+    }
+  });
   it("replaces stale caption feedback with specific archive and restore confirmations", async () => {
     let status: MediaAsset["status"] = "ready";
     mocks.fetch.mockImplementation(async (_url, init) => {
@@ -411,6 +425,16 @@ describe("media manager guidance and caption suggestions", () => {
     expect(steps.getAllByRole("listitem")).toHaveLength(3);
     openMediaTool("Shared gallery positions");
     expect(screen.getByRole("heading", { name: "Choose a shared position" })).toBeInTheDocument();
+    expect(mocks.fetch.mock.calls.every(([, init]) => !init)).toBe(true);
+  });
+
+  it("uses only a manually chosen subject, with no API request or edit until accepted", async () => {
+    const editor = await openCaptionEditor();
+    fireEvent.change(editor.getByLabelText(/What’s visible/), { target: { value: "Stair carpet" } });
+    expect(editor.getByText("Stair carpet before cleaning.")).toBeVisible();
+    expect(editor.getByLabelText("Title shown on the website")).toHaveValue("");
+    fireEvent.click(editor.getByRole("button", { name: "Use this wording" }));
+    expect(editor.getByLabelText("Title shown on the website")).toHaveValue("Stair carpet before cleaning");
     expect(mocks.fetch.mock.calls.every(([, init]) => !init)).toBe(true);
   });
 

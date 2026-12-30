@@ -8,6 +8,31 @@
 
 .wb .wbo-h1 { font: 800 clamp(46px, 12.4vw, 96px)/.9 var(--wb-disp); text-transform: uppercase; letter-spacing: -.005em; text-wrap: balance; margin: 0; color: var(--wb-ink); }
 .wb .wbo-kick { display: block; font: 700 15px/1.2 var(--wb-sans); letter-spacing: .1em; text-transform: uppercase; margin: 0 0 12px; }
+.wbo-proof { margin-top: 15px; color: var(--wb-ink); }
+.wbo-proof__checks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; font: 600 14px/1.35 var(--wb-sans); }
+.wbo-proof__checks svg { color: var(--wb-carpet); }
+.wbo-proof__checks span + span { padding-left: 9px; border-left: 1px solid #a3b5c6; }
+.wb .wbo-proof .wb-rating { color: inherit; font-size: 15px; text-underline-offset: 3px; }
+.wb .wbo-proof .wb-rating__count { text-decoration: underline; }
+.wbo-compare { margin-top: 18px; }
+.wb .wbo-compare h2 { font: 600 15px/1.4 var(--wb-sans); margin: 0; }
+.wbo-compare dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 10px; }
+.wbo-compare dl div { background: white; padding: 9px 12px; border-radius: 7px; }
+.wbo-compare dl div:last-child { background: var(--wb-carpet); color: white; }
+.wbo-compare dt { font: 600 14px/1.4 var(--wb-sans); }
+.wbo-compare dd { margin: 3px 0 0; font: 700 clamp(21px,5vw,29px)/1 var(--wb-disp); }
+.wb .wbo-compare p { font-size: 15px; line-height: 1.43; margin: 0; max-width: 46ch; }
+@media (max-width: 430px) {
+  .wbo-proof__checks { display: grid; grid-template-columns: 19px auto; gap: 0 7px; }
+  .wbo-proof__checks svg { grid-row: span 2; align-self: start; }
+  .wbo-proof__checks span + span { padding: 0; border-left: none; }
+}
+@media (min-width: 1001px) {
+  .wbo-sofa__head .wbo-proof { background: #101f33ed; color: white; width: fit-content; border-radius: 8px; padding: 12px 17px 2px; }
+  .wbo-sofa__head .wbo-proof svg { color: var(--wb-gold); }
+  .wb .wbo-eot__in .wbo-eot__head { padding-block: 30px 12px; }
+  .wb .wbo-eot__in .wbo-h1 { font-size: clamp(46px,4.85vw,75px); }
+}
 .wb .wbo-price { font: 700 24px/1.1 var(--wb-disp); text-transform: uppercase; letter-spacing: .02em; color: var(--wb-gold); margin: 0 0 10px; font-variant-numeric: tabular-nums; }
 .wb .wbo-fine { font-size: 15.5px; line-height: 1.45; margin: 10px 0 0; }
 .wb .wbo-sheet__h { font: 700 21px/1 var(--wb-disp); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 10px; }

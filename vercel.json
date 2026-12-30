@@ -4,6 +4,11 @@
   "trailingSlash": false,
   "redirects": [
     {
+      "source": "/book",
+      "destination": "/booking",
+      "permanent": true
+    },
+    {
       "source": "/booking.html",
       "destination": "/booking",
       "permanent": true

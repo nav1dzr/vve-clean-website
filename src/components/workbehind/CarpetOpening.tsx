@@ -1,7 +1,7 @@
 import { WbLink } from './WbChrome';
 import { HIGH_PRIORITY, useCarpetHeroPhoto } from './wbMedia';
 import { CARPET_OPENING_PHOTO } from '../../data/workBehindPhotos';
-import GoogleBadge from '../GoogleBadge';
+import ServiceProof from './ServiceProof';
 import { CARPET_ITEM_PRICES_P, CARPET_MIN_BOOKING_P, STAIRS_FIRST_P, penceToDisplay as gbp } from '../../data/pricing';
 import '../../styles/wb-openings.css';
 
@@ -27,8 +27,9 @@ export function CarpetOpening() {
     <section className="wbo-carpet" aria-labelledby="wbo-carpet-title">
       <div className="wbo-carpet__in">
         <div className="wbo-carpet__head">
-          <h1 id="wbo-carpet-title" className="wbo-h1"><span className="wbo-kick">Carpet cleaning London</span> Watch the colour come back.</h1>
-          <p className="wbo-price wbo-carpet__first wbo-narrow">Bedroom {gbp(CARPET_ITEM_PRICES_P.bedroom)} · Minimum visit {MINIMUM}</p>
+          <h1 id="wbo-carpet-title" className="wbo-h1"><span className="wbo-kick">Room by room</span>Carpet cleaning in London</h1>
+          <p className="wbo-price wbo-carpet__first">Bedroom {gbp(CARPET_ITEM_PRICES_P.bedroom)} · Minimum visit {MINIMUM}</p>
+          <ServiceProof />
         </div>
 
         <figure className="wbo-carpet__ph">
@@ -45,7 +46,7 @@ export function CarpetOpening() {
             </tbody>
           </table>
           <p className="wbo-fine">One bedroom on its own costs the {MINIMUM} minimum. Carpets, sofas and mattresses all count towards it. Every price is in the calculator.</p>
-          <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink><GoogleBadge variant="inline" /></div>
+          <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink></div>
         </div>
       </div>
     </section>

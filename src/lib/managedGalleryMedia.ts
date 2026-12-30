@@ -6,6 +6,7 @@ import {
   mediaImageUrl,
 } from "./responsiveMediaImage";
 import { mediaSupabase } from "./mediaSupabase";
+import { comparisonCaption, isPublicMediaText } from "../../admin/shared/publicMediaText.js";
 
 export type PublishedReference = {
   reference_key: string;
@@ -84,12 +85,16 @@ export function referenceToItem(
   rows: PublishedReference[],
 ): GalleryItem | null {
   const first = rows[0];
-  if (!first) return null;
-  const label = first.title || first.component_label || first.slot_code;
+  // Validate the entire assignment, including the title that won't be used
+  // as a comparison caption. Older RPCs can still return unsafe records.
+  if (!first || !rows.every(row =>
+    [row.title, row.alt_text, row.component_label, row.page_label].every(isPublicMediaText)
+  )) return null;
   if (first.slot_kind === "before_after") {
     const before = rows.find((row) => row.media_role === "before");
     const after = rows.find((row) => row.media_role === "after");
-    if (!before?.delivery_url || !after?.delivery_url) return null;
+    if (rows.length !== 2 || !before?.delivery_url || !after?.delivery_url) return null;
+    const label = comparisonCaption(before, after);
     return {
       type: "before-after",
       id: `managed-${first.reference_key}`,
@@ -100,7 +105,9 @@ export function referenceToItem(
       afterAlt: after.alt_text || `${label} after cleaning`,
     };
   }
-  const row = rows.find((entry) => entry.media_role === "primary") || first;
+  if (rows.length !== 1 || first.media_role !== "primary") return null;
+  const row = first;
+  const label = row.title || row.component_label || row.slot_code;
   if (row.media_type === "image" && row.delivery_url)
     return {
       type: "photo",

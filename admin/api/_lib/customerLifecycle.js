@@ -2,26 +2,17 @@
 // "lifecycle module + thin route adapter" split as invoiceLifecycle.js/
 // receiptLifecycle.js.
 //
-// Booking history matching: `bookings` is intentionally NOT given a
-// customer_id foreign key by this feature (see the migration file's
-// header) — booking/invoice/receipt "customer history" is derived at
-// query time instead. Bookings are matched to a customer by normalised
-// email or normalised phone (the only identifiers a booking and a customer
-// record can reliably share); invoices/receipts are matched by the
-// `billing_customer_id`/`service_customer_id` FK added in this feature,
-// which is exact. Email matches case-insensitively and phone matches
-// across the common 0/+44/44 stored-format variants (see
-// phoneMatchCandidates()); a booking made under a genuinely different
-// email, or a phone stored with internal spaces/dashes, still will not
-// automatically appear in their history — a known, documented v1
-// limitation (see admin/INVOICES_USER_GUIDE.md), not a bug.
-//
+// Manual bookings preserve the selected customer in quote_config. Unlinked
+// bookings can be suggested by contact details. Balances use only the
+// billing/service customer foreign keys, never a contact match.
+
 // Duplicate detection is warn-only, everywhere, by design (the original
 // feature spec is explicit: never auto-merge, never merge on name alone).
 
 import { createHash } from 'node:crypto';
+import { isStaffBooking } from './staffBooking.js';
 import { isValidEmail, isValidUuid } from './normalise.js';
-import { CARD_SELECT as BOOKING_CARD_SELECT, toCard as toBookingCard } from './bookingFields.js';
+import { applyJourneyReadState, CARD_SELECT as BOOKING_CARD_SELECT, toCard as toBookingCard } from './bookingFields.js';
 import {
   CUSTOMER_TYPE_VALUES, CUSTOMER_SOURCE_VALUES, CUSTOMER_CONTACT_METHOD_VALUES,
   toDuplicateWarningCustomer,
@@ -75,7 +66,7 @@ export function normalisePhoneForDedup(phone) {
 // PostgREST has no normalised column to match against for that case; a
 // genuinely different-looking number is not reconciled either, same
 // documented limitation as normalisePhoneForDedup.
-function phoneMatchCandidates(phone) {
+export function phoneMatchCandidates(phone) {
   const digits = normalisePhoneForDedup(phone);
   if (!digits) return [];
   const national = digits.length > 10 ? digits.slice(-10) : digits;
@@ -257,23 +248,33 @@ export async function getCustomerDetail(supabase, customerId) {
   const normalisedPhone = normalisePhoneForDedup(customer.phone);
 
   let bookings = [];
-  if (customer.email || customer.phone) {
-    let query = supabase.from('bookings').select(`${BOOKING_CARD_SELECT}, email`);
-    const filters = [];
-    // Match a literal address: SQL LIKE treats '_' and '%' as wildcards.
-    // Quote the PostgREST value as well so punctuation cannot become another filter.
-    if (normalisedEmail) filters.push(`email.ilike.${JSON.stringify(normalisedEmail.replace(/[\\%_]/g, '\\$&'))}`);
-    for (const candidate of phoneMatchCandidates(customer.phone)) filters.push(`phone.eq.${candidate}`);
-    if (filters.length) query = query.or(filters.join(','));
-    const { data, error } = await query.order('created_at', { ascending: false });
+  const filters = [];
+  if (isValidUuid(customerId)) filters.push(`quote_config->>manualCustomerId.eq.${customerId}`);
+  // Match a literal address: SQL LIKE treats '_' and '%' as wildcards.
+  // Quote the PostgREST value as well so punctuation cannot become another filter.
+  if (normalisedEmail) filters.push(`email.ilike.${JSON.stringify(normalisedEmail.replace(/[\\%_]/g, '\\$&'))}`);
+  for (const candidate of phoneMatchCandidates(customer.phone)) filters.push(`phone.eq.${candidate}`);
+  if (filters.length) {
+    const { data, error } = await supabase.from('bookings')
+      .select(`${BOOKING_CARD_SELECT}, email, first_source, request_key, owner:quote_config->>manualCustomerId, enquiry:quote_config->>sourceEnquiryId`)
+      .or(filters.join(',')).order('created_at', { ascending: false });
     if (error) return { ok: false, error: 'Could not load customer booking history. Please try again.', status: 503 };
-    // Identity is still inferred, never a persistent customer link. Check literal
-    // contact equality after the query, including unusual valid email punctuation.
+
     const phones = phoneMatchCandidates(customer.phone).map(normalisePhoneForDedup);
-    bookings = (data || []).filter((row) =>
-      (normalisedEmail && normaliseEmailForDedup(row.email) === normalisedEmail)
-      || (phones.length && phones.includes(normalisePhoneForDedup(row.phone))),
-    ).map(toBookingCard);
+    const cards = [];
+    for (const row of data || []) {
+      // Ignore customer-supplied configuration on website bookings. A manual
+      // assignment takes priority over changed or shared contact details.
+      const owner = isStaffBooking(row) ? row.owner : null;
+      const contact = (normalisedEmail && normaliseEmailForDedup(row.email) === normalisedEmail)
+        || phones.includes(normalisePhoneForDedup(row.phone));
+      if (owner ? owner !== customerId : !contact) continue;
+      cards.push({ ...toBookingCard(row), match: owner ? 'saved' : 'contact',
+        ...(owner && isValidUuid(row.enquiry) ? { enquiryId: row.enquiry } : {}) });
+    }
+    for (let i = 0; i < cards.length; i += 50) {
+      bookings.push(...await applyJourneyReadState(supabase, cards.slice(i, i + 50), { flagUnavailable: true }));
+    }
   }
 
   const { data: invoiceRows, error: invoicesError } = await supabase
@@ -453,15 +454,16 @@ export async function createManualBooking(supabase, customerId, input, adminId, 
     ...(arrivalWindow ? { preferred_time: arrivalWindow } : {}),
     // Keep the owner's explicit per-booking choice across refreshes. This is
     // a draft preference, not payment received or an automatic confirmation.
-    ...(input.paymentPlan || requestId || input.source ? { quote_config: {
+    quote_config: {
+      manualCustomerId: customerId,
       ...(input.source ? { manualBookingSource: input.source } : {}),
       ...(enquiryContext ? {
         sourceEnquiryId: enquiryContext.id,
         bookingContactRoles: enquiryContext.contactRoles,
       } : {}),
       ...(input.paymentPlan ? { manualPaymentPlan: input.paymentPlan } : {}),
-      ...(requestId ? { manualCustomerId: customerId, manualAdminId: adminId, manualRequestFingerprint: fingerprint } : {}),
-    } } : {}),
+      ...(requestId ? { manualAdminId: adminId, manualRequestFingerprint: fingerprint } : {}),
+    },
     total_price: typeof input.totalPrice === 'number' ? input.totalPrice : null,
     deposit_amount: 0,
     notes: input.notes || null,

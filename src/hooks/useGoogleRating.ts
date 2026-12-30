@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { VERIFIED_GOOGLE_RATING, type VerifiedGoogleRating } from '../data/googleRating';
+import { VERIFIED_GOOGLE_RATING } from '../data/googleRating';
+import { parseGoogleRating, type GoogleRating as Rating } from '../lib/googleRatingDisplay';
 import { isPrivatePage } from '../lib/privatePage';
 
-type Rating = VerifiedGoogleRating & { live?: boolean };
 const RETRY_DELAY_MS = 30_000;
 const MAX_ATTEMPTS = 2;
 let cached: Rating | null = VERIFIED_GOOGLE_RATING;
@@ -29,16 +29,23 @@ function scheduleRefresh() {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6000);
     try {
-      const response = await fetch('/api/google-rating', { credentials: 'omit', signal: controller.signal });
+      const response = await fetch('/api/google-rating', {
+        credentials: 'omit', cache: 'no-store', signal: controller.signal,
+      });
+      // Never repeat requests that the provider will reject for quota or configuration.
+      if (response.status === 429 || response.status === 403) { finished = true; return; }
       if (!response.ok) throw new Error('Rating unavailable');
-      const { rating: next } = await response.json();
+      const { rating } = await response.json();
       // Null means the integration is disabled, not a transient network fault.
-      if (next === null) { finished = true; return; }
-      if (!next || typeof next.value !== 'number' || !Number.isFinite(next.value) || next.value < 1 || next.value > 5
-        || !Number.isInteger(next.count) || next.count < 1 || typeof next.verifiedOn !== 'string'
-        || !Number.isFinite(Date.parse(next.verifiedOn)) || Date.parse(next.verifiedOn) > Date.now() + 60_000) {
-        throw new Error('Invalid rating');
-      }
+      if (rating === null) { finished = true; return; }
+      const next = parseGoogleRating(rating);
+      if (!next) throw new Error('Invalid rating');
+      // The endpoint always timestamps a new lookup. Use the server clock if
+      // available so an incorrect device clock does not hide a valid update.
+      const serverTime = Date.parse(response.headers?.get('date') ?? '');
+      const checkedAt = Date.parse(next.verifiedOn);
+      const age = (Number.isFinite(serverTime) ? serverTime : Date.now()) - checkedAt;
+      if (age < -60_000 || age > 5 * 60_000) throw new Error('Unexpected rating date');
       // The in-memory result is a dated snapshot. Do not keep labelling it live
       // after navigation or a long-running browser visit.
       cached = { value: next.value, count: next.count, verifiedOn: next.verifiedOn, live: false };

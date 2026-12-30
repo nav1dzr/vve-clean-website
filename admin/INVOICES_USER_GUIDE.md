@@ -242,33 +242,25 @@ feature in this version.
 
 ### Customer detail
 
-Opening a customer shows their contact details, an **outstanding balance**
-and **total paid** (calculated from their issued, non-void invoices only),
-their notes, and three history lists:
+Open a customer to see their contact details, balances and recent activity. Filter the activity list to find a quotation, enquiry, booking, email, completion report, invoice, receipt or customer edit. Some sections show the most recent 30 records. Open the relevant list for older records.
 
-- **Bookings** — matched by their email or phone against the bookings
-  table. If a booking was made under a different email/phone than what's
-  saved on the customer record, it won't show here automatically; there's
-  no way to link them retroactively in this version beyond keeping the
-  customer's contact details in sync.
-- **Invoices** and **Receipts** — matched exactly, via the invoice's
-  billing or service contact link, so these are always accurate regardless
-  of what contact details are currently saved.
+Manual bookings keep their saved customer link when contact details change. **Contact match only** means an email or phone matches. Verify the record before using it, especially for shared numbers. Search bookings separately if the customer has changed details.
 
-Four quick actions sit at the top: **Call** and **WhatsApp** (only enabled
-if a phone number is on file), **Email** (only enabled if an email is on
-file), **Create booking**, and **Create invoice**.
+Balances use issued invoices linked to this billing or service contact. Drafts, voids and replaced invoices are excluded. A link to an invoice from a quotation does not add that invoice to a customer's balance.
 
 ### Creating a manual booking from a customer
 
-Select **Create booking** on a customer's page. This is for work arranged
-by phone/WhatsApp/email that never went through the public quote and
-checkout flow — fill in the service, date, and price, and it creates a
-booking record you can manage from **Bookings** exactly like any other.
-**This never charges a card and never touches Stripe** — it's a plain
-record, with no online deposit taken (so it won't show a £30 deposit
-that was never actually paid). It's clearly tagged with source
-"admin_manual" so it's never confused with a real Stripe-paid booking.
+Choose **Create booking**, select the source and enter the service. Choose **£30 deposit** or **No deposit** for each job, including phone and Checkatrade bookings. You can add the date, arrival window and price later. Saving a draft sends nothing. Agree the details with the customer before asking for a deposit or confirming a no-deposit job.
+
+### Preparing a quotation
+
+Open **Quotations** for a new draft or start from a booking or enquiry. Check the proposed work and add your own prices. Enter any line discount in pounds. If another company pays, expand **Different billing details**. The quote email goes to the quotation contact. The accounts email is for the invoice draft.
+
+Save the draft, prepare the PDF and check the totals, scope, exclusions and expiry. Issue the version when ready. Sending is a separate confirmation. Create a revised draft to change an issued version. Record acceptance only after the customer agrees and choose their option. Where enabled, **Open invoice draft** lets you review the selected prices, discount, payment terms and verified deposit before saving. Reopening the same accepted quote returns the existing draft. Acceptance alone never issues an invoice or confirms a booking.
+
+### Asking for feedback
+
+After the job, choose **Prepare review email**. Check any earlier request and the recipient before using the template. The warning covers earlier attempts with the Google review link in this customer's CRM email history. Check other inboxes separately. Sending always requires a manual step.
 
 ### Creating an invoice from a customer
 

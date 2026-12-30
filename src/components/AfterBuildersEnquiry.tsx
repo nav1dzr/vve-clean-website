@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, MessageCircle } from 'lucide-react';
 import { buildersWhatsAppLink } from '../data/afterBuildersContent';
 import { CONDITIONAL_DEPOSIT_NOTE } from '../data/businessPolicy';
-import { getAttribution } from '../lib/attribution';
+import { getBookingAttribution } from '../lib/attribution';
 import { ENQUIRY_DATE_ERROR, isValidOptionalVisitDate, todayLondonIsoDate } from '../../shared/bookingRequestValidation.js';
 import { useScheduleClock } from '../hooks/useScheduleClock';
 import { trackContactFormSubmitted } from '../lib/analytics';
@@ -15,6 +15,8 @@ import {
   type AfterBuildersEnquiryState, type ExtraService,
 } from '../lib/afterBuildersEnquiry';
 import '../pages/after-builders-enquiry.css';
+
+type EditTarget = ReturnType<typeof afterBuildersEnquirySections>[number]['editTarget'];
 
 const STEPS = ['Project', 'Cleaning', 'Visit', 'Review'];
 const COUNTS = ['', '0', '1', '2', '3', '4', '5', '6+'];
@@ -30,6 +32,7 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
   const scheduleClock = useScheduleClock();
   const [restored, setRestored] = useState(false);
   const [step, setStep] = useState(0);
+  const [editingReview, setEditingReview] = useState<EditTarget | null>(null);
   const [furthestStep, setFurthestStep] = useState(0);
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [phone, setPhone] = useState('');
   const [honeypot, setHoneypot] = useState('');
@@ -40,6 +43,10 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
   const photoHref = buildersWhatsAppLink(afterBuildersPhotoMessage(state, submitted));
   useEffect(() => { onPhotoLinkChange?.(photoHref); }, [photoHref, onPhotoLinkChange]);
   const heading = useRef<HTMLHeadingElement>(null);
+  const propertyDetails = useRef<HTMLDetailsElement>(null);
+  const instructions = useRef<HTMLTextAreaElement>(null);
+  const extras = useRef<HTMLLegendElement>(null);
+  const assessment = useRef<HTMLLegendElement>(null);
   const errorPanel = useRef<HTMLDivElement>(null);
   const successPanel = useRef<HTMLDivElement>(null);
   const previousStep = useRef(0);
@@ -50,8 +57,18 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
   useEffect(() => { setState(readAfterBuildersDraft()); setRestored(true); }, []);
   useEffect(() => { if (restored && !submitted) saveAfterBuildersDraft(state); }, [state, restored, submitted]);
   useEffect(() => {
-    if (previousStep.current !== step) { heading.current?.focus(); previousStep.current = step; }
-  }, [step]);
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    if (step === 0 && propertyDetails.current && (state.floorArea || state.workDetails || editingReview === 'notes')) {
+      propertyDetails.current.open = true;
+    }
+    // Several review cards share a step. Land on the question the customer chose.
+    const target = editingReview === 'notes' ? instructions.current
+      : editingReview === 'extras' ? extras.current
+      : editingReview === 'assessment' ? assessment.current
+      : null;
+    (target ?? heading.current)?.focus();
+  }, [step, editingReview, state.floorArea, state.workDetails]);
   useEffect(() => { if (error) errorPanel.current?.focus(); }, [error]);
   useEffect(() => { if (submitted) successPanel.current?.focus(); }, [submitted]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; activeRequest.current?.abort(); }; }, []);
@@ -65,6 +82,7 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
   });
   const validateThrough = (next: number) => {
     const invalid = (index: number, field: string, message: string) => {
+      if (field === 'floorArea' && propertyDetails.current) propertyDetails.current.open = true;
       setStep(index); setInvalidField(field); setError(message); return false;
     };
     if (next > 0) {
@@ -84,14 +102,15 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
     if (next > 2 && !isValidOptionalVisitDate(state.preferredDate)) return invalid(2, 'preferredDate', ENQUIRY_DATE_ERROR);
     return true;
   };
-  const goTo = (next: number) => {
+  const goTo = (next: number, editing: EditTarget | null = null) => {
     if (next > step && !validateThrough(next)) return;
+    setEditingReview(editing);
     setError(''); setInvalidField(''); setStep(next); setFurthestStep(current => Math.max(current, next));
   };
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (inFlight.current || honeypot) return;
-    if (step < 3) { goTo(step + 1); return; }
+    if (step < 3) { goTo(editingReview ? 3 : step + 1); return; }
     if (!validateThrough(3)) return;
     if (name.trim().length < 2) { setInvalidField('name'); setError('Please enter your name (at least two characters).'); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setInvalidField('email'); setError('Please enter a valid email address so we can reply.'); return; }
@@ -105,13 +124,15 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
       // Consent may change between attempts. Keep the retry identity tied to
       // the enquiry itself, then read current consent immediately before sending.
       const requestKey = await submissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE, content);
-      const payload = { ...content, preferredDate: state.preferredDate, attribution: getAttribution() };
+      const payload = { ...content, preferredDate: state.preferredDate, attribution: getBookingAttribution('enquiry') };
       const response = await fetch('/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, requestKey }), signal: controller.signal });
       const result = await response.json().catch(() => ({}));
       if (response.ok && result.ok === true) {
         clearSubmissionIdentity(AFTER_BUILDERS_SUBMISSION_SCOPE); clearAfterBuildersDraft();
         if (mounted.current) { setSubmitted(true); setName(''); setEmail(''); setPhone(''); }
-        trackContactFormSubmitted(result.enquiryId);
+        if (result.replayed === false && typeof result.enquiryId === 'string') {
+          trackContactFormSubmitted(result.enquiryId);
+        }
       } else if (mounted.current && response.status === 400 && result.error === ENQUIRY_DATE_ERROR) {
         setStep(2); setInvalidField('preferredDate'); setError(ENQUIRY_DATE_ERROR);
       } else if (mounted.current) setError(response.status === 403 && result.error === 'This preview is read-only until approved isolated test resources are connected.'
@@ -143,12 +164,12 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
             <ChoiceSelect label="Bedrooms to clean" value={state.bedrooms} options={Object.fromEntries(COUNTS.map(n => [n, n || 'Not sure yet']))} onChange={value => change('bedrooms', value)} />
             <ChoiceSelect label="Bathrooms to clean" value={state.bathrooms} options={Object.fromEntries(COUNTS.map(n => [n, n || 'Not sure yet']))} onChange={value => change('bathrooms', value)} />
           </div>
-          <details data-disclosure="project-details"><summary>More about the property (optional)</summary><label className="builders-enquiry-field">Approximate floor area (m²)<input type="text" inputMode="decimal" value={state.floorArea} aria-invalid={invalidField === 'floorArea'} aria-describedby={invalidField === 'floorArea' ? 'builders-enquiry-error' : undefined} onChange={event => change('floorArea', event.target.value)} /><small>Leave blank if you do not know.</small></label><label className="builders-enquiry-field">Rooms or work to tell us about<textarea value={state.workDetails} maxLength={600} onChange={event => change('workDetails', event.target.value)} placeholder="For example, a kitchen refit with dust in the hall." /></label></details>
+          <details ref={propertyDetails} data-disclosure="project-details"><summary>More about the property (optional)</summary><label className="builders-enquiry-field">Approximate floor area (m²)<input type="text" inputMode="decimal" value={state.floorArea} aria-invalid={invalidField === 'floorArea'} aria-describedby={invalidField === 'floorArea' ? 'builders-enquiry-error' : undefined} onChange={event => change('floorArea', event.target.value)} /><small>Leave blank if you do not know.</small></label><label className="builders-enquiry-field">Rooms or work to tell us about<textarea ref={instructions} value={state.workDetails} maxLength={600} onChange={event => change('workDetails', event.target.value)} placeholder="For example, a kitchen refit with dust in the hall." /></label></details>
         </>}
         {step === 1 && <>
           <div className="builders-enquiry-note"><h4>Your core cleaning list</h4><ul>{CORE_CLEANING.map(line => <li key={line}>{line}</li>)}</ul><p>We’ll confirm the rooms and tasks in your written quote. This is not an unlimited or fixed-price package.</p></div>
-          <fieldset><legend>Optional services — choose only what you need</legend><div className="builders-enquiry-grid">{(Object.keys(EXTRA_SERVICES) as ExtraService[]).map(key => <div key={key} className="builders-enquiry-extra"><label className="builders-enquiry-choice"><input type="checkbox" checked={state.extras.includes(key)} onChange={() => toggleExtra(key)} />{EXTRA_SERVICES[key].label}</label>{state.extras.includes(key) && EXTRA_SERVICES[key].unit && <label className="builders-enquiry-field">{EXTRA_SERVICES[key].label}: quantity (optional)<input inputMode={key === 'pressure_washing' ? 'decimal' : 'numeric'} type="text" value={state.quantities[key] || ''} aria-invalid={invalidField === key} aria-describedby={invalidField === key ? 'builders-enquiry-error' : undefined} onChange={event => change('quantities', { ...state.quantities, [key]: event.target.value })} /><small>{EXTRA_SERVICES[key].unit}. Leave blank for advice. {key === 'windows' ? 'Tell us an approximate window count; we’ll confirm size, reach and work from photos.' : 'The work and price will be agreed separately.'}</small></label>}</div>)}</div></fieldset>
-          <fieldset><legend>Anything that needs assessment? (optional)</legend><div className="builders-enquiry-grid">{Object.entries(ASSESSMENT_ITEMS).map(([key, label]) => <label className="builders-enquiry-choice" key={key}><input type="checkbox" checked={state.assessment.includes(key as keyof typeof ASSESSMENT_ITEMS)} onChange={() => change('assessment', state.assessment.includes(key as keyof typeof ASSESSMENT_ITEMS) ? state.assessment.filter(item => item !== key) : [...state.assessment, key as keyof typeof ASSESSMENT_ITEMS])} />{label}</label>)}</div></fieldset>
+          <fieldset><legend ref={extras} tabIndex={-1}>Optional services — choose only what you need</legend><div className="builders-enquiry-grid">{(Object.keys(EXTRA_SERVICES) as ExtraService[]).map(key => <div key={key} className="builders-enquiry-extra"><label className="builders-enquiry-choice"><input type="checkbox" checked={state.extras.includes(key)} onChange={() => toggleExtra(key)} />{EXTRA_SERVICES[key].label}</label>{state.extras.includes(key) && EXTRA_SERVICES[key].unit && <label className="builders-enquiry-field">{EXTRA_SERVICES[key].label}: quantity (optional)<input inputMode={key === 'pressure_washing' ? 'decimal' : 'numeric'} type="text" value={state.quantities[key] || ''} aria-invalid={invalidField === key} aria-describedby={invalidField === key ? 'builders-enquiry-error' : undefined} onChange={event => change('quantities', { ...state.quantities, [key]: event.target.value })} /><small>{EXTRA_SERVICES[key].unit}. Leave blank for advice. {key === 'windows' ? 'Tell us an approximate window count; we’ll confirm size, reach and work from photos.' : 'The work and price will be agreed separately.'}</small></label>}</div>)}</div></fieldset>
+          <fieldset><legend ref={assessment} tabIndex={-1}>Anything that needs assessment? (optional)</legend><div className="builders-enquiry-grid">{Object.entries(ASSESSMENT_ITEMS).map(([key, label]) => <label className="builders-enquiry-choice" key={key}><input type="checkbox" checked={state.assessment.includes(key as keyof typeof ASSESSMENT_ITEMS)} onChange={() => change('assessment', state.assessment.includes(key as keyof typeof ASSESSMENT_ITEMS) ? state.assessment.filter(item => item !== key) : [...state.assessment, key as keyof typeof ASSESSMENT_ITEMS])} />{label}</label>)}</div></fieldset>
           <p className="builders-enquiry-privacy">Paint, plaster and adhesive removal depends on the surface. Building waste clearance and repairs are not included.</p>
         </>}
         {step === 2 && <>
@@ -157,7 +178,21 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
           <div className="builders-enquiry-note"><h4>Photos can come later</h4><p>A view of each affected room and close-ups of residue will help. Please leave people and personal documents out. Photos are not uploaded by this form.</p>{whatsapp}<p className="builders-enquiry-privacy">Opening WhatsApp does not submit this enquiry. Return here when you are ready to send it.</p></div>
         </>}
         {step === 3 && <>
-          <div className="builders-enquiry-review">{afterBuildersEnquirySections(state).map((section, index) => <article key={section.title}><h4>{section.title}</h4><ul>{section.lines.map(line => <li key={line}>{line}</li>)}</ul><button type="button" onClick={() => goTo(index === 0 ? 0 : index === 4 ? 2 : 1)} aria-label={`Edit ${section.title.toLowerCase()}`}>Edit</button></article>)}</div>
+          <div className="builders-enquiry-review">
+            {afterBuildersEnquirySections(state).map(section => (
+              <article key={section.editTarget}>
+                <h4>{section.title}</h4>
+                <ul>{section.lines.map(line => <li key={line}>{line}</li>)}</ul>
+                <button
+                  type="button"
+                  onClick={() => goTo(section.editStep, section.editTarget)}
+                  aria-label={section.editTarget === 'notes' ? undefined : `Edit ${section.title.toLowerCase()}`}
+                >
+                  {section.editTarget === 'notes' ? 'Edit project notes' : 'Edit'}
+                </button>
+              </article>
+            ))}
+          </div>
           <div className="builders-enquiry-grid builders-enquiry-select-grid"><label className="builders-enquiry-field">Your name *<input name="name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} maxLength={150} required aria-invalid={invalidField === 'name'} aria-describedby={invalidField === 'name' ? 'builders-enquiry-error' : undefined} /></label><label className="builders-enquiry-field">Email address *<input name="email" autoComplete="email" type="email" value={email} onChange={event => setEmail(event.target.value)} maxLength={254} required aria-invalid={invalidField === 'email'} aria-describedby={invalidField === 'email' ? 'builders-enquiry-error' : undefined} /></label></div>
           <label className="builders-enquiry-field">Phone number (optional)<input name="phone" autoComplete="tel" type="tel" value={phone} onChange={event => setPhone(event.target.value)} maxLength={40} /><small>For discussing this enquiry; no marketing subscription.</small></label>
           <div className="builders-enquiry-note"><strong>No payment to send your enquiry.</strong><p>We’ll assess the job and agree the cleaning list, final price, access costs and time with you. {CONDITIONAL_DEPOSIT_NOTE}</p></div>
@@ -165,7 +200,7 @@ export default function AfterBuildersEnquiry({ onPhotoLinkChange }: { onPhotoLin
         </>}
       </fieldset>
       {error && <div id="builders-enquiry-error" className="builders-enquiry-error" role="alert" tabIndex={-1} ref={errorPanel}>{error}</div>}
-      <div className="builders-enquiry-actions">{step > 0 && <button type="button" className="builders-enquiry-back" disabled={loading} onClick={() => goTo(step - 1)}>Back</button>}<button type="submit" className="builders-enquiry-primary" disabled={loading}>{loading ? 'Sending your enquiry…' : step === 3 ? 'Send my enquiry' : step === 2 ? 'Review my enquiry' : 'Continue'}{!loading && <ArrowRight size={18} aria-hidden="true" />}</button></div>
+      <div className="builders-enquiry-actions">{step > 0 && <button type="button" className="builders-enquiry-back" disabled={loading} onClick={() => goTo(step - 1)}>Back</button>}<button type="submit" className="builders-enquiry-primary" disabled={loading}>{loading ? 'Sending your enquiry…' : step === 3 ? 'Send my enquiry' : editingReview ? 'Return to review' : step === 2 ? 'Review my enquiry' : 'Continue'}{!loading && <ArrowRight size={18} aria-hidden="true" />}</button></div>
       <p className="builders-enquiry-privacy">Only cleaning choices are saved on this device when storage is available. Contact details, postcode, dates and notes are not saved. Nothing is sent to us before you submit.</p>
       {step !== 2 && whatsapp}
     </form>

@@ -125,6 +125,33 @@ describe("what is live on the website", () => {
 });
 
 describe("choosing and reviewing a replacement", () => {
+  it("previews both local pages when swapping a gallery job, without publishing", async () => {
+    const current = [oldBefore, oldAfter].map(item => ({ ...item, locationLabel: "vve-area/angel" }));
+    const next = [newBefore, newAfter].map(item => ({ ...item, locationLabel: "vve-area/bow" }));
+    mocks.fetch.mockImplementation(async (_url: string, init?: { body: string }) => {
+      if (!init) return { ...library, assets: [...current, ...next], assignedAssets: [...current, sofaVideo] };
+      const body = JSON.parse(init.body);
+      if (body.action === "history") return { history: [] };
+      return { replacement: true, expected: pairSlot.assignments, impact: [usage], selections: [...body.assignments].reverse(),
+        assets: [next[1], { ...next[0], title: "Current server caption" }] };
+    });
+    await ready();
+    openPublished();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Manage published selection: Carpet · Before / After 01" })));
+    fireEvent.change(screen.getByLabelText("before photograph"), { target: { value: newBefore.id } });
+    fireEvent.change(screen.getByLabelText("after photograph"), { target: { value: newAfter.id } });
+    expect(screen.queryByRole("button", { name: "Publish to these pages" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Preview affected pages" }));
+    const pages = within((await screen.findByRole("heading", { name: "Pages that will change" })).parentElement!);
+    expect(pages.getByText(/Angel · Local job gallery/)).toBeVisible();
+    expect(pages.getByText(/Bow · Local job gallery/)).toBeVisible();
+    const preview = within(screen.getByRole("region", { name: "After you publish" }));
+    expect(preview.getByText("Website caption").parentElement).toHaveTextContent("Current server caption");
+    expect(preview.queryByText(/Title new-before/)).not.toBeInTheDocument();
+    expect(mocks.fetch.mock.calls.filter(([, options]) => options && JSON.parse(options.body).action === "assign")
+      .map(([, options]) => JSON.parse(options.body).preview)).toEqual([true]);
+  });
+
   it("opens the video position with only ready videos from its service", async () => {
     await ready();
     openPublished();
@@ -148,10 +175,12 @@ describe("choosing and reviewing a replacement", () => {
     expect(screen.getByLabelText("after photograph")).toHaveValue(newAfter.id);
     fireEvent.click(screen.getByRole("button", { name: "Preview affected pages" }));
     const now = within(await screen.findByRole("region", { name: "On the website now" }));
-    expect(now.getByText(/Title old-before/)).toBeInTheDocument();
+    expect(now.getByText("Website caption").parentElement).toHaveTextContent("Title old-before");
+    expect(now.queryByText(/Title old-after/)).not.toBeInTheDocument();
     expect(now.getByText("old-after.jpg")).toBeInTheDocument();
     const after = within(screen.getByRole("region", { name: "After you publish" }));
-    expect(after.getByText(/Title new-before/)).toBeInTheDocument();
+    expect(after.getByText("Website caption").parentElement).toHaveTextContent("Title new-before");
+    expect(after.queryByText(/Title new-after/)).not.toBeInTheDocument();
     expect(after.getByText("new-after.jpg")).toBeInTheDocument();
     expect(screen.getByText(/removes what is on the website now/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Pages that will change" })).toBeInTheDocument();

@@ -726,6 +726,22 @@ describe("POST /api/create-booking-request", () => {
     expect(saved.total_price).toBe(85);
   });
 
+  it("keeps staff-only customer and workflow fields out of a public request", async () => {
+    const response = res();
+    const quoteConfig = { ...payload().quoteConfig, manualCustomerId: 'other', manualPaymentPlan: 'after_clean',
+      manualAdminId: 'admin', sourceEnquiryId: 'other', bookingContactRoles: {}, manualBookingSource: 'phone' };
+    await handler(req(payload({
+      quoteConfig, first_source: ' admin_manual ', last_source: 'admin_manual',
+      measurement_consent: { advertising: true, version: '2026-07-14', recorded_at: new Date().toISOString() },
+    })), response);
+    expect(response.statusCode).toBe(201);
+    const row = insertSingleMock.mock.calls[0][0];
+    expect(row.first_source).toBeNull();
+    expect(row.last_source).toBeNull();
+    expect(row.quote_config.service).toBe(quoteConfig.service);
+    expect(Object.keys(row.quote_config).some(k => /^(manual|sourceEnquiryId|bookingContactRoles)/.test(k))).toBe(false);
+  });
+
   it("persists consented first-touch attribution with its original timestamp", async () => {
     const firstTouchAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const consentRecordedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
@@ -767,7 +783,8 @@ describe("POST /api/create-booking-request", () => {
     expect(JSON.stringify(insertSingleMock.mock.calls[0][0])).not.toContain("+447700900000");
   });
 
-  it("normalises consented Gmail and UK phone identifiers before hashing", async () => {
+  it("bounds a direct request without a stored visit at receipt and normalises consented identifiers", async () => {
+    const before = Date.now();
     const response = res();
     await handler(req(payload({
       email: " Jane.Smith+booking@GMAIL.com ",
@@ -780,6 +797,9 @@ describe("POST /api/create-booking-request", () => {
     })), response);
 
     expect(response.statusCode).toBe(201);
+    const origin = Date.parse(insertSingleMock.mock.calls[0][0].attribution_first_touch_at);
+    expect(origin).toBeGreaterThanOrEqual(before);
+    expect(origin).toBeLessThanOrEqual(Date.now());
     expect(insertSingleMock.mock.calls[0][0]).toMatchObject({
       measurement_email_sha256: createHash("sha256").update("janesmith@gmail.com").digest("hex"),
       measurement_phone_sha256: createHash("sha256").update("+447700900000").digest("hex"),
@@ -852,8 +872,26 @@ describe("POST /api/create-booking-request", () => {
     expect(invalidFirstTouch.statusCode).toBe(201);
     expect(insertSingleMock.mock.calls[0][0]).toMatchObject({
       attribution_first_touch_at: null,
-      gclid: "consented-click-id",
+      gclid: null,
+      measurement_email_sha256: null,
+      measurement_phone_sha256: null,
       measurement_advertising_consent: true,
+    });
+  });
+
+  it.each([30, 91])("does not restart a %i-day-old visit or reject the booking", async days => {
+    const response = res();
+    await handler(req(payload({
+      gclid: "expired", gbraid: "expired", wbraid: "expired", utm_source: "google", landing_page: "/",
+      first_touch_at: new Date(Date.now() - days * 86400000).toISOString(),
+      measurement_consent: { advertising: true, version: "2026-07-14", recorded_at: new Date().toISOString() },
+    })), response);
+    expect(response.statusCode).toBe(201);
+    expect(insertSingleMock.mock.calls[0][0]).toMatchObject({
+      measurement_advertising_consent: true, attribution_first_touch_at: null,
+      gclid: null, gbraid: null, wbraid: null, utm_source: null, landing_page: null,
+      measurement_email_sha256: null, measurement_phone_sha256: null,
+      status: "new", deposit_amount: 0, payment_status: "pending_payment",
     });
   });
 

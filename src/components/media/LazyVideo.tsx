@@ -15,17 +15,17 @@ export interface InlineVideo {
 }
 
 /** Shared native player: one visible clip, silent preview, user controls always. */
-export default function LazyVideo({ video, className = '' }: { video: InlineVideo; className?: string }) {
+export default function LazyVideo({ video, className = '', deferPoster = false }: { video: InlineVideo; className?: string; deferPoster?: boolean }) {
   const original = { ...video, type: 'video' as const, id: video.src, label: video.label || video.description };
   const [resolved] = useResolvedWebsiteMedia([original]);
   const displayed = resolved === original ? video : resolved;
   if (displayed.playerUrl) return <ManagedVideo playerUrl={displayed.playerUrl} poster={displayed.poster} title={displayed.description} className={className} />;
-  return <NativeVideo video={displayed} className={className} />;
+  return <NativeVideo video={displayed} className={className} deferPoster={deferPoster} />;
 }
 
-function NativeVideo({ video, className }: { video: InlineVideo; className: string }) {
+function NativeVideo({ video, className, deferPoster }: { video: InlineVideo; className: string; deferPoster: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const playback = useViewportVideo();
+  const playback = useViewportVideo(true, deferPoster);
   const [playing, setPlaying] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -92,7 +92,7 @@ function NativeVideo({ video, className }: { video: InlineVideo; className: stri
 
   return (
     <div ref={playback.ref} className={`relative overflow-hidden rounded-xl bg-navy-900 ${className}`}>
-      <video ref={videoRef} poster={video.poster} muted loop playsInline
+      <video ref={videoRef} poster={playback.posterReady ? video.poster : undefined} muted loop playsInline
         autoPlay={play && !manual} preload="none" controls aria-label={video.description}
         onPlay={() => { setPlaying(true); setBlocked(false); if (!play) requestPlay(); }}
         onLoadedMetadata={(event) => {

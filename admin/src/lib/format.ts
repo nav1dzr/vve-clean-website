@@ -74,6 +74,7 @@ export function paymentStatusBadge(status: string | null | undefined): Badge {
 }
 
 interface BookingPaymentSummary {
+  journeyUnavailable?: boolean;
   paymentPlan?: 'after_clean' | 'deposit_after_agreement';
   paymentStatus?: string | null;
   balanceStatus?: string | null;
@@ -99,6 +100,7 @@ export function bookingBalanceBadge(booking: BookingPaymentSummary): Badge {
 }
 
 export function appointmentStatusBadge(booking: BookingPaymentSummary): Badge {
+  if (booking.journeyUnavailable) return { label: 'Check booking status', className: 'bg-amber-100 text-amber-900' };
   const labels: Record<string, string> = {
     draft: 'Review details', offered: 'Awaiting deposit', change_pending: 'Changes awaiting approval',
     expired: 'Offer expired', payment_review: 'Payment needs review',

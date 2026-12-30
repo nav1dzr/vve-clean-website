@@ -26,16 +26,37 @@ const services = {
   },
 } as const;
 
+// Subjects are chosen by the person looking at the media. No image or
+// customer metadata is sent anywhere to assemble these editable previews.
+export const mediaSubjects: Record<MediaCategory, string[]> = {
+  carpet: ["Stair carpet", "Landing carpet", "Hallway carpet", "Living room carpet", "Bedroom carpet", "Office carpet"],
+  "sofa-upholstery": ["Sofa", "Seat cushion", "Armchair", "Dining chair", "Mattress"],
+  "end-of-tenancy": ["Kitchen", "Oven interior", "Inside the cupboards", "Bathroom", "Shower screen", "Living room", "Bedroom"],
+  "property-services": ["Kitchen", "Bathroom", "Living room", "Entrance", "Patio", "Driveway"],
+};
+
 // These are editable starters based only on the owner's classifications.
 // Do not add inferred locations, materials, treatments or cleaning outcomes.
 export function mediaCaptionPresets(
   category: MediaCategory,
   stage: BeforeAfter,
   mediaType: MediaType,
+  subject = "",
 ): MediaCaptionPreset[] {
   const service = services[category];
   const type = mediaType === "video" ? "video" : "photo";
   const Type = mediaType === "video" ? "Video" : "Photo";
+  if (mediaSubjects[category].includes(subject)) {
+    const activity = category === "end-of-tenancy" ? "the end-of-tenancy clean"
+      : category === "property-services" ? "work" : "cleaning";
+    const when = stage === "none" ? "" : ` ${stage} ${activity}`;
+    const description = `${subject}${when}.`;
+    return [
+      { id: "simple", label: "Simple caption", title: `${subject}${when}`, altText: description },
+      { id: "service", label: "Service first", title: `${service.title} — ${subject}${stage === "none" ? "" : ` (${stage})`}`, altText: description },
+      { id: "stage", label: "Short title", title: subject, altText: `${Type} showing ${subject.charAt(0).toLowerCase()}${subject.slice(1)}${when}.` },
+    ];
+  }
   if (stage === "none") {
     return [
       {

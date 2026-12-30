@@ -34,7 +34,7 @@ const extensionOf = (name: string) =>
 /** An absent or generic binary type carries no format information. */
 export function mediaContentType(file: Pick<File, "name" | "type">) {
   const reported = file.type.trim().toLowerCase();
-  if (TYPES[reported]) return reported;
+  if (Object.prototype.hasOwnProperty.call(TYPES, reported)) return reported;
   if (reported && reported !== "application/octet-stream") return "";
   const extension = extensionOf(file.name);
   return (
@@ -59,16 +59,20 @@ export function checkMediaFile(
     return {
       ok: false,
       reason:
-        "This file type is not supported. Use a JPEG, PNG, WebP, AVIF or HEIC photo, or an MP4, MOV or WebM video.",
+        "This file type is not supported. Use a JPEG, PNG, WebP, AVIF, HEIC or HEIF photo, or an MP4, M4V, MOV or WebM video.",
     };
   const rule = TYPES[contentType];
   if (!rule.extensions.includes(extensionOf(file.name)))
     return {
       ok: false,
-      reason: `The file name must end in .${rule.extensions[0]} to match its type. Rename it or export it again.`,
+      reason: `The file name must end in .${rule.extensions.join(" or .")} to match its type. Export a copy in that format.`,
     };
+  if (/[\\/]/.test(file.name) || [...file.name].some(char => char.charCodeAt(0) < 32))
+    return { ok: false, reason: "Rename this file without slashes or control characters." };
   if (file.name.length > 180)
-    return { ok: false, reason: "The file name is too long. Rename it to under 180 characters." };
+    return { ok: false, reason: "The file name is too long. Rename it to 180 characters or fewer." };
+  if (!Number.isSafeInteger(file.size))
+    return { ok: false, reason: "The file size is unavailable. Save a local copy and choose it again." };
   if (file.size < 1)
     return { ok: false, reason: "This file is empty. Export it again from your phone or computer." };
   const limit = rule.kind === "photo" ? MAX_PHOTO_BYTES : MAX_VIDEO_BYTES;
@@ -76,8 +80,8 @@ export function checkMediaFile(
     return {
       ok: false,
       reason: rule.kind === "photo"
-        ? "This photo is too large. The limit is 20 MB; export a smaller copy."
-        : `This video is ${formatFileSize(file.size)}. The limit is ${formatFileSize(limit)}; export a smaller copy.`,
+        ? "This photo is too large. The limit is 20 MB. Export a smaller copy."
+        : `This video is too large. The limit is ${formatFileSize(limit)}. Export a smaller copy.`,
     };
   return { ok: true, kind: rule.kind, contentType };
 }

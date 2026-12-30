@@ -19,6 +19,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
+import { ROUTE_METADATA, NOT_FOUND_METADATA, metadataForPath } from '../src/lib/routeMetadata';
+import { COVERAGE_POSTCODES } from '../src/data/pricing';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(resolve(root, p), 'utf8');
@@ -114,6 +116,7 @@ describe('indexing', () => {
       '/end-of-tenancy-cleaning-london',
       '/after-builders-cleaning-london',
       '/commercial-carpet-cleaning-london',
+      '/move-in-cleaning-london',
       '/gallery',
       '/pricing',
     ]) {
@@ -166,6 +169,17 @@ describe('404 handling', () => {
 });
 
 describe('sitemap', () => {
+  it('tracks the active client and server page files, including local pages, for CSS and modification dates', () => {
+    const client = read('src/clientRoutePages.ts');
+    const server = read('src/ServerAppRoutes.tsx');
+    for (const { path, sources } of [...ROUTE_METADATA, NOT_FOUND_METADATA]) {
+      const module = sources[0].replace(/^src\//, './').replace(/\.tsx$/, '');
+      expect(client, path).toContain(`import('${module}')`);
+      expect(server, path).toContain(`from '${module}'`);
+      for (const file of sources) expect(existsSync(resolve(root, file)), `${path} → ${file}`).toBe(true);
+    }
+  });
+
   it('is generated from the route list, not hand-maintained', () => {
     // A checked-in file drifts: the old one listed 12 URLs with every lastmod
     // frozen at 2026-07-28.
@@ -187,6 +201,20 @@ describe('business entity identity (§12)', () => {
   const schema = JSON.parse(
     indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1],
   );
+
+  it('links the Move-in offer directly to its indexable canonical page', () => {
+    const offer = schema.hasOfferCatalog.itemListElement.find(entry => entry.itemOffered.name === 'Move-in Deep Clean');
+    const moveIn = metadataForPath('/move-in-cleaning-london');
+    expect(moveIn.robots).toBe('index, follow');
+    expect(moveIn.canonical).toBe(`${WWW}/move-in-cleaning-london`);
+    expect(offer.itemOffered.url).toBe(moveIn.canonical);
+  });
+
+  it('welcomes London enquiries without expanding the published postcode list', () => {
+    expect(schema.description).toContain('Enquiries welcome from across London');
+    expect(schema.areaServed.map(area => area.name).sort())
+      .toEqual(COVERAGE_POSTCODES.map(district => `${district} postcode area, London`).sort());
+  });
 
   // sameAs is how a search engine ties this site to the same business on
   // other platforms. Every entry must be a profile that actually exists and

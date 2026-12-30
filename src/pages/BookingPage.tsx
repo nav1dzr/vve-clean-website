@@ -13,6 +13,7 @@ import QuoteCalculator, {
 import BrandLogo from "../components/BrandLogo";
 import type { HomepageQuoteService } from "../components/HomeServiceSelector";
 import { getAttribution, getBookingAttribution } from "../lib/attribution";
+import AvailabilityCheck from "../components/AvailabilityCheck";
 import { getGa4BookingContext } from '../lib/ga4Context';
 import { getQuoteOriginHref } from "../lib/quoteOrigin";
 import { bookingRouteState, readBookingHandoff, readStoredBookingSelection, storeBookingSelection, markQuoteRestore } from "../lib/bookingHandoff";
@@ -27,6 +28,7 @@ import {
   clearSubmissionIdentity,
 } from "../lib/submissionIdentity";
 import {
+  trackBookingFormDiagnostic,
   trackBookingRequestSubmitted,
   trackFunnelStep,
 } from "../lib/analytics";
@@ -34,7 +36,6 @@ import { CARPET_MIN_BOOKING, DISCOUNT_MIN_NOTE } from "../data/carpetPricing";
 import {
   PARKING_ESTIMATE_P,
   CONGESTION_CHARGE_P,
-  PARKING_CHARGED_AT_ACTUAL_COST_NOTE,
 } from "../data/pricing";
 
 const requestedScrollBehavior = (): ScrollBehavior =>
@@ -436,8 +437,8 @@ function ServiceCard({
         className="px-5 py-2.5 border-t border-[#E3E7EE]"
         style={{ background: "#F7F8FA" }}
       >
-        <span className="text-xs font-semibold text-green-800">
-          No payment now — request a preferred time first
+        <span className="text-sm text-navy-800">
+          <strong>No payment now.</strong> Parking and the Congestion Charge are separate, if needed.
         </span>
       </div>
     </div>
@@ -583,7 +584,10 @@ export default function BookingPage() {
     window.scrollTo({ top: 0, behavior: requestedScrollBehavior() });
   };
 
+  const carpetQuote = selection?.quoteConfig?.service === 'deep' && selection.quoteConfig.deepService === 'carpet_upholstery'
+    ? selection.quoteConfig : undefined;
   const handleChangeService = () => {
+    if (carpetQuote) setRequestedService(null);
     setShowSelector(true);
     window.scrollTo({ top: 0, behavior: requestedScrollBehavior() });
   };
@@ -607,6 +611,14 @@ export default function BookingPage() {
     navigate('/booking', { replace: true, state: null });
   };
 
+  const diagnosticService = selection?.quoteConfig?.service === 'deep'
+    ? selection.quoteConfig.deepService : selection?.quoteConfig?.service;
+  const startRequest = () => {
+    if (requestStarted.current) return;
+    requestStarted.current = true;
+    trackBookingFormDiagnostic('start', diagnosticService);
+  };
+
   const setField =
     (field: keyof FormData) =>
     (
@@ -614,6 +626,7 @@ export default function BookingPage() {
         HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
       >,
     ) => {
+      startRequest();
       const next = { ...form, [field]: e.target.value };
       if (field === 'date' && !availableBookingWindows(next.date).includes(next.time)) next.time = '';
       setForm(next);
@@ -628,6 +641,7 @@ export default function BookingPage() {
     field: K,
     value: FormData[K],
   ) => {
+    startRequest();
     const next = { ...form, [field]: value };
     setForm(next);
     saveDraft(next);
@@ -693,6 +707,7 @@ export default function BookingPage() {
     const fieldsValid = validate();
 
     if (!fieldsValid || !selection) {
+      if (selection) trackBookingFormDiagnostic('invalid_fields', diagnosticService);
       setShowErrorSummary(true);
       // State updates are rendered on the next frame. Move the viewport and
       // keyboard focus to the summary: it names every problem at once, and
@@ -719,6 +734,8 @@ export default function BookingPage() {
       return;
     }
 
+    // Sending an already complete restored draft may be the first real action.
+    startRequest();
     setShowErrorSummary(false);
 
     setSubmitting(true);
@@ -783,6 +800,7 @@ export default function BookingPage() {
       });
       const data = await res.json();
       if (res.status === 400 && data.error === ARRIVAL_WINDOW_ERROR) {
+        trackBookingFormDiagnostic('arrival_window', diagnosticService);
         setErrors({ time: ARRIVAL_WINDOW_ERROR });
         setShowErrorSummary(true);
         setSubmitting(false);
@@ -821,7 +839,7 @@ export default function BookingPage() {
       // A successful request must not re-open its old quote on refresh.
       try { navigate('/booking', { replace: true, state: null }); } catch { /* The saved request is authoritative. */ }
       try {
-        trackBookingRequestSubmitted(selection.serviceName, data.requestId);
+        trackBookingRequestSubmitted(diagnosticService ?? 'other', data.requestId);
       } catch {
         /* The saved request is authoritative. */
       }
@@ -835,7 +853,7 @@ export default function BookingPage() {
       setSubmitError(
         "Sorry, something went wrong. Please try again or message us on WhatsApp.",
       );
-      trackFunnelStep("form_error", selection.serviceName);
+      trackFunnelStep("form_error", diagnosticService ?? 'other');
       if (
         err instanceof Error &&
         !/fetch|network|json|timeout|abort/i.test(err.message)
@@ -851,6 +869,9 @@ export default function BookingPage() {
   const chargeFreeDate = isCongestionChargeFreeDate(form.date);
   const inZoneOrUnsure = form.congestionZone === 'yes' || form.congestionZone === 'not_sure';
   const congestionCharge = inZoneOrUnsure && !chargeFreeDate ? CONGESTION_CHARGE : 0;
+  const accessAnswered = Boolean(form.parkingAvailable && form.congestionZone);
+  const hasAccessEstimate = parkingCharge > 0 || congestionCharge > 0;
+  const cleaningLabel = selection?.quoteConfig?.carpetCondition === 'heavy' ? 'Cleaning estimate' : 'Cleaning price';
   const totalWithAccessCharges = (
     Math.round((selection?.price ?? 0) * 100) + Math.round(parkingCharge * 100) + Math.round(congestionCharge * 100)
   ) / 100;
@@ -858,7 +879,12 @@ export default function BookingPage() {
   const cleaningLines = formatBookingItemLines(cleaningConfig);
   const message = selection ? [
     `Hi VVE Clean, I'd like to request ${selection.serviceName}.`,
+    `${cleaningLabel}: ${money(selection.price)}`,
     ...formatBookingItemLines({ ...cleaningConfig, parkingAvailable: form.parkingAvailable, congestionZone: form.congestionZone, serviceDate: form.date }),
+    ...(selection.offerCode === 'BUNDLE' && selection.discountAmount && selection.standardPrice ? [
+      `Cleaning before discount: ${money(selection.standardPrice)}`,
+      `Same-visit bundle saving: −${money(selection.discountAmount)}`,
+    ] : []),
     ...(selection.offerCode === 'LEAFLET20' && selection.discountAmount && selection.standardPrice ? [
       `Cleaning before discount: ${money(selection.standardPrice)}`,
       `Leaflet discount ${selection.discountPercent ?? 20}%: −${money(selection.discountAmount)}`,
@@ -868,7 +894,7 @@ export default function BookingPage() {
       `${money(CARPET_MIN_BOOKING)} minimum booking charge applies.`,
     ] : []),
     `Estimated total: ${money(totalWithAccessCharges)}`,
-    ...(!form.parkingAvailable || !form.congestionZone ? ['Outstanding access costs to be confirmed.'] : []),
+    ...(!accessAnswered || hasAccessEstimate ? ['Please confirm any parking or Congestion Charge costs.'] : []),
   ].join('\n') : "Hi VVE Clean, I'd like to book a cleaning service.";
   const waLink = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
 
@@ -976,7 +1002,9 @@ export default function BookingPage() {
               </p>
             </div>
           )}
-          <QuoteCalculator key={requestedService ?? "choose-service"} onBook={handleBook} aboveFold homepageMode homepageService={requestedService} onHomepageServiceChange={setRequestedService} />
+          <QuoteCalculator key={requestedService ?? "choose-service"} onBook={handleBook} aboveFold homepageMode
+            editingQuote={carpetQuote}
+            homepageService={requestedService} onHomepageServiceChange={setRequestedService} />
         </main>
       </div>
     );
@@ -1005,6 +1033,11 @@ export default function BookingPage() {
           </p>
         </div>
 
+        {!quoteNeedsReview && <AvailabilityCheck
+          number={WA_NUMBER} now={scheduleClock} initialPostcode={form.postcode} initialDate={form.date}
+          quote={[selection.serviceName, ...cleaningLines, cleaningLabel + ' ' + money(selection.price)].join('\n')}
+        />}
+
         {/* Selected service card */}
         <ServiceCard
           cleaningLines={cleaningLines}
@@ -1014,12 +1047,6 @@ export default function BookingPage() {
 
         <form
           onSubmit={handleSubmit}
-          onFocusCapture={() => {
-            if (!requestStarted.current) {
-              requestStarted.current = true;
-              trackFunnelStep("request_start", selection.serviceName);
-            }
-          }}
           noValidate
           className="space-y-4"
         >
@@ -1402,7 +1429,7 @@ export default function BookingPage() {
                 Is free parking available for our cleaning team?{" "}
                 <span style={{ color: "#D14343" }}>*</span>
               </legend>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
                     ["yes", "Yes"],
@@ -1415,7 +1442,7 @@ export default function BookingPage() {
                     type="button"
                     onClick={() => setChoice("parkingAvailable", value)}
                     aria-pressed={form.parkingAvailable === value}
-                    className={`min-h-[44px] py-2.5 px-3 rounded-xl border-[1.5px] text-sm font-semibold transition-colors ${
+                    className={`min-h-[44px] py-2 px-1 rounded-xl border-[1.5px] text-sm font-semibold transition-colors ${
                       form.parkingAvailable === value
                         ? "border-[#0369a1] bg-[#f0f9ff] text-[#0369a1]"
                         : "border-[#E3E7EE] text-navy-800 hover:border-navy-300"
@@ -1425,15 +1452,9 @@ export default function BookingPage() {
                   </button>
                 ))}
               </div>
-              <p className="text-silver-600 text-xs mt-1.5">
-                {PARKING_CHARGED_AT_ACTUAL_COST_NOTE}
-              </p>
-              {parkingCharge > 0 && (
-                <p
-                  className="text-xs font-semibold mt-1"
-                  style={{ color: "#0369a1" }}
-                >
-                  +{money(parkingCharge)} estimated parking allowance
+              {!accessAnswered && parkingCharge > 0 && (
+                <p className="text-sm text-silver-600 mt-1.5">
+                  We allow {money(parkingCharge)} for parking. You only pay the actual cost.
                 </p>
               )}
               {errors.parkingAvailable && (
@@ -1455,7 +1476,7 @@ export default function BookingPage() {
                 Is the property inside the Congestion Charge zone?{" "}
                 <span style={{ color: "#D14343" }}>*</span>
               </legend>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
                     ["no", "No"],
@@ -1468,7 +1489,7 @@ export default function BookingPage() {
                     type="button"
                     onClick={() => setChoice("congestionZone", value)}
                     aria-pressed={form.congestionZone === value}
-                    className={`min-h-[44px] py-2.5 px-3 rounded-xl border-[1.5px] text-sm font-semibold transition-colors ${
+                    className={`min-h-[44px] py-2 px-1 rounded-xl border-[1.5px] text-sm font-semibold transition-colors ${
                       form.congestionZone === value
                         ? "border-[#0369a1] bg-[#f0f9ff] text-[#0369a1]"
                         : "border-[#E3E7EE] text-navy-800 hover:border-navy-300"
@@ -1478,18 +1499,12 @@ export default function BookingPage() {
                   </button>
                 ))}
               </div>
-              <p className="text-silver-600 text-xs mt-1.5">
-                {chargeFreeDate ? 'TfL does not charge on your chosen date.' : 'We confirm any Congestion Charge at the actual cost for the visit.'}
-              </p>
-              {congestionCharge > 0 && (
-                <p
-                  className="text-xs font-semibold mt-1"
-                  style={{ color: "#0369a1" }}
-                >
-                  +{money(congestionCharge)}{" "}
-                  {form.congestionZone === "not_sure"
-                    ? "estimated pending address confirmation"
-                    : "estimated Congestion Charge"}
+              {chargeFreeDate && (
+                <p className="text-sm text-silver-600 mt-1.5">TfL does not charge on your chosen date.</p>
+              )}
+              {!accessAnswered && congestionCharge > 0 && (
+                <p className="text-sm text-silver-600 mt-1.5">
+                  We allow {money(congestionCharge)} if the charge applies to your visit.
                 </p>
               )}
               {errors.congestionZone && (
@@ -1503,39 +1518,39 @@ export default function BookingPage() {
               )}
             </fieldset>
 
-            {form.parkingAvailable && form.congestionZone && (
-              <div
-                className="rounded-xl border border-[#E3E7EE] px-3.5 py-3 space-y-1"
-                style={{ background: "#F7F8FA" }}
-              >
-                <div className="flex justify-between text-xs text-silver-600">
-                  <span>Service subtotal</span>
-                  <span>{money(selection.price)}</span>
+            <div role="status" aria-label="Your price breakdown" aria-atomic="true">
+              {accessAnswered && (
+                <div className="rounded-xl bg-sky-50 px-4 py-3 text-sm text-navy-900 tabular-nums">
+                  <dl>
+                    <div className="flex items-center justify-between gap-2 font-bold text-base">
+                      <dt>{cleaningLabel}</dt>
+                      <dd className="text-xl">{money(selection.price)}</dd>
+                    </div>
+                    {hasAccessEstimate && (
+                      <>
+                        <div className="flex justify-between gap-2 mt-2">
+                          <dt>{parkingCharge ? 'Parking estimate' : 'Free parking'}</dt>
+                          <dd>{parkingCharge ? '+' : ''}{money(parkingCharge)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2 mt-1">
+                          <dt>{congestionCharge ? 'Congestion Charge estimate' : 'Congestion Charge'}</dt>
+                          <dd>{congestionCharge ? '+' : ''}{money(congestionCharge)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-2 font-semibold border-t border-slate-300 pt-2 mt-2">
+                          <dt>Estimated total</dt>
+                          <dd>{money(totalWithAccessCharges)}</dd>
+                        </div>
+                      </>
+                    )}
+                  </dl>
+                  <p className="mt-2 text-silver-600">
+                    {hasAccessEstimate
+                      ? 'We’ll check which charges apply. You only pay the actual cost, which may be lower or higher.'
+                      : 'No additional parking or Congestion Charge costs expected.'}
+                  </p>
                 </div>
-                <div className="flex justify-between gap-3 text-xs text-navy-700">
-                  <span>
-                    {parkingCharge > 0
-                      ? "Estimated parking allowance"
-                      : "Free parking available"}
-                  </span>
-                  <span>
-                    {parkingCharge > 0 ? `+${money(parkingCharge)}` : "£0"}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3 text-xs text-navy-700">
-                  <span>Congestion Charge (pass-through)</span>
-                  <span>
-                    {congestionCharge > 0
-                      ? `+${money(congestionCharge)}`
-                      : "£0"}
-                  </span>
-                </div>
-                <div className="flex justify-between text-xs font-bold text-navy-900 border-t border-[#E3E7EE] pt-1 mt-1">
-                  <span>Estimated total</span>
-                  <span>{money(totalWithAccessCharges)}</span>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {/* Contextual proof and the payment handoff, once beside submit. */}
@@ -1665,7 +1680,8 @@ export default function BookingPage() {
               ["/", "Home"],
               ["/pricing", "Pricing"],
               ["/commercial", "Commercial"],
-              ["/#contact", "Contact"],
+              ["/contact", "Contact"],
+              ["/about#company-details", "Company details"],
             ].map(([href, label]) => (
               <a
                 key={href}

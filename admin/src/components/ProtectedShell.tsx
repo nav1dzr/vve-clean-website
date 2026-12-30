@@ -7,6 +7,7 @@ const navItems = [
   { to: '/', label: 'Home' },
   { to: '/bookings', label: 'Bookings' },
   { to: '/enquiries', label: 'Enquiries' },
+  { to: '/quotations', label: 'Quotations' },
   { to: '/invoices', label: 'Invoices' },
   { to: '/receipts', label: 'Receipts' },
   ...(import.meta.env.VITE_COMPLETION_REPORTS_ENABLED === 'true' ? [{ to: '/completion-reports', label: 'Completion reports' }] : []),

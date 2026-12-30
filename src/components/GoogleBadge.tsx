@@ -20,8 +20,8 @@ export default function GoogleBadge({ className = '', variant = 'default' }: Goo
             <strong className="wb-rating__value">{rating.value.toFixed(1)}<Star size={16} fill="currentColor" aria-hidden="true" /></strong>
             <span className="wb-rating__count">{countLabel}</span>
           </span>
-          <span className="wb-rating__source"><span translate="no">Google Maps</span> · {source}</span>
-        </> : 'Read our reviews on Google'}
+          <span className="wb-rating__source"><span translate="no" className="inline-block rounded bg-white px-1 font-normal not-italic tracking-normal text-[#5e5e5e]">Google Maps</span> · {source}</span>
+        </> : <span className="wb-rating__summary"><span className="wb-rating__count">Read our reviews on Google</span></span>}
       </a>
     );
   }

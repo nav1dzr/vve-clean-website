@@ -1,11 +1,50 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import WebsitePhotoInventory from "./WebsitePhotoInventory";
-import type { MediaLibrary } from "../../types/media";
+import type { GallerySlot, MediaLibrary } from "../../types/media";
+import { findWebsiteMediaPosition } from "../../../shared/mediaWebsitePositions.js";
 
 const library: MediaLibrary = { assets: [], topics: [], gallerySlots: [], websiteSlots: [{ id: "hero", key: "homepage-work-behind-opening", pageLabel: "Homepage", purposeLabel: "Hero", description: "", sortOrder: 1, assignments: [], usages: [{ key: "home-hero", pageKey: "homepage-work-behind-opening", pageLabel: "Homepage", componentLabel: "Hero" }] }], references: [] };
 
 describe("website media page browser", () => {
+  it("opens distinct editors for a page-only pair and its linked pages, without matching other cards by photograph", () => {
+    const onReplaceGallery = vi.fn();
+    const pair = (key: string): GallerySlot => {
+      const entry = findWebsiteMediaPosition(key)!;
+      return { id: key, topicKey: "carpet", code: entry.slotKey, kind: "before_after", label: entry.purposeLabel, sortOrder: 1, assignments: [],
+        usages: [{ key, pageKey: key, pageLabel: entry.pageLabel, componentLabel: entry.purposeLabel }] };
+    };
+    const local = pair("commercial-opening-comparison");
+    const linked = pair("builtin-carpet-carpet-office");
+    render(<WebsitePhotoInventory library={{ ...library, gallerySlots: [local, linked] }} assets={new Map()} onReplaceGallery={onReplaceGallery} onReplaceWebsite={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Website page"), { target: { value: "Commercial cleaning" } });
+    const card = within(screen.getByRole("article", { name: /Commercial cleaning · Opening before and after/ }));
+    expect(card.getByText("6 linked pages")).toBeVisible();
+    expect(card.getByText(/Gallery · Carpet cleaning · How we clean carpets · Homepage · Commercial carpet · Commercial cleaning/)).toBeVisible();
+    expect(onReplaceGallery).not.toHaveBeenCalled();
+    fireEvent.click(card.getByRole("button", { name: /^This page only:/ }));
+    expect(onReplaceGallery).toHaveBeenNthCalledWith(1, local, "Carpet");
+    fireEvent.click(card.getByRole("button", { name: /^All linked pages:/ }));
+    expect(onReplaceGallery).toHaveBeenNthCalledWith(2, linked, "Carpet");
+    fireEvent.change(screen.getByLabelText("Website page"), { target: { value: "Gallery" } });
+    expect(screen.getByText("These pages change together")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^This page only:/ })).not.toBeInTheDocument();
+  });
+
+  it("counts all local uses of shared video positions and filters out standalone items", () => {
+    const key = "builtin-carpet-carpet-stairs";
+    const video = { ...library.websiteSlots[0], id: key, key, usages: [{ key, pageKey: key, pageLabel: "Carpet cleaning", componentLabel: "Cleaning videos" }] };
+    render(<WebsitePhotoInventory library={{ ...library, websiteSlots: [...library.websiteSlots, video] }} assets={new Map()} onReplaceGallery={vi.fn()} onReplaceWebsite={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Website page"), { target: { value: "Carpet cleaning" } });
+    fireEvent.click(screen.getByText("More filters"));
+    fireEvent.click(screen.getByLabelText("Only positions linked across pages"));
+    expect(screen.getByText("8 linked pages")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Change video across linked pages/ })).toBeVisible();
+    expect(screen.getByText(/Islington · Shoreditch/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByLabelText("Only positions linked across pages")).not.toBeChecked();
+  });
+
   it("shows built-in photos and opens the exact supported position without pretending static cards are editable", () => {
     const onReplaceWebsite = vi.fn();
     render(<WebsitePhotoInventory library={library} assets={new Map()} onReplaceGallery={vi.fn()} onReplaceWebsite={onReplaceWebsite} />);

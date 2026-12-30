@@ -1,8 +1,9 @@
+import { MOBILE_SERVICE } from '../data/companyDisclosure';
 import { useEffect, useRef, useState } from 'react';
 import { Phone, Mail, MapPin, Clock, Send, CheckCircle2 } from 'lucide-react';
 import { useReveal } from '../hooks/useReveal';
 import { submissionIdentity, clearSubmissionIdentity } from '../lib/submissionIdentity';
-import { getAttribution } from '../lib/attribution';
+import { getAttribution, getBookingAttribution } from '../lib/attribution';
 import { trackContactFormSubmitted, trackFunnelStep } from '../lib/analytics';
 
 const WA_LINK = 'https://wa.me/447845451111?text=Hi%20VVE%20Clean%2C%20I%27d%20like%20to%20get%20a%20quote.';
@@ -45,11 +46,12 @@ export default function Contact({ standalone = false, formOnly = false, initialS
   const successRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (submitted) successRef.current?.focus(); }, [submitted]);
   const [loading, setLoading] = useState(false);
+  const inFlight = useRef(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!interactive || loading) return;
+    if (!interactive || inFlight.current) return;
     if (honeypot) return; // bot filled the hidden field — silently drop
     if (name.trim().length < 2) {
       setError('Please enter your full name.');
@@ -66,22 +68,23 @@ export default function Contact({ standalone = false, formOnly = false, initialS
       document.getElementById('contact-message')?.focus();
       return;
     }
+    inFlight.current = true;
     setLoading(true);
     setError('');
 
     try {
       const content = { fullName: name.trim(), email: email.trim(), phone: phone.trim(), service: service || '', message: message.trim(), marketingOptIn: subscribe, sourcePage: window.location.pathname, _honeypot: honeypot };
-      const payload = { ...content, attribution: getAttribution() };
-      const requestKey = await submissionIdentity('contact', content, payload);
+      // The old full payload is only used to recognise retries across releases.
+      // Another tab may have changed consent while the digest was being made.
+      const requestKey = await submissionIdentity('contact', content, { ...content, attribution: getAttribution() });
+      const payload = { ...content, attribution: getBookingAttribution('enquiry') };
       const res = await fetch('/api/contact', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, requestKey }), signal: AbortSignal.timeout(45000),
       });
 
-      setLoading(false);
-
       const result = await res.json().catch(() => ({}));
-      if (res.ok && result.ok) {
+      if (res.ok && result.ok === true) {
         clearSubmissionIdentity('contact');
         setName('');
         setEmail('');
@@ -89,15 +92,20 @@ export default function Contact({ standalone = false, formOnly = false, initialS
         setService('');
         setMessage('');
         setSubscribe(false);
-        trackContactFormSubmitted(result.enquiryId);
+        // Acknowledging a retry must never count as a new enquiry.
+        if (result.replayed === false && typeof result.enquiryId === 'string') {
+          trackContactFormSubmitted(result.enquiryId);
+        }
         setSubmitted(true);
       } else {
         trackFunnelStep('form_error', 'contact');
         setError((result as { error?: string })?.error ?? 'Sorry, something went wrong. Please try again or contact us on WhatsApp.');
       }
     } catch {
-      setLoading(false);
       setError('Sorry, something went wrong. Please try again or contact us on WhatsApp.');
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
     }
   };
 
@@ -345,13 +353,8 @@ submitted ? (
                     <MapPin className="text-royal-400" size={16} />
                   </div>
                   <div>
-                    <div className="text-silver-300 text-xs mb-0.5">Registered office</div>
-                    <span className="text-white font-semibold text-sm block">23-25 Queensway</span>
-                    <span className="text-silver-400 text-xs block">London, W2 4QP</span>
-                    <span className="text-silver-300 text-xs mt-1 block">
-                      Registered office only — no walk-ins. Our mobile teams work at your
-                      property across East &amp; North London.
-                    </span>
+                    <div className="text-silver-300 text-xs mb-0.5">Service area</div>
+                    <p className="text-white text-sm">{MOBILE_SERVICE}</p>
                   </div>
                 </div>
 

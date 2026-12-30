@@ -4,6 +4,7 @@ import { mediaCaptionPresets } from '../lib/mediaCaptionPresets';
 import { INVOICE_RECOVERY_CLEARED_EVENT } from '../lib/invoiceDraftRecovery';
 import type { MediaAsset, MediaCategory } from '../types/media';
 import Modal from './Modal';
+import { isPublicMediaText, MEDIA_PRIVACY_MESSAGE } from '../../shared/publicMediaText.js';
 
 const api = '/api/search?resource=media';
 const field = 'mt-1 min-h-11 w-full rounded-lg border border-silver-300 px-3 py-2 text-base';
@@ -54,6 +55,10 @@ export default function BulkMediaEditor({ assets, onClose, onDirtyChange, onBusy
         const input = { title: row.title.trim(), altText: row.altText.trim(), category: row.category };
         if (!input.title || !input.altText) {
           patch(row.asset.id, { error: 'Add a caption and description before saving this item.' });
+          continue;
+        }
+        if (!isPublicMediaText(input.title) || !isPublicMediaText(input.altText)) {
+          patch(row.asset.id, { error: MEDIA_PRIVACY_MESSAGE });
           continue;
         }
         try {

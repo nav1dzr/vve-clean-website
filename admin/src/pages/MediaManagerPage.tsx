@@ -10,6 +10,7 @@ import {
 import { authFetch } from "../lib/authFetch";
 import { useAuth } from "../auth/useAuth";
 import BulkMediaEditor from "../components/BulkMediaEditor";
+import AreaPublicationField from "../components/AreaPublicationField";
 import MediaNavigationGuard from "../components/MediaNavigationGuard";
 import { clearMediaDetailsDraft, readMediaDetailsDraft, saveMediaDetailsDraft, type MediaDetails } from "../lib/mediaDraftRecovery";
 
@@ -20,10 +21,12 @@ import { MediaPreview as Preview, MediaStatusBadge } from "../components/media/M
 import MediaThumbnailPicker from "../components/media/MediaThumbnailPicker";
 import ReplacementComparison from "../components/media/ReplacementComparison";
 import LiveNowPanel from "../components/media/LiveNowPanel";
-import { mediaCaptionPresets, type MediaCaptionPreset } from "../lib/mediaCaptionPresets";
+import { mediaCaptionPresets, mediaSubjects, type MediaCaptionPreset } from "../lib/mediaCaptionPresets";
 import { InventoryMedia } from "../components/media/WebsitePhotoInventory";
-import { inheritedPositionMedia, positionAssignment, WEBSITE_ORIGIN } from "../lib/websiteMediaInventory";
+import { inheritedPositionMedia, linkedDestinations, WEBSITE_ORIGIN } from "../lib/websiteMediaInventory";
+import { publicationArea } from "../lib/areaPublication";
 import { findWebsiteMediaPosition } from "../../shared/mediaWebsitePositions.js";
+import { isPublicMediaText, MEDIA_PRIVACY_MESSAGE } from "../../shared/publicMediaText.js";
 
 import type {
   BeforeAfter,
@@ -82,9 +85,13 @@ const positionTypes: { value: GallerySlot["kind"]; label: string }[] = [
   { value: "video", label: "Videos" },
 ];
 
+const describeMediaError = (message: string) =>
+  /private (?:r2 )?original (?:was )?not found/i.test(message)
+    ? "We couldn’t find the original file. Retry the upload with the same file. If it’s still in your queue, use Retry remaining files."
+    : message;
 const explain = (error: unknown) =>
   error instanceof Error
-    ? error.message
+    ? describeMediaError(error.message)
     : "The request could not be completed. Please retry.";
 
 const registeredPosition = (usages: MediaUsage[]) => usages.map(usage => findWebsiteMediaPosition(usage.pageKey)).find(Boolean);
@@ -324,6 +331,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
   const visible = (library?.assets || []).filter((asset) =>
     matchesMediaFilter(asset, filter),
   );
+  const needsAttention = library?.assets.filter(asset => matchesMediaFilter(asset, "failed")) ?? [];
 
   async function run(work: () => Promise<void>) {
     if (inFlight.current) return;
@@ -344,8 +352,24 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
     }
   }
 
+  const queueKey = (file: File) => JSON.stringify([topic, stage, file.name, file.size, file.lastModified]);
+  const retryPending = files.some(file => retryIds.current.has(queueKey(file)));
+
+  // A library retry can finish the same record as a queued transfer. Match
+  // by server ID, never filename (phones often reuse camera filenames).
+  function clearRecovered(id: string) {
+    const recovered = new Set(files.filter(file => retryIds.current.get(queueKey(file)) === id));
+    for (const [key, savedId] of retryIds.current) {
+      if (savedId === id) retryIds.current.delete(key);
+    }
+    if (!recovered.size) return;
+    setFiles(previous => previous.filter(file => !recovered.has(file)));
+    setUploadIssues(previous => previous.filter(item => !recovered.has(item.file)));
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
   async function transfer(file: File, existing?: MediaAsset) {
-    const key = JSON.stringify([topic, stage, file.name, file.size, file.lastModified]);
+    const key = queueKey(file);
 
     const oldId = existing?.id || retryIds.current.get(key);
 
@@ -389,7 +413,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
               },
         ),
       });
-      retryIds.current.set(key, plan.id);
+      if (!existing) retryIds.current.set(key, plan.id);
       plannedId = plan.id;
       originalStored = Boolean(plan.alreadyStored);
       if (control.signal.aborted) throw new Error("Upload cancelled. This file remains selected for retry.");
@@ -414,7 +438,8 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
         body: JSON.stringify({ action: "complete" }),
       });
 
-      retryIds.current.delete(key);
+      if (existing) clearRecovered(plan.id);
+      else retryIds.current.delete(key);
     } catch (err) {
       // Verification may fail after storage accepted the original. Keep its
       // recovery state, and let retry-upload/complete check the same record.
@@ -443,6 +468,10 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
       try {
         for (const file of selected) {
           if (cancelRequested.current) break;
+          if (navigator.onLine === false) {
+            setNotice("You’re offline. The remaining files are still selected. Keep this page open and resume the upload when you reconnect.");
+            return;
+          }
           try {
             await transfer(file);
             stored += 1;
@@ -465,7 +494,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
       } finally {
         uploadingBatch.current = false;
         setProgress(null);
-        await load();
+        if (navigator.onLine !== false) await load();
       }
     });
   }
@@ -550,13 +579,20 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
         throw err;
       }
       if (version !== selectionVersion.current) return;
+      // The library page takes precedence over assignedAssets. Refresh both
+      // copies so a caption edited since load cannot shadow the server preview.
+      // Preview responses omit usage data, which the library still needs.
+      const reviewed = new Map(result.assets.map(asset => [
+        asset.id, { ...asset, usages: byId.get(asset.id)?.usages ?? asset.usages },
+      ]));
       setLibrary((previous) =>
         previous
           ? {
               ...previous,
+              assets: previous.assets.map(asset => reviewed.get(asset.id) ?? asset),
               assignedAssets: [
                 ...new Map(
-                  [...(previous.assignedAssets || []), ...result.assets].map(
+                  [...(previous.assignedAssets || []), ...reviewed.values()].map(
                     (asset) => [asset.id, asset],
                   ),
                 ).values(),
@@ -565,6 +601,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
           : previous,
       );
       setSelection(result.selections);
+      setRemoval(null);
       setReview(result);
     });
   }
@@ -806,7 +843,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
               </label>
               <details className="mb-5 rounded-xl border border-silver-300 bg-white p-4">
                 <summary className="cursor-pointer font-semibold">How this changes the existing website photos</summary>
-                <p className="my-3 text-sm text-navy-700">The first published service result can also supply its opening photo. Sofa and end-of-tenancy opening photos are reused in the homepage carousel. A video is not used as a still hero photo. Built-in gallery items remain separate: these positions add to the gallery, rather than replacing a similarly numbered built-in item.</p>
+                <p className="my-3 text-sm text-navy-700">These positions add work to your gallery. The first suitable result can also supply a service opening or a homepage service card until you choose its own photo. To replace an existing picture, use Website media.</p>
                 <p className="mb-3 text-sm">Use Live on website to find the original for each position.</p>
               </details>
               <div role="group" aria-label="Position type" className="mb-5 flex flex-wrap gap-2">
@@ -891,7 +928,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                       ? "Choose both photographs from the same job. Both change together after publication."
                       : "Choose one ready item, then preview where it will appear."}
                   </p>
-                  <details className="mt-3 text-sm text-navy-700"><summary className="w-fit cursor-pointer py-1 font-semibold">Where this is shown</summary><UsageList library={library} assets={byId} usages={target.usages} heading={targetUnavailable ? "Planned placement" : "Used on"} /></details>
+                  <UsageList library={library} assets={byId} usages={target.usages} selections={[target.assignments]} heading={targetUnavailable ? "Planned placement" : "Used on"} />
                   {targetUnavailable && (
                     <div className="mt-4 rounded-xl border border-amber-300 bg-white p-4 text-sm text-navy-800">
                       <p className="font-semibold">This position is not connected to a website page yet.</p>
@@ -914,7 +951,11 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                   </div>
                   {removal && <section aria-label="Remove published position" className="mt-4 rounded-xl border border-amber-300 bg-white p-4">
                     <h3 className="font-semibold">Review removal</h3>
-                    <UsageList library={library} assets={byId} usages={removal.impact} heading="Affected pages" />
+                    <UsageList library={library} assets={byId} usages={removal.impact} selections={[removal.expected]} heading="Affected pages" />
+                    {registeredPosition(target.usages) && <div className="mt-3">
+                      <p className="mb-2 text-sm font-semibold">After removal</p>
+                      <DefaultPhoto usages={target.usages} library={library} assets={byId} />
+                    </div>}
                     <p className="mt-2 text-sm leading-6">This CRM position will stop appearing. Pages may use another published result or a built-in photo. Gallery photos supplied with the website remain visible. The files stay in your library, and you can restore the previous selection from history.</p>
                     <div className="mt-3 flex flex-wrap gap-3">
                       <button className={button} disabled={busy} onClick={() => setRemoval(null)}>Keep published</button>
@@ -1001,7 +1042,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                             : "No library media here yet. The built-in gallery photos stay as they are; this is added ahead of them."}
                         />
                       </div>
-                      <UsageList library={library} assets={byId} usages={review.impact} heading="Pages that will change" />
+                      <UsageList library={library} assets={byId} usages={review.impact} selections={[review.expected, review.selections]} heading="Pages that will change" />
                       <p className="my-3 text-sm text-navy-700">
                         Previous media stays in your library. Other staff
                         changes are checked before this version is saved.
@@ -1071,7 +1112,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                   <select
                     className={field}
                     value={stage}
-                    disabled={busy}
+                    disabled={busy || retryPending}
                     onChange={(event) =>
                       setStage(event.target.value as BeforeAfter)
                     }
@@ -1118,6 +1159,7 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                       {files.length === 1 ? "1 file ready to upload" : `${files.length} files ready to upload`}
                     </p>
                     <p className="mt-1 text-navy-700">Choose more files to add to this queue.</p>
+                    {retryPending && <p className="mt-1 text-navy-700">Finish or remove pending uploads before changing the stage. You can also edit the stage in the library afterwards.</p>}
                     <ul aria-label="Files ready to upload" className="mt-1 list-disc pl-5 text-navy-700">
                       {files.map((file) => {
                         const check = checkMediaFile(file);
@@ -1241,6 +1283,11 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                   <h2 className="text-xl font-semibold text-navy-950">
                     Your media library
                   </h2>
+                  {(needsAttention.length > 0 || filter === "failed") && <button type="button" className={button}
+                    aria-pressed={filter === "failed"} onClick={() => setFilter(filter === "failed" ? "all" : "failed")}>
+                    {filter === "failed" ? "Show everything" : needsAttention.some(asset => asset.status === "ready")
+                      ? `Review items that need attention (${needsAttention.length})` : `Review unfinished uploads (${needsAttention.length})`}
+                  </button>}
                   <button className={button} disabled={busy || !bulkIds.length} onClick={() => leaveEditor(() => setBulkOpen(true))}>
                     Edit selected details ({bulkIds.length}/10)
                   </button>
@@ -1289,11 +1336,12 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                           Uploaded {formatMediaDate(asset.createdAt)} · {formatFileSize(Number(asset.size))}
                         </p>
                         <p className="mt-2"><MediaStatusBadge asset={asset} /></p>
-                        <p className="mt-1 text-sm text-navy-700">{mediaStatusSummary(asset).help}</p>
+                        {(!asset.processingError || !["uploading", "failed"].includes(asset.status)) &&
+                          <p className="mt-1 text-sm text-navy-700">{mediaStatusSummary(asset).help}</p>}
                         {asset.usages.some(isCurrentMediaUsage) && <UsageList library={library} assets={byId} usages={asset.usages} heading="Shown on" />}
                         {asset.processingError && (
                           <p className="mt-2 text-sm text-red-800">
-                            {asset.processingError}
+                            {describeMediaError(asset.processingError)}
                           </p>
                         )}
                         <div className="mt-3 flex flex-wrap gap-2">
@@ -1315,10 +1363,12 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                                   disabled={busy}
                                   onChange={(event) => {
                                     const file = event.target.files?.[0];
+                                    event.target.value = "";
                                     if (file)
                                       void run(async () => {
                                         try {
                                           await transfer(file, asset);
+                                          setNotice("Original checked. See its current status in the library.");
                                         } finally {
                                           setProgress(null);
                                           await load();
@@ -1338,6 +1388,8 @@ function MediaManagerContent({ ownerId }: { ownerId: string }) {
                                         action: "complete",
                                       }),
                                     });
+                                    clearRecovered(asset.id);
+                                    setNotice("Original checked. See its current status in the library.");
                                     await load();
                                   })
                                 }
@@ -1432,15 +1484,22 @@ function DefaultPhoto({ usages, library, assets }: { usages: MediaUsage[]; libra
   return <div className="max-w-sm overflow-hidden rounded-lg bg-silver-100 p-3"><InventoryMedia item={item} /><p className="mt-2 text-sm text-navy-700">{inherited ? "From a shared published selection." : "Original website media."}</p></div>;
 }
 
-function UsageList({ usages, heading = "Used on", library, assets }: { usages: MediaUsage[]; heading?: string; library?: MediaLibrary; assets?: Map<string, MediaAsset> }) {
+function UsageList({ usages, heading = "Used on", library, assets, selections = [] }: { usages: MediaUsage[]; heading?: string; library?: MediaLibrary; assets?: Map<string, MediaAsset>; selections?: MediaAssignment[][] }) {
   const destinations = usages.filter(isCurrentMediaUsage).flatMap(usage => {
     const entry = findWebsiteMediaPosition(usage.pageKey);
-    return entry ? entry.pages.filter(page => !(page.overriddenBy && library && assets && positionAssignment(page.overriddenBy, library, assets))) : [{ path: PAGE_PATHS[usage.pageKey], label: positionPageLabel(usage), section: usage.componentLabel }];
+    if (!entry) return [{ path: PAGE_PATHS[usage.pageKey], label: positionPageLabel(usage), section: usage.componentLabel }];
+    return library && assets ? linkedDestinations(entry, library, assets) : entry.pages;
   });
+  for (const selection of selections) {
+    const area = assets && publicationArea(usages, selection, assets);
+    if (area) destinations.push({ path: area.path, label: area.name, section: "Local job gallery" });
+  }
   const visibleUsages = [...new Map(destinations.map(page => [JSON.stringify(page), page])).values()];
+  const pageCount = new Set(visibleUsages.map(page => page.path?.split(/[?#]/)[0] || page.label)).size;
   return (
     <div className="mt-3">
-      <h3 className="text-sm font-semibold text-navy-950">{heading}</h3>
+      <h3 className="mr-2 inline-block text-sm font-semibold text-navy-950">{heading}</h3>
+      {pageCount > 0 && <span className="inline-block rounded-full bg-sky-100 px-2 py-1 text-xs font-medium text-sky-900">{pageCount} {pageCount === 1 ? "page" : "pages"}</span>}
       {visibleUsages.length ? (
         <ul className="mt-1 list-disc pl-5 text-sm text-navy-700">
           {visibleUsages.map((page) => (
@@ -1569,8 +1628,10 @@ function MetadataEditor({
   const [presetId, setPresetId] = useState<MediaCaptionPreset["id"]>("simple");
   const [replacement, setReplacement] = useState<MediaCaptionPreset | null>(null);
   const [captionNotice, setCaptionNotice] = useState("");
-  const suggestions = mediaCaptionPresets(values.category, values.beforeAfter, asset.mediaType);
+  const [subject, setSubject] = useState("");
+  const suggestions = mediaCaptionPresets(values.category, values.beforeAfter, asset.mediaType, subject);
   const suggestion = suggestions.find((item) => item.id === presetId) || suggestions[0];
+  const publicText = isPublicMediaText(values.title) && isPublicMediaText(values.altText);
   const dirty = Object.entries(values).some(([key, value]) => value !== asset[key as keyof typeof values]);
   useEffect(() => {
     onDirtyChange(dirty);
@@ -1587,6 +1648,7 @@ function MetadataEditor({
       pairKey: asset.pairKey,
     });
     setPresetId("simple");
+    setSubject("");
     setReplacement(null);
     setCaptionNotice("");
   }, [asset]);
@@ -1603,7 +1665,7 @@ function MetadataEditor({
       className="rounded-2xl border-2 border-sky-300 bg-sky-50 p-5"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(values);
+        if (publicText) onSave(values);
       }}
     >
       <h2 tabIndex={-1} className="text-xl font-semibold text-navy-950">
@@ -1623,7 +1685,8 @@ function MetadataEditor({
       {storageFailed && <p role="alert" className="mt-3 text-sm text-amber-950">This browser could not keep a recovery copy. Save your details before leaving.</p>}
       <p className="mt-2 text-sm text-navy-700">
         Describe only what the media shows. Add an area only when known and
-        approved for publication. Caption edits update its published uses.
+        approved for publication. Leave out names, addresses and contact details.
+        Caption edits update published uses. Comparisons use the Before photo’s title.
       </p>
       <div className="mt-4 max-w-sm overflow-hidden rounded-xl">
         <Preview asset={asset} label={asset.mediaType === "video" ? "Your video" : "Your photo"} />
@@ -1638,6 +1701,7 @@ function MetadataEditor({
               ...previous,
               category: event.target.value as MediaCategory,
             }));
+            setSubject("");
             setReplacement(null);
             setCaptionNotice("");
           }}
@@ -1678,10 +1742,20 @@ function MetadataEditor({
       <section aria-label="Suggested wording" className="mt-5 rounded-xl border border-sky-200 bg-white p-4">
         <h3 className="font-semibold text-navy-950">Start with a suggestion</h3>
         <p className="mt-1 text-sm leading-6 text-navy-700">
-          These use your chosen service, stage and file type. Check they match
-          this media, then add your own detail if you want. You can also write
-          directly in the fields below.
+          Choose what’s visible to make your caption more specific. This uses only
+          your choices. Check both lines before applying them or write your own below.
         </p>
+        <label className="mt-3 block text-sm font-semibold text-navy-950">
+          What’s visible? (optional)
+          <select className={field} value={subject} onChange={(event) => {
+            setSubject(event.target.value);
+            setReplacement(null);
+            setCaptionNotice("");
+          }}>
+            <option value="">General wording</option>
+            {mediaSubjects[values.category].map(item => <option key={item}>{item}</option>)}
+          </select>
+        </label>
         <label className="mt-3 block text-sm font-semibold text-navy-950">
           Wording style
           <select className={field} value={presetId} onChange={(event) => {
@@ -1730,22 +1804,24 @@ function MetadataEditor({
         }} />
         <span className="mt-1 block text-sm font-normal text-navy-700">Describes the photo or video for people using screen readers. Add any visible details you want to include.</span>
       </label>
+      {!publicText && <p role="alert" className="mt-2 font-semibold text-red-800">{MEDIA_PRIVACY_MESSAGE}</p>}
+      <AreaPublicationField
+        value={values.locationLabel}
+        original={asset.locationLabel}
+        fieldClass={field}
+        onChange={(locationLabel) => setValues((previous) => ({ ...previous, locationLabel }))}
+      />
       <details className="mt-4">
         <summary className="cursor-pointer font-semibold text-navy-950">More details (optional)</summary>
-        {[
-          ["locationLabel", "Known area (optional)", 100],
-          ["pairKey", "Job / pair name (optional)", 64],
-        ].map(([key, label, max]) => (
-          <label key={key} className="mt-3 block font-semibold text-navy-950">
-            {label}
-            <input className={field} maxLength={Number(max)} value={values[key as keyof typeof values]} onChange={(event) =>
-              setValues((previous) => ({ ...previous, [key]: event.target.value }))
-            } />
-          </label>
-        ))}
+        <label className="mt-3 block font-semibold text-navy-950">
+          Job / pair name (optional)
+          <input className={field} maxLength={64} value={values.pairKey} onChange={(event) =>
+            setValues((previous) => ({ ...previous, pairKey: event.target.value }))
+          } />
+        </label>
       </details>
       <div className="mt-4 flex gap-3">
-        <button disabled={busy} className={primary}>
+        <button disabled={busy || !publicText} className={primary}>
           Save details
         </button>
         <button type="button" disabled={busy} className={button} onClick={onClose}>

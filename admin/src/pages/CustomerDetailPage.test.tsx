@@ -170,7 +170,7 @@ describe('CustomerDetailPage', () => {
 
     authFetchMock.mockResolvedValueOnce({ ok: true, bookingId: 'new-booking-id', bookingRef: 'N152NG010826' });
     await user.type(within(dialog).getByLabelText(/service \*/i), 'Deep clean');
-    await user.selectOptions(within(dialog).getByLabelText(/Payment arrangement/), 'after_clean');
+    await user.click(within(dialog).getByRole('radio', { name: /No deposit/ }));
     await user.click(within(dialog).getByRole('button', { name: /^create booking$/i }));
 
     await waitFor(() => {
@@ -190,7 +190,7 @@ describe('CustomerDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /create booking/i }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText(/service \*/i), 'Carpet cleaning');
-    await user.selectOptions(within(dialog).getByLabelText(/Payment arrangement/), 'after_clean');
+    await user.click(within(dialog).getByRole('radio', { name: /No deposit/ }));
     await user.click(within(dialog).getByRole('button', { name: /^create booking$/i }));
     await user.click(screen.getByRole('link', { name: 'Next customer' }));
     await screen.findByRole('heading', { name: 'Current customer' });

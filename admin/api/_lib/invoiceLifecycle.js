@@ -129,10 +129,8 @@ function validateItemsInput(items) {
   return { ok: true };
 }
 
-// Creates a draft invoice (manual or booking-based — bookingId is optional
-// and, when present, is only used to snapshot prefill fields; it never
-// rewrites the booking itself). Returns { ok, invoice } or { ok, error }.
-export async function createDraftInvoice(supabase, input, adminId) {
+// Both draft writers use exactly the same validation, calculations and allowlisted fields.
+export function prepareDraftInvoice(input, adminId) {
   const customerCheck = validateCustomer(input.customer);
   if (!customerCheck.ok) return { ok: false, error: customerCheck.error };
 
@@ -150,55 +148,44 @@ export async function createDraftInvoice(supabase, input, adminId) {
   const fieldsCheck = validateDraftPaymentAndContactFields(input);
   if (!fieldsCheck.ok) return { ok: false, error: fieldsCheck.error };
 
-  const { data: invoiceRow, error: invoiceErr } = await supabase
-    .from('invoices')
-    .insert({
-      booking_id: input.bookingId || null,
-      customer_name: input.customer.name.trim(),
-      customer_email: input.customer.email || null,
-      customer_phone: input.customer.phone || null,
-      customer_address: input.customer.address || null,
-      customer_postcode: input.customer.postcode || null,
-      po_reference: input.poReference || null,
-      issue_date: input.issueDate || null,
-      due_date: input.dueDate || null,
-      service_date: input.serviceDate || null,
-      booking_ref_snapshot: input.bookingRefSnapshot || null,
-      subtotal: totalsResult.totals.subtotal,
-      document_discount: totalsResult.totals.documentDiscount,
-      tax_total: totalsResult.totals.taxTotal,
-      total: totalsResult.totals.total,
-      deposit_applied: totalsResult.totals.depositApplied,
-      amount_paid: 0,
-      amount_due: totalsResult.totals.amountDue,
-      customer_notes: input.customerNotes || null,
-      internal_notes: input.internalNotes || null,
-      payment_terms: input.paymentTerms || getBusinessSettings().newInvoicePaymentTermsText,
-      document_status: 'draft',
-      payment_status: 'unpaid',
-      created_by_admin_id: adminId,
-      payment_option: fieldsCheck.paymentOption,
-      stripe_payment_link_url: fieldsCheck.stripePaymentLinkUrl,
-      service_contact_name: fieldsCheck.serviceContactName,
-      service_contact_email: fieldsCheck.serviceContactEmail,
-      service_contact_phone: fieldsCheck.serviceContactPhone,
-      service_address: fieldsCheck.serviceAddress,
-      service_contact_postcode: fieldsCheck.serviceContactPostcode,
-      invoice_recipient_email: fieldsCheck.invoiceRecipientEmail,
-      receipt_recipient_email: fieldsCheck.receiptRecipientEmail,
-      billing_customer_id: fieldsCheck.billingCustomerId,
-      service_customer_id: fieldsCheck.serviceCustomerId,
-    })
-    .select('id')
-    .single();
-
-  if (invoiceErr) {
-    console.error('[admin/api] invoice create failed:', invoiceErr.code, invoiceErr.message);
-    return { ok: false, error: 'Failed to create invoice' };
-  }
-
+  const invoice = {
+    booking_id: input.bookingId || null,
+    customer_name: input.customer.name.trim(),
+    customer_email: input.customer.email || null,
+    customer_phone: input.customer.phone || null,
+    customer_address: input.customer.address || null,
+    customer_postcode: input.customer.postcode || null,
+    po_reference: input.poReference || null,
+    issue_date: input.issueDate || null,
+    due_date: input.dueDate || null,
+    service_date: input.serviceDate || null,
+    booking_ref_snapshot: input.bookingRefSnapshot || null,
+    subtotal: totalsResult.totals.subtotal,
+    document_discount: totalsResult.totals.documentDiscount,
+    tax_total: totalsResult.totals.taxTotal,
+    total: totalsResult.totals.total,
+    deposit_applied: totalsResult.totals.depositApplied,
+    amount_paid: 0,
+    amount_due: totalsResult.totals.amountDue,
+    customer_notes: input.customerNotes || null,
+    internal_notes: input.internalNotes || null,
+    payment_terms: input.paymentTerms || getBusinessSettings().newInvoicePaymentTermsText,
+    document_status: 'draft',
+    payment_status: 'unpaid',
+    created_by_admin_id: adminId,
+    payment_option: fieldsCheck.paymentOption,
+    stripe_payment_link_url: fieldsCheck.stripePaymentLinkUrl,
+    service_contact_name: fieldsCheck.serviceContactName,
+    service_contact_email: fieldsCheck.serviceContactEmail,
+    service_contact_phone: fieldsCheck.serviceContactPhone,
+    service_address: fieldsCheck.serviceAddress,
+    service_contact_postcode: fieldsCheck.serviceContactPostcode,
+    invoice_recipient_email: fieldsCheck.invoiceRecipientEmail,
+    receipt_recipient_email: fieldsCheck.receiptRecipientEmail,
+    billing_customer_id: fieldsCheck.billingCustomerId,
+    service_customer_id: fieldsCheck.serviceCustomerId,
+  };
   const itemRows = totalsResult.totals.lineItems.map((item, index) => ({
-    invoice_id: invoiceRow.id,
     description: item.description,
     quantity: item.quantity,
     unit_price: item.unitPrice,
@@ -207,6 +194,27 @@ export async function createDraftInvoice(supabase, input, adminId) {
     sort_order: index,
   }));
 
+  return { ok: true, invoice, itemRows };
+}
+
+// Creates a draft invoice (manual or booking-based — bookingId is optional
+// and, when present, is only used to snapshot prefill fields; it never
+// rewrites the booking itself). Returns { ok, invoice } or { ok, error }.
+export async function createDraftInvoice(supabase, input, adminId) {
+  const prepared = prepareDraftInvoice(input, adminId);
+  if (!prepared.ok) return prepared;
+  const { data: invoiceRow, error: invoiceErr } = await supabase
+    .from('invoices')
+    .insert(prepared.invoice)
+    .select('id')
+    .single();
+
+  if (invoiceErr) {
+    console.error('[admin/api] invoice create failed:', invoiceErr.code, invoiceErr.message);
+    return { ok: false, error: 'Failed to create invoice' };
+  }
+
+  const itemRows = prepared.itemRows.map(item => ({ ...item, invoice_id: invoiceRow.id }));
   const { error: itemsErr } = await supabase.from('invoice_items').insert(itemRows);
   if (itemsErr) {
     console.error('[admin/api] invoice_items create failed:', itemsErr.code, itemsErr.message);

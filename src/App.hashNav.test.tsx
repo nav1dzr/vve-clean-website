@@ -74,7 +74,7 @@ describe('hash navigation to #quote', () => {
       expect(document.activeElement?.id).toBe('quote');
     });
     // The redesigned Carpet page names the service in its heading's kicker.
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Carpet cleaning London');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Carpet cleaning in London');
     expect(screen.getByRole('button', { name: 'Increase Bedroom quantity' })).toBeInTheDocument();
   });
 });

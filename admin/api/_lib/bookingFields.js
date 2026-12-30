@@ -7,6 +7,10 @@
 // sensitive column someone adds to `bookings`) can never leak through a
 // Phase 2 API response even by accident.
 
+import { isStaffBooking } from './staffBooking.js';
+import { isValidUuid } from './normalise.js';
+import { publicQuoteConfig } from '../../../shared/publicQuoteConfig.js';
+
 export const BOOKING_STATUS_VALUES = [
   'new', 'confirmed', 'scheduled', 'in_progress',
   'completed', 'rescheduled', 'cancelled', 'no_show',
@@ -32,7 +36,7 @@ export const NOTIFICATION_FILTER_VALUES = ['failed'];
 // before a booking_journeys row exists. Older records without this explicit
 // saved choice keep their original internal-status controls.
 export function hasExplicitManualWorkflow(row) {
-  return row?.first_source === 'admin_manual'
+  return isStaffBooking(row)
     && ['after_clean', 'deposit_after_agreement'].includes(row?.quote_config?.manualPaymentPlan);
 }
 
@@ -60,7 +64,7 @@ export const DETAIL_SELECT = [
   'status',
   'stripe_session_id', 'stripe_payment_intent_id',
   'offer_code', 'discount_percent', 'standard_total', 'discount_amount', 'final_total_after_discount',
-  'first_source', 'last_source', 'landing_page',
+  'first_source', 'last_source', 'landing_page', 'request_key',
   'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'gclid',
   'measurement_advertising_consent', 'measurement_consent_withdrawn_at', 'measurement_is_test',
   'email_customer_sent', 'email_business_sent', 'telegram_sent', 'sheets_sent',
@@ -125,6 +129,7 @@ export function toNote(row) {
 }
 
 export function toDetail(row) {
+  const staff = isStaffBooking(row);
   const hasBalanceInputs = row.total_price != null && row.deposit_amount != null;
   const awaitingAvailabilityReview = row.payment_status === 'pending_payment' && row.deposit_amount === 0 && ['new', null, undefined].includes(row.status) && !['paid','waived'].includes(row.balance_status);
 
@@ -137,7 +142,9 @@ export function toDetail(row) {
     address: row.address,
     postcode: row.postcode,
     service: row.service,
-    quoteConfig: row.quote_config,
+    quoteConfig: staff ? row.quote_config : publicQuoteConfig(row.quote_config),
+    ...(staff && isValidUuid(row.quote_config?.manualCustomerId)
+      ? { savedCustomerId: row.quote_config.manualCustomerId } : {}),
     ...(row.measurement_is_test === true ? { isTest: true } : {}),
     preferredDate: row.preferred_date,
     preferredTime: row.preferred_time,
@@ -162,7 +169,7 @@ export function toDetail(row) {
       standardTotal: row.standard_total,
       discountAmount: row.discount_amount,
       finalTotalAfterDiscount: row.final_total_after_discount,
-      firstSource: row.first_source,
+      firstSource: row.first_source === 'admin_manual' && !staff ? null : row.first_source,
       lastSource: row.last_source,
       landingPage: row.landing_page,
       utmSource: row.utm_source,
@@ -196,11 +203,11 @@ export function journeyPaymentPlan(journey) {
   return ['after_clean', 'deposit_after_agreement'].includes(active?.paymentPlan) ? active.paymentPlan : undefined;
 }
 
-export async function applyJourneyReadState(supabase, cards) {
+export async function applyJourneyReadState(supabase, cards, { flagUnavailable = false } = {}) {
   const ids=[...new Set(cards.map(c=>c.id))];
   if(!ids.length) return cards;
   const {data,error}=await supabase.from('booking_journeys').select('booking_id,state,snapshot,previous_snapshot,draft').in('booking_id',ids);
-  if(error) return cards;
+  if(error) return flagUnavailable ? cards.map(c => ({ ...c, journeyUnavailable: true })) : cards;
   const journeys=new Map((data||[]).map(j=>[j.booking_id,j]));
   return cards.map(c=>{
     const journey=journeys.get(c.id);

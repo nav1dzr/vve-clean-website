@@ -33,11 +33,11 @@ export default function WorkBehindSofaPage() {
     <BookingProvider>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: SCHEMA }} />
       <WbPage>
-        <WbHeader ctaHref="#quote" />
+        <WbHeader ctaHref="#quote-start" />
         <main id="main-content">
           <SofaOpening />
 
-          <div className="wb-legacy"><QuoteCalculator mode="upholstery" /></div>
+          <div className="wb-legacy"><QuoteCalculator workBehind mode="upholstery" /></div>
 
           <section className="wb-sec wb-sec--mist" id="results" aria-labelledby="wb-sofa-results">
             <div className="wb-w">
@@ -84,13 +84,13 @@ export default function WorkBehindSofaPage() {
             <div className="wb-w">
               <h2 className="wb-h2" id="wb-sofa-last">Sofa looking tired?</h2>
               <p className="wb-sub">{BOOKING_REQUEST_NOTE}</p>
-              <div className="wb-acts"><WbLink className="wb-btn" href="#quote">Get my price</WbLink></div>
+              <div className="wb-acts"><WbLink className="wb-btn" href="#quote-start">Get my price</WbLink></div>
               <a className="wb-last__tel" href={WB_PHONE_HREF}>{WB_PHONE_DISPLAY}</a>
             </div>
           </section>
         </main>
         <WbFooter />
-        <WbDock quoteHref="#quote" />
+        <WbDock quoteHref="#quote-start" />
       </WbPage>
     </BookingProvider>
   );

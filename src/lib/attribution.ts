@@ -155,12 +155,15 @@ export function setLeafletOffer(): void {
  *           booking — for any visitor who had not answered the banner. Absence
  *           of consent is not permission.
  *
- * The in-memory entry snapshot is deliberately NOT discarded here: it is the
- * current visit's own URL, held in memory, and it is what gets written if the
- * visitor goes on to accept.
+ * Keep an undecided visit in memory for a late first choice. Withdrawals end
+ * the old visit so re-enabling the preference cannot restore its campaign.
  */
 export function setAdvertisingConsent(granted: boolean): void {
-  if (!granted && advertisingConsent) capturedRequestEntry = true;
+  if (!granted && advertisingConsent) {
+    capturedRequestEntry = true;
+    entry = null;
+    leafletVisit = false;
+  }
   advertisingConsent = granted;
   consentRecord = null;
   if (granted) persistIfConsented();
@@ -297,7 +300,7 @@ function expireAttribution(): void {
     }
   }
   const timestamp = firstTouch ? Date.parse(firstTouch) : NaN;
-  if (!Number.isFinite(timestamp) || Date.now() - timestamp > ATTRIBUTION_MAX_AGE || timestamp > Date.now() + 60000) clearAdvertisingAttribution();
+  if (!Number.isFinite(timestamp) || Date.now() - timestamp >= ATTRIBUTION_MAX_AGE || timestamp > Date.now() + 60000) clearAdvertisingAttribution();
 }
 
 /** Test-only: drops the in-memory entry record so cases cannot bleed together. */
@@ -376,18 +379,25 @@ function captureRequestClick(): void {
   if (!advertisingConsent || !consentRecord || !entry || capturedRequestEntry) return;
   capturedRequestEntry = true;
   const params = new URLSearchParams(entry.search);
-  const kind = (['gclid', 'gbraid', 'wbraid'] as const).find(key => /^[A-Za-z0-9._~-]{1,200}$/.test(params.get(key) || ''));
-  if (!kind) return; // Plain visits never refresh matching retention.
+  const keys = ['gclid', 'gbraid', 'wbraid'] as const;
+  const kind = keys.find(key => /^[A-Za-z0-9._~-]{1,200}$/.test(params.get(key) || ''));
+  // Keep the booking adapter's existing priority. Enquiries require one
+  // unambiguous ID, including when the same parameter occurs more than once.
+  const ambiguous = keys.flatMap(key => params.getAll(key)).filter(Boolean).length > 1;
+  if (!kind && !ambiguous) return; // A plain visit never refreshes matching retention.
   try {
     const previous = JSON.parse(localStorage.getItem(REQUEST_CLICK_KEY) || 'null');
-    if (previous && (Date.parse(previous.at) >= Date.parse(entry.firstTouchAt) ||
-        (previous.kind === kind && previous.value === params.get(kind)))) return;
-    localStorage.setItem(REQUEST_CLICK_KEY, JSON.stringify({ kind, value: params.get(kind), at: entry.firstTouchAt, consent: consentRecord.timestamp }));
+    if (previous && Date.parse(previous.at) > Date.parse(entry.firstTouchAt)) return;
+    if (!kind || (previous?.kind === kind && previous.value === params.get(kind))) {
+      if (previous && ambiguous) localStorage.setItem(REQUEST_CLICK_KEY, JSON.stringify({ ...previous, ambiguous }));
+      return;
+    }
+    localStorage.setItem(REQUEST_CLICK_KEY, JSON.stringify({ kind, value: params.get(kind), at: entry.firstTouchAt, consent: consentRecord.timestamp, ambiguous }));
   } catch { /* No storage means no persistent request matching. */ }
 }
 
 /** Read again after asynchronous waits, immediately before a request is sent. */
-export function getBookingAttribution(): AttributionData {
+export function getBookingAttribution(destination: 'booking' | 'enquiry' = 'booking'): AttributionData {
   try {
     const current = localStorage.getItem(CONSENT_STORAGE_KEY);
     if (current !== observedConsentStorage) {
@@ -405,10 +415,10 @@ export function getBookingAttribution(): AttributionData {
   try {
     const click = JSON.parse(localStorage.getItem(REQUEST_CLICK_KEY) || 'null');
     const at = Date.parse(click?.at);
-    if (click && ['gclid', 'gbraid', 'wbraid'].includes(click.kind) &&
+    if (click && (destination !== 'enquiry' || !click.ambiguous) && ['gclid', 'gbraid', 'wbraid'].includes(click.kind) &&
         typeof click.value === 'string' && /^[A-Za-z0-9._~-]{1,200}$/.test(click.value) &&
         click.consent === consentRecord.timestamp && Number.isFinite(at) &&
-        at <= Date.now() + 60000 && Date.now() - at <= ATTRIBUTION_MAX_AGE) {
+        at <= Date.now() + 60000 && Date.now() - at < ATTRIBUTION_MAX_AGE) {
       result[click.kind as 'gclid' | 'gbraid' | 'wbraid'] = click.value;
     }
   } catch { /* Fail closed for corrupt/unavailable storage. */ }

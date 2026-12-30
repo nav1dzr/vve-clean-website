@@ -204,10 +204,11 @@ export default function BookingJourneyPanel({
   }
   function save(e: FormEvent) {
     e.preventDefault();
-    void action("draft", { agreement: { ...agreement, changeReason: agreement.changeReason.trim() || "Booking details prepared in CRM for customer review." } });
+    void action("draft", { agreement: { ...agreement, changeReason: agreement.changeReason?.trim() || "Booking details prepared in CRM for customer review." } });
   }
   const j = view?.journey;
   const paid = j ? j.paid_pence - j.refunded_pence : 0;
+  const recordedTotal = j?.snapshot?.totalPence ?? agreement.totalPence;
   const locked = busy || loading || !view?.enabled;
   function update(key: keyof Agreement, value: string | number) {
     setAgreement((old) => ({ ...old, [key]: value }));
@@ -253,7 +254,7 @@ export default function BookingJourneyPanel({
         </p>
       )}
       {!booking.email && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">This booking has no customer email address. It can be kept as a manual record, but a booking email cannot reach the customer.</p>}
-      {(!j || j.state === "draft") &&
+      {booking.attribution?.firstSource !== 'admin_manual' && (!j || j.state === "draft") &&
         (booking.notifications.emailCustomerSent === false ||
           booking.notifications.emailBusinessSent === false) && (
           <button
@@ -297,12 +298,7 @@ export default function BookingJourneyPanel({
           <div>
             <dt className="text-xs text-navy-500">{j.paid_pence > 0 ? "Balance" : "Total"}</dt>
             <dd>
-              {money(
-                Math.max(
-                  0,
-                  (j.snapshot?.totalPence || agreement.totalPence) - paid,
-                ),
-              )}
+              {Number.isFinite(recordedTotal) ? money(Math.max(0, recordedTotal - paid)) : "Total not recorded"}
             </dd>
           </div>
         </dl>
@@ -371,7 +367,7 @@ export default function BookingJourneyPanel({
             <input
               required
               className={field}
-              value={agreement.service}
+              value={agreement.service ?? ""}
               onChange={(e) => update("service", e.target.value)}
               maxLength={200}
             />
@@ -384,7 +380,7 @@ export default function BookingJourneyPanel({
               type="number"
               min="0.01"
               step="0.01"
-              value={agreement.totalPence / 100}
+              value={Number.isFinite(agreement.totalPence) ? agreement.totalPence / 100 : ""}
               onChange={(e) =>
                 update("totalPence", Math.round(Number(e.target.value) * 100))
               }
@@ -396,7 +392,7 @@ export default function BookingJourneyPanel({
               required
               className={field}
               rows={6}
-              value={agreement.items}
+              value={agreement.items ?? ""}
               onChange={(e) => update("items", e.target.value)}
               maxLength={3000}
             />
@@ -408,7 +404,7 @@ export default function BookingJourneyPanel({
               required
               className={field}
               type="date"
-              value={agreement.date}
+              value={agreement.date ?? ""}
               onChange={(e) => update("date", e.target.value)}
             />
           </label>
@@ -418,7 +414,7 @@ export default function BookingJourneyPanel({
               required
               className={field}
               placeholder="e.g. 09:00–11:00"
-              value={agreement.time}
+              value={agreement.time ?? ""}
               onChange={(e) => update("time", e.target.value)}
             />
             <span className="mt-1 block text-xs text-navy-600">Prefilled from the request where possible. Replace it with the arrival window you agreed.</span>
@@ -428,7 +424,7 @@ export default function BookingJourneyPanel({
             <textarea
               required
               className={field}
-              value={agreement.address}
+              value={agreement.address ?? ""}
               onChange={(e) => update("address", e.target.value)}
             />
           </label>
@@ -437,7 +433,7 @@ export default function BookingJourneyPanel({
             <input
               required
               className={field}
-              value={agreement.postcode}
+              value={agreement.postcode ?? ""}
               onChange={(e) => update("postcode", e.target.value)}
               maxLength={12}
             />
@@ -463,7 +459,7 @@ export default function BookingJourneyPanel({
             <textarea
               className={field}
               rows={3}
-              value={agreement.scope}
+              value={agreement.scope ?? ""}
               onChange={(e) => update("scope", e.target.value)}
               maxLength={3000}
               placeholder="Anything specific to this clean, such as a treatment or an area needing extra care."
@@ -475,7 +471,7 @@ export default function BookingJourneyPanel({
             <textarea
               className={field}
               rows={3}
-              value={agreement.exclusions}
+              value={agreement.exclusions ?? ""}
               onChange={(e) => update("exclusions", e.target.value)}
               maxLength={2000}
               placeholder="Any work you specifically agreed to leave out."
@@ -486,7 +482,7 @@ export default function BookingJourneyPanel({
             <textarea
               className={field}
               rows={3}
-              value={agreement.accessNotes}
+              value={agreement.accessNotes ?? ""}
               onChange={(e) => update("accessNotes", e.target.value)}
               maxLength={2000}
               placeholder="For example: parking arrangements and any agreed Congestion Charge."
@@ -498,7 +494,7 @@ export default function BookingJourneyPanel({
             <textarea
               className={field}
               rows={2}
-              value={agreement.preparation}
+              value={agreement.preparation ?? ""}
               onChange={(e) => update("preparation", e.target.value)}
             />
             <span className="mt-1 block text-xs text-navy-600">Shown as a separate “Before we arrive” message in the email and booking page.</span>
@@ -508,7 +504,7 @@ export default function BookingJourneyPanel({
             <textarea
               className={field}
               rows={2}
-              value={agreement.changeReason}
+              value={agreement.changeReason ?? ""}
               onChange={(e) => update("changeReason", e.target.value)}
               placeholder="Record what was agreed during your conversation."
             />

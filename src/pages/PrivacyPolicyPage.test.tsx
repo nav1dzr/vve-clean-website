@@ -56,6 +56,8 @@ describe('PrivacyPolicyPage — cookies and Google Consent Mode', () => {
     // measurement already attached to a submitted request.
     expect(advertising).toMatch(/clear the advertising attribution stored in that browser/i);
     expect(advertising).toMatch(/contact us and quote the booking reference/i);
+    expect(text).toMatch(/withdraw advertising measurement consent for that enquiry and any booking/i);
+    expect(text).toMatch(/even if you have no booking reference/i);
     expect(advertising).toMatch(/discount you were promised continue to work/i);
     // And it must be clear nothing is transmitted while merely browsing.
     expect(advertising).toMatch(/attached to a booking request or contact enquiry when you submit it/i);
@@ -94,7 +96,7 @@ describe('PrivacyPolicyPage — cookies and Google Consent Mode', () => {
 
   it('dates the policy update and explains the saved-basket duration without changing consent settings', () => {
     const text = renderPage();
-    expect(text).toContain('Last updated: 12 September 2026');
+    expect(text).toContain('Last updated: 23 December 2026');
     expect(text).toMatch(/available to restore for 14 days after its last update/i);
     expect(text).toMatch(/without contact details or payment information/i);
   });

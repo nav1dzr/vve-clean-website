@@ -49,6 +49,27 @@ describe("media file check before upload", () => {
     });
   });
 
+  it.each(["constructor", "__proto__", "application/unknown"])(
+    "rejects an unknown reported type (%s) without stopping the rest of the batch",
+    (type) => {
+      const results = [file("photo.jpg", type), file("room.MOV", "")].map(checkMediaFile);
+      expect(results.map(result => result.ok)).toEqual([false, true]);
+    },
+  );
+
+  it.each(["room\\1.jpg", "area/2.jpg", "area\n3.jpg"])(
+    "rejects a filename the upload server cannot accept (%s)",
+    (name) => {
+      expect(checkMediaFile(file(name, "image/jpeg"))).toMatchObject({
+        ok: false, reason: expect.stringContaining("Rename"),
+      });
+    },
+  );
+
+  it.each([NaN, Infinity, 1.5])("rejects invalid sizes from a file provider", (size) => {
+    expect(checkMediaFile(file("area.HEIC", "", size))).toMatchObject({ ok: false });
+  });
+
   it("explains a mismatched extension, an empty file and an over-long name", () => {
     expect(checkMediaFile(file("photo.png", "image/jpeg"))).toMatchObject({
       ok: false, reason: expect.stringContaining(".jpg"),

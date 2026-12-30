@@ -5,6 +5,7 @@ import { createRouteElements, type RoutePages } from './routeDefinitions';
 // Each dynamic import is a page boundary. Unrelated pages remain unloaded.
 const loaders = {
   HomePage: () => import('./pages/WorkBehindHomePage'),
+  OffersPage: () => import('./pages/OffersPage'),
   PricingPage: () => import('./pages/WorkBehindPricingPage'),
   CommercialPage: () => import('./pages/WorkBehindCommercialPage'),
   BookingPage: () => import('./pages/BookingPage'),
@@ -34,6 +35,7 @@ const loaders = {
 export const clientPages: RoutePages = {
   HomePage: lazy(loaders.HomePage),
   PricingPage: lazy(loaders.PricingPage),
+  OffersPage: lazy(loaders.OffersPage),
   CommercialPage: lazy(loaders.CommercialPage),
   BookingPage: lazy(loaders.BookingPage),
   BookingManagementPage: lazy(loaders.BookingManagementPage),

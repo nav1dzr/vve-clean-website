@@ -3,6 +3,7 @@ import { corsHeaders } from './_lib/cors.js';
 import { getServiceClient } from './_lib/supabaseAdmin.js';
 import { CARD_SELECT, toCard, applyJourneyReadState } from './_lib/bookingFields.js';
 import { attentionSummary } from './_lib/attentionSummary.js';
+import { weeklyBookings } from './_lib/bookingFollowUp.js';
 
 export const config = { api: { bodyParser: false } };
 
@@ -55,10 +56,21 @@ export default async function handler(req, res) {
   }
 
   const today = todayIsoDate();
+  const view = new URL(req.url, 'https://x').searchParams.get('view');
+  if (view === 'weekly') {
+    try {
+      const totals = await weeklyBookings(supabase);
+      res.writeHead(200, headers);
+      return res.end(JSON.stringify(totals));
+    } catch {
+      res.writeHead(503, headers);
+      return res.end(JSON.stringify({ error: 'Weekly booking totals are unavailable.' }));
+    }
+  }
 
   // GET /api/dashboard-summary?view=attention — the Home "Needs attention"
   // counts. A separate, read-only view so the main summary is unchanged.
-  if (new URL(req.url, 'https://x').searchParams.get('view') === 'attention') {
+  if (view === 'attention') {
     try {
       res.writeHead(200, headers);
       return res.end(JSON.stringify(await attentionSummary(supabase, today)));

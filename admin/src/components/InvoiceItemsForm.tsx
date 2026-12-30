@@ -4,6 +4,7 @@ import type {
 } from '../types/invoice';
 import { PAYMENT_OPTION_VALUES } from '../types/invoice';
 import { formatMoney } from '../lib/format';
+import { quotationOptionPence } from '../../shared/quotationMoney.js';
 import { buildBookingRefBase } from '../lib/bookingRef';
 import ServiceTemplateCombobox from './ServiceTemplateCombobox';
 import CatalogueItemCombobox from './CatalogueItemCombobox';
@@ -42,6 +43,24 @@ function emptyItem(): FormItem {
 }
 
 const emptyServiceContact: InvoiceServiceContact = { name: '', email: '', phone: '', address: '', postcode: '' };
+
+export interface BookingCustomer {
+  id: string;
+  name: string;
+  role: 'owner' | 'payer' | 'tenant' | 'agent';
+}
+
+function customerOptions(customers: BookingCustomer[]) {
+  const records = new Map<string, { name: string; roles: string[] }>();
+  for (const { id, name, role } of customers) {
+    const record = records.get(id) ?? { name, roles: [] };
+    record.roles.push(role === 'owner' ? 'booking customer' : role);
+    records.set(id, record);
+  }
+  return Array.from(records, ([id, { name, roles }]) => (
+    <option key={id} value={id}>{name} ({roles.join(', ')})</option>
+  ));
+}
 
 export interface InvoiceItemsFormValue {
   customer: InvoiceCustomer;
@@ -93,8 +112,13 @@ export function emptyFormValue(prefill?: Partial<InvoiceItemsFormValue>): Invoic
 // INVOICE_RECEIPT_IMPLEMENTATION_PLAN.md §10). Deliberately simple: no
 // pence-rounding rigor needed for a live "roughly what will this cost"
 // summary, unlike admin/api/_lib/invoiceCalculations.js.
-function previewTotals(value: InvoiceItemsFormValue) {
-  const subtotal = value.items.reduce((sum, i) => sum + i.quantity * i.unitPrice - i.lineDiscount, 0);
+function previewTotals(value: InvoiceItemsFormValue, acceptedQuotation: boolean) {
+  // Accepted lines must match the issued quotation, including rounding per line.
+  const subtotal = acceptedQuotation
+    ? (quotationOptionPence({ items: value.items.map(i => ({
+      quantity: i.quantity, unitPence: Math.round(i.unitPrice * 100), discountPence: Math.round(i.lineDiscount * 100),
+    })) }) ?? 0) / 100
+    : value.items.reduce((sum, i) => sum + i.quantity * i.unitPrice - i.lineDiscount, 0);
   const total = Math.max(0, subtotal - value.documentDiscount);
   const amountDue = Math.max(0, total - value.depositApplied);
   return { subtotal, total, amountDue };
@@ -107,6 +131,8 @@ interface Props {
   submitting: boolean;
   error: string | null;
   recovery?: InvoiceRecoveryContext;
+  acceptedQuotation?: boolean;
+  bookingCustomers?: BookingCustomer[];
   onDirtyChange?: (dirty: boolean) => void;
   submissionBlocked?: boolean;
   secondaryAction?: { label: string; onClick: () => void; disabled?: boolean };
@@ -148,7 +174,7 @@ function recoveryText(snapshot: InvoiceRecoverySnapshot): string {
 }
 
 export default function InvoiceItemsForm({
-  initial, onSubmit, submitLabel, submitting, error, secondaryAction, recovery, onDirtyChange, submissionBlocked = false,
+  initial, onSubmit, submitLabel, submitting, error, secondaryAction, recovery, onDirtyChange, submissionBlocked = false, acceptedQuotation = false, bookingCustomers,
 }: Props) {
   // Parents key this form by authenticated user, document and server version.
   // Recovery is read only after the current document has loaded and passed auth.
@@ -311,7 +337,12 @@ export default function InvoiceItemsForm({
     };
   }
 
-  const totals = previewTotals(value);
+  const totals = previewTotals(value, acceptedQuotation);
+  // Null is unanswered. The empty string is an explicit "No saved record".
+  const needsCustomerReview = bookingCustomers && (
+    [value.billingCustomerId, value.serviceCustomerId].some(id => id !== '' && !bookingCustomers.some(c => c.id === id))
+    || (!value.billingCustomerId && !value.serviceCustomerId)
+  );
   const referencePostcode = serviceContactEnabled && value.serviceContact.postcode?.trim()
     ? value.serviceContact.postcode : value.customer.postcode;
 
@@ -376,7 +407,7 @@ export default function InvoiceItemsForm({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setValidationError(null);
-    if (submitting || submissionBlocked || olderCopy) return;
+    if (submitting || submissionBlocked || olderCopy || needsCustomerReview) return;
 
     if (!value.customer.name.trim()) {
       setValidationError('Customer name is required.');
@@ -439,8 +470,9 @@ export default function InvoiceItemsForm({
       serviceContact,
       invoiceRecipientEmail: value.invoiceRecipientEmail.trim() || null,
       receiptRecipientEmail: value.receiptRecipientEmail.trim() || null,
-      billingCustomerId: value.billingCustomerId,
-      serviceCustomerId: serviceContactEnabled ? value.serviceCustomerId : null,
+      // History links are independent of the optional printed service address.
+      billingCustomerId: value.billingCustomerId || null,
+      serviceCustomerId: value.serviceCustomerId || null,
     };
 
     try {
@@ -494,6 +526,33 @@ export default function InvoiceItemsForm({
         </div>
       )}
       <fieldset disabled={submitting || Boolean(olderCopy)} className="min-w-0">
+      {bookingCustomers && (
+        <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
+          <h2 className="text-sm font-semibold text-navy-950">Confirm customer records</h2>
+          <p className="mt-1 text-sm text-navy-700">Choose where to show this invoice and its receipt. Select the same record twice if one customer fills both roles. This does not change the contact details below.</p>
+          <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            {(['billingCustomerId', 'serviceCustomerId'] as const).map(field => (
+              <label key={field} className="min-w-0">
+                <span className={labelClass}>{field === 'billingCustomerId' ? 'Billing customer record' : 'Service customer record'}</span>
+                <select className={inputClass} required value={value[field] === '' ? 'none' : value[field] ?? ''}
+                  onChange={e => setValue({ ...value, [field]: e.target.value === 'none' ? '' : e.target.value })}>
+                  <option disabled value="">Choose a record</option>
+                  {customerOptions(bookingCustomers)}
+                  <option value="none">No saved record</option>
+                </select>
+              </label>
+            ))}
+          </div>
+          {needsCustomerReview ? (
+            <p className="mt-2 text-sm text-amber-900">Confirm both choices and link at least one saved record before saving.</p>
+          ) : (
+            <div role="status" className="mt-3 space-y-1 break-words rounded-lg bg-sky-50 p-3 text-sm text-navy-900">
+              <p><strong>Billing history</strong> · {bookingCustomers.find(c => c.id === value.billingCustomerId)?.name ?? 'No saved record'}</p>
+              <p><strong>Service history</strong> · {bookingCustomers.find(c => c.id === value.serviceCustomerId)?.name ?? 'No saved record'}</p>
+            </div>
+          )}
+        </section>
+      )}
       <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-navy-500">Customer</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -580,6 +639,19 @@ export default function InvoiceItemsForm({
         </div>
       </section>
 
+      {acceptedQuotation ? (
+        <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-navy-500">Accepted items</h2>
+          <ul className="mt-2 divide-y divide-silver-200">
+            {value.items.map(item => (
+              <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span className="min-w-0 break-words text-navy-950">{item.description}</span>
+                <span className="text-navy-700">{item.quantity} × {formatMoney(item.unitPrice)}{item.lineDiscount ? ' − ' + formatMoney(item.lineDiscount) : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
       <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-navy-500">Line items</h2>
@@ -670,6 +742,7 @@ export default function InvoiceItemsForm({
           ))}
         </div>
       </section>
+      )}
 
       <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-navy-500">Payment options</h2>
@@ -755,12 +828,14 @@ export default function InvoiceItemsForm({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label>
             <span className={labelClass}>Document discount (£)</span>
-            <input type="number" min="0" step="0.01" value={value.documentDiscount} onChange={(e) => setValue((v) => ({ ...v, documentDiscount: Number(e.target.value) }))} className={inputClass} />
+            <input type="number" min="0" step="0.01" readOnly={acceptedQuotation} value={value.documentDiscount} onChange={(e) => setValue((v) => ({ ...v, documentDiscount: Number(e.target.value) }))} className={inputClass} />
           </label>
           <label>
             <span className={labelClass}>Booking deposit received (£)</span>
-            <input type="number" inputMode="decimal" min="0" step="0.01" value={value.depositApplied} onChange={(e) => setValue((v) => ({ ...v, depositApplied: Number(e.target.value) }))} className={inputClass} />
-            <span className="mt-1 block text-xs leading-5 text-navy-500">Enter only a booking deposit you have verified was received. Leave this at £0 if no deposit was paid. For a full payment, record it after issuing or <a href="/receipts/new" className="font-medium text-sky-600 hover:text-sky-700">create a receipt</a>.</span>
+            <input type="number" inputMode="decimal" min="0" step="0.01" readOnly={acceptedQuotation} value={value.depositApplied} onChange={(e) => setValue((v) => ({ ...v, depositApplied: Number(e.target.value) }))} className={inputClass} />
+            {acceptedQuotation
+              ? <span className="mt-1 block text-xs leading-5 text-navy-500">Only verified deposits count. Payments are checked again when you save.</span>
+              : <span className="mt-1 block text-xs leading-5 text-navy-500">Enter only a booking deposit you have verified was received. Leave this at £0 if no deposit was paid. For a full payment, record it after issuing or <a href="/receipts/new" className="font-medium text-sky-600 hover:text-sky-700">create a receipt</a>.</span>}
           </label>
           <label className="sm:col-span-2">
             <span className={labelClass}>Payment terms</span>
@@ -809,7 +884,7 @@ export default function InvoiceItemsForm({
         )}
         <button
           type="submit"
-          disabled={submitting || submissionBlocked}
+          disabled={submitting || submissionBlocked || needsCustomerReview}
           className="min-h-11 flex-1 rounded-lg bg-navy-950 px-4 text-sm font-semibold text-white transition-colors hover:bg-navy-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? 'Saving…' : submitLabel}

@@ -15,17 +15,35 @@ const normalisePhone = (value: string | null) => {
   return digits.length === 12 && digits.startsWith('44') ? `0${digits.slice(2)}` : digits;
 };
 
-// Bookings have no customer_id FK. These are possible matches from the
-// customer search, with literal contact matches preferred over substrings.
-// Purely a lookup — never creates or links
-// anything on its own; "+ Create customer" hands off to the normal
-// create-customer form (with its own duplicate-warning check), it does
-// not silently create one here.
-export default function BookingCustomerSection({
-  bookingId, fullName, email, phone, completed = false,
-}: {
-  bookingId: string; fullName: string | null; email: string | null; phone: string | null; completed?: boolean;
-}) {
+interface Props {
+  bookingId: string;
+  savedCustomerId?: string;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  completed?: boolean;
+}
+
+export default function BookingCustomerSection(props: Props) {
+  // Only the admin API can supply this assignment. The saved customer takes
+  // priority even when a phone number or email has since changed hands.
+  if (!props.savedCustomerId) return <PossibleMatches key={props.bookingId} {...props} />;
+  const path = '/customers/' + encodeURIComponent(props.savedCustomerId);
+  return <section className="mb-4 rounded-xl border border-silver-300 bg-white p-4">
+    <h2 className="text-xs font-semibold uppercase tracking-wide text-navy-500">Saved customer</h2>
+    <Link to={path} className="inline-flex min-h-11 items-center break-words text-sm font-semibold text-sky-800 hover:underline">Open customer record</Link>
+    {props.completed && <>
+      <p className="mb-3 text-sm text-navy-700">Check the customer’s current email in the preview before sending a review request.</p>
+      <div className="flex flex-wrap items-start gap-2">
+        <Link to={path + '/email?template=review'} className="inline-flex min-h-11 items-center rounded-lg border border-silver-300 px-3 text-sm font-medium text-navy-900 hover:bg-silver-100">Prepare review email</Link>
+        <CopyReviewLink />
+      </div>
+    </>}
+  </section>;
+}
+
+// Unassigned bookings can only suggest matches. Searching never links records.
+function PossibleMatches({ bookingId, fullName, email, phone, completed = false }: Props) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const requestVersion = useRef(0);
   const emailQuery = email?.trim() || '';
@@ -67,6 +85,9 @@ export default function BookingCustomerSection({
     || (normalisePhone(phone) && normalisePhone(customer.phone) === normalisePhone(phone)),
   );
   const matches = exactMatches.length ? exactMatches : possibleMatches;
+  const reviewMatch = state.status === 'success' && !state.data.hasMore && exactMatches.length === 1
+    && exactMatches[0].email && (!emailQuery || exactMatches[0].email.trim().toLowerCase() === emailQuery.toLowerCase())
+    ? exactMatches[0].id : null;
 
   const createHref = `/customers/new?fromBookingId=${bookingId}`;
 
@@ -98,7 +119,7 @@ export default function BookingCustomerSection({
                 {c.name}
               </Link>
               <span className="ml-2 text-sm text-navy-500">{c.email || c.phone}</span>
-              {completed && <Link to={`/customers/${c.id}/email?template=review`} aria-label={`Prepare review email for ${c.name}`} className="mt-2 flex min-h-11 w-fit items-center rounded-lg border border-silver-300 px-3 text-sm font-medium text-navy-900 hover:bg-silver-100">Prepare review email</Link>}
+              {completed && reviewMatch === c.id && <Link to={`/customers/${c.id}/email?template=review`} aria-label={`Prepare review email for ${c.name}`} className="mt-2 flex min-h-11 w-fit items-center rounded-lg border border-silver-300 px-3 text-sm font-medium text-navy-900 hover:bg-silver-100">Prepare review email</Link>}
             </li>
           ))}
         </ul></>

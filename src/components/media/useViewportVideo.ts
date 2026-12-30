@@ -46,7 +46,8 @@ function reconcile() {
 type Connection = EventTarget & { saveData?: boolean; effectiveType?: string };
 
 /** Viewport and preference policy shared by gallery and service-page videos. */
-export function useViewportVideo(autoPreview = true) {
+export function useViewportVideo(autoPreview = true, deferPoster = false) {
+  const [posterReady, setPosterReady] = useState(!deferPoster);
   const ref = useRef<HTMLDivElement>(null);
   const entryRef = useRef<Entry>();
   const [state, setState] = useState<PlaybackState>(IDLE);
@@ -72,8 +73,10 @@ export function useViewportVideo(autoPreview = true) {
     connection?.addEventListener?.('change', preferenceChanged);
     if (entries.size === 1) document.addEventListener('visibilitychange', reconcile);
 
+    if (!observed) setPosterReady(true);
     const nearObserver = observed ? new IntersectionObserver(([item]) => {
       entry.near = item.isIntersecting;
+      if (entry.near) setPosterReady(true);
       reconcile();
     }, { rootMargin: '180px 0px' }) : null;
     const visibleObserver = observed ? new IntersectionObserver(([item]) => {
@@ -113,7 +116,7 @@ export function useViewportVideo(autoPreview = true) {
     entry.manual = false;
     reconcile();
   }, []);
-  return { ref, ...state, requestPlay, pause };
+  return { ref, ...state, posterReady, requestPlay, pause };
 }
 
 /** Stop background clips while a photo dialog is open. */

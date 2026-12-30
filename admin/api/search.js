@@ -6,6 +6,7 @@ import { validateSearchQuery } from './_lib/normalise.js';
 import { toCard, applyJourneyReadState } from './_lib/bookingFields.js';
 import { websitePricebookHandler } from './_lib/websitePricebookActions.js';
 import { enquiriesHandler } from './_lib/enquiries.js';
+import { quotationsHandler } from './_lib/quotationsRoute.js';
 import { mediaCollectionHandler } from './_lib/mediaCollectionActions.js';
 import { mediaAssetHandler } from './_lib/mediaAssetActions.js';
 import { mediaMuxWebhookHandler } from './_lib/mediaMuxWebhook.js';
@@ -31,6 +32,7 @@ export default async function handler(req, res) {
   if (params.get('resource') === 'media-mux-webhook') return mediaMuxWebhookHandler(req, res);
   if (params.get('resource') === 'website-pricebook') return websitePricebookHandler(req, res);
   if (params.get('resource') === 'enquiries') return enquiriesHandler(req, res);
+  if (params.get('resource') === 'quotations') return quotationsHandler(req, res);
   if (params.get('resource') === 'media') {
     return params.get('id') ? mediaAssetHandler(req, res) : mediaCollectionHandler(req, res);
   }

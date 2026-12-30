@@ -104,7 +104,7 @@ export default function WorkBehindPricingPage() {
     <BookingProvider>
       <FaqSchema items={PRICING_FAQS} />
       <WbPage>
-        <WbHeader ctaHref="#services" ctaLabel="Choose a service" />
+        <WbHeader ctaHref="/#quote" />
         <main id="main-content">
           <section className="wbs-open wbs-open--movein" aria-labelledby="wbp-title">
             <div className="wb-w">
@@ -169,6 +169,11 @@ export default function WorkBehindPricingPage() {
             </div>
             <div>
               <h3 className="wbs-h3">Bundle savings</h3>
+              {import.meta.env.VITE_OFFERS_PREVIEW==='draft' && <>
+                {computeCarpetPrice({bedroom:1,hallway:1},'normal').finalTotal===CARPET_ROOM_ALONE.finalTotal &&
+                  <p className="wbp-text">One bedroom carpet and a hallway together cost the same as a bedroom on its own at the {MIN} minimum, in standard condition.</p>}
+                <Link className="wb-link" to="/offers?service=Carpets">Preview carpet offers</Link>
+              </>}
               <p className="wbp-text">{BANDS.map(band => `${gbp(band.amountP)} off ${band.minItems}+ items`).join(', ')}. Carpets and upholstery count together. The minimum still applies, and offers are not combined.</p>
               <Example title="Example: one bedroom on its own" total={gbp(Math.round(CARPET_ROOM_ALONE.finalTotal * 100))}
                 lines={[['Bedroom', gbp(CARPET_ITEM_PRICES_P.bedroom)], ['Raised to the visit minimum', MIN]]} />
@@ -258,7 +263,7 @@ export default function WorkBehindPricingPage() {
           </section>
         </main>
         <WbFooter />
-        <WbDock quoteHref="#services" label="Choose a service" />
+        <WbDock quoteHref="/#quote" />
       </WbPage>
     </BookingProvider>
   );

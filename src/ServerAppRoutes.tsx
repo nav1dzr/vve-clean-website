@@ -1,4 +1,5 @@
 import HomePage from './pages/WorkBehindHomePage';
+import OffersPage from './pages/OffersPage';
 import PricingPage from './pages/WorkBehindPricingPage';
 import CommercialPage from './pages/WorkBehindCommercialPage';
 import BookingPage from './pages/BookingPage';
@@ -25,7 +26,7 @@ import ContactPage from './pages/WorkBehindContactPage';
 import FaqPage from './pages/FaqPage';
 import AppRoutes from './AppRoutes';
 
-const pages = { HomePage, PricingPage, CommercialPage, BookingPage, BookingManagementPage, LeafletPage, PrivacyPolicyPage, TermsOfServicePage, CarpetCleaningPage, SofaCleaningPage, CommercialCarpetPage, EndOfTenancyPage, AfterBuildersPage, MoveInPage, GalleryPage, AreaPage, BlogIndexPage, BlogPostPage, HowWeCleanCarpetsPage, HowWeCleanSofasPage, HowWeCleanEndOfTenancyPage, NotFoundPage, AboutPage, ContactPage, FaqPage };
+const pages = { HomePage, PricingPage, OffersPage, CommercialPage, BookingPage, BookingManagementPage, LeafletPage, PrivacyPolicyPage, TermsOfServicePage, CarpetCleaningPage, SofaCleaningPage, CommercialCarpetPage, EndOfTenancyPage, AfterBuildersPage, MoveInPage, GalleryPage, AreaPage, BlogIndexPage, BlogPostPage, HowWeCleanCarpetsPage, HowWeCleanSofasPage, HowWeCleanEndOfTenancyPage, NotFoundPage, AboutPage, ContactPage, FaqPage };
 
 // Prerender and synchronous route checks use real page components, never
 // React.lazy placeholders. The browser imports ClientAppRoutes instead.

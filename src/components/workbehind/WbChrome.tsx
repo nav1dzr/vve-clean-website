@@ -1,6 +1,9 @@
-import { useEffect, useId, useState, type AnchorHTMLAttributes, type ImgHTMLAttributes, type ReactNode } from 'react';
+import { COMPANY_DETAILS_HREF, COMPANY_IDENTITY, MOBILE_SERVICE, PUBLIC_CONTACT_ADDRESS } from '../../data/companyDisclosure';
+import { useEffect, useId, useRef, useState, type AnchorHTMLAttributes, type ImgHTMLAttributes, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import BrandLogo from '../BrandLogo';
+import { formatQuotePrice } from '../../lib/formatQuotePrice';
+import { scrollToHashTarget } from '../../lib/scrollToHash';
 import { useBookingCtx } from '../../context/BookingContext';
 import { useCookieConsent } from '../../context/CookieConsentContext';
 import '../../styles/work-behind.css';
@@ -15,6 +18,7 @@ export const WB_WHATSAPP_HREF = 'https://wa.me/447845451111?text=Hi%20VVE%20Clea
 const NAV = [
   { href: '/#services', label: 'Services' },
   { href: '/pricing', label: 'Prices' },
+  ...(import.meta.env.VITE_OFFERS_PREVIEW === 'draft' ? [{ href: '/offers', label: 'Offers' }] : []),
   { href: '/gallery', label: 'Our work' },
   { href: '/commercial', label: 'Commercial' },
   { href: '/contact', label: 'Contact' },
@@ -38,26 +42,41 @@ function NavAnchor({ href, children, onClick, className }: { href: string; child
 
 export function WbHeader({ ctaHref, ctaLabel = 'Get my price' }: { ctaHref: string; ctaLabel?: string }) {
   const [open, setOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const location = useLocation();
   useEffect(() => { setOpen(false); }, [location.pathname, location.hash]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setOpen(false);
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
   }, [open]);
   const close = () => setOpen(false);
 
   return (
-    <header className="wb-top">
+    <header className="wb-top" ref={header}>
       <div className="wb-w">
         <div className="wb-top__bar">
           <Link to="/" className="wb-top__logo" aria-label="VVE Clean home"><BrandLogo inverse compact className="w-[74px]" /></Link>
           <nav aria-label="Main">{NAV.map(item => <NavAnchor key={item.href} href={item.href}>{item.label}</NavAnchor>)}</nav>
           <a className="wb-top__tel" href={WB_PHONE_HREF} data-track-location="navbar-phone">{WB_PHONE_DISPLAY}</a>
           <WbLink className="wb-btn wb-top__cta" href={ctaHref}>{ctaLabel}</WbLink>
-          <button type="button" className="wb-top__menu" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
+          <button type="button" ref={toggle} className="wb-top__menu" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(value => !value)}>
             {open ? 'Close' : 'Menu'}
           </button>
         </div>
@@ -65,7 +84,7 @@ export function WbHeader({ ctaHref, ctaLabel = 'Get my price' }: { ctaHref: stri
           <div id={panelId} className="wb-top__panel">
             <nav aria-label="Main menu">
               {NAV.map(item => <NavAnchor key={item.href} href={item.href} onClick={close}>{item.label}</NavAnchor>)}
-              <a href={WB_PHONE_HREF} onClick={close} data-track-location="navbar-phone">Call {WB_PHONE_DISPLAY}</a>
+              <NavAnchor href="/#areas" onClick={close}>Where we work</NavAnchor>
             </nav>
             <WbLink className="wb-btn" href={ctaHref} onClick={close}>{ctaLabel}</WbLink>
           </div>
@@ -82,7 +101,10 @@ export function WbFooter() {
       <div className="wb-w wb-foot__grid">
         <div>
           <b>VVE Clean</b>
-          <p>VVE Limited trading as VVE Clean. Registered in England and Wales, company number 17234391. Registered office: 23-25 Queensway, London W2 4QP. No walk-ins; our teams work at your property.</p>
+          <p>{MOBILE_SERVICE}</p>
+          <p>Contact address: {PUBLIC_CONTACT_ADDRESS}. No walk-ins.</p>
+          <p>{COMPANY_IDENTITY}</p>
+          <Link style={{ minHeight: 44, textDecoration: 'underline', textUnderlineOffset: 4 }} to={COMPANY_DETAILS_HREF}>Company details</Link>
         </div>
         <div>
           <b>Services</b>
@@ -98,6 +120,7 @@ export function WbFooter() {
         <div>
           <b>Contact</b>
           <ul>
+            <li><Link to="/#areas">Where we work</Link></li>
             <li><a href={WB_PHONE_HREF}>{WB_PHONE_DISPLAY}</a></li>
             <li><a href={WB_WHATSAPP_HREF} target="_blank" rel="noopener noreferrer">WhatsApp {WB_WHATSAPP_DISPLAY}</a></li>
             <li><a href="mailto:contact@vveclean.co.uk">contact@vveclean.co.uk</a></li>
@@ -133,7 +156,7 @@ export function WbDock({ quoteHref, label = 'Get my price', watch, whatsappHref,
   /** A page-specific WhatsApp message (After Builders photos, Commercial site visit). */
   whatsappHref?: string; whatsappTrack?: string;
 }) {
-  const { state, waLink, onBook } = useBookingCtx();
+  const { state, price, waLink, onBook, isEstimate, reviewHref } = useBookingCtx();
   // On a page whose quote owns a step bar (End of Tenancy), keep the dock until
   // the quote reaches the screen, then step aside for the quote's own bar.
   const [quoteOnScreen, setQuoteOnScreen] = useState(false);
@@ -152,13 +175,25 @@ export function WbDock({ quoteHref, label = 'Get my price', watch, whatsappHref,
     attach();
     return () => { window.clearTimeout(timer); observer.disconnect(); };
   }, [watch]);
-  if (watch ? quoteOnScreen : state === 'hidden') return null;
-  const whatsapp = state === 'manual' && waLink ? waLink : whatsappHref ?? WB_WHATSAPP_HREF;
+  // The move-in calculator has an initial example price. Only show its
+  // booking action while the actual quote is visible. The tenancy wizard
+  // continues to own its navigation while on screen.
+  const reviewing = reviewHref && (!watch || quoteOnScreen);
+  if (watch ? quoteOnScreen && !reviewing : state === 'hidden') return null;
+  const whatsapp = (state === 'manual' || state === 'bookable') && waLink
+    ? waLink
+    : whatsappHref ?? WB_WHATSAPP_HREF;
   return (
     <div className="wb-dock" role="region" aria-label="Quick actions">
-      {state === 'bookable' && !watch
-        ? <button type="button" className="wb-btn" onClick={onBook}>Request a time</button>
-        : <WbLink className="wb-btn" href={quoteHref}>{label}</WbLink>}
+      {reviewHref && reviewing && state === 'bookable' && <button type="button" className="wb-dock-review" onClick={()=>scrollToHashTarget(reviewHref)}>Review items</button>}
+      {state === 'bookable' && (!watch || reviewing)
+        ? <button type="button" className="wb-btn wb-priced-action" onClick={onBook}>
+            <span>Request a time</span>
+            {price > 0 && <span aria-live="polite">{isEstimate && 'Est. '}{formatQuotePrice(price)}</span>}
+          </button>
+        : state === 'manual' && reviewHref
+          ? <button type="button" className="wb-btn" onClick={()=>scrollToHashTarget(reviewHref)}>Review items</button>
+          : <WbLink className="wb-btn" href={quoteHref}>{label}</WbLink>}
       <a className="wb-btn wb-btn--line" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track-location={whatsappTrack}>WhatsApp</a>
     </div>
   );

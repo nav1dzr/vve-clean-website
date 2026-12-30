@@ -65,7 +65,7 @@ export default function WorkBehindCarpetPage() {
         <main id="main-content">
           <CarpetOpening />
 
-          <div className="wb-legacy"><QuoteCalculator mode="carpet" /></div>
+          <div className="wb-legacy"><QuoteCalculator workBehind mode="carpet" /></div>
 
           <section className="wb-sec wb-sec--mist" id="results" aria-labelledby="wb-carpet-results">
             <div className="wb-w">

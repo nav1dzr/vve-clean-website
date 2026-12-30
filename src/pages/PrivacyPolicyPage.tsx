@@ -1,10 +1,11 @@
+import { COMPANY_DETAILS_HREF } from '../data/companyDisclosure';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { useCookieConsent } from '../context/CookieConsentContext';
 
 const CONTACT_EMAIL = 'contact@vveclean.co.uk';
-const LAST_UPDATED = new Date('2026-09-12T00:00:00Z').toLocaleDateString('en-GB', {
+const LAST_UPDATED = new Date('2026-12-23T00:00:00Z').toLocaleDateString('en-GB', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
@@ -47,7 +48,8 @@ const sections: Section[] = [
           or by phone on <a href="tel:02080502233" className="text-royal-600 hover:underline">020 8050 2233</a>.
         </p>
         <p className="mt-3">
-          VVE LIMITED is the data controller for the personal information we hold about you.
+          VVE LIMITED is the data controller for the personal information we hold about you.{' '}
+          <Link to={COMPANY_DETAILS_HREF} className="text-royal-600 underline">View company details</Link>.
         </p>
       </>
     ),
@@ -185,6 +187,11 @@ const sections: Section[] = [
           ))}
         </ul>
         <p className="mt-3">
+          Our server requests VVE Clean’s public rating and review count from Google Maps using our business
+          listing. We do not include your booking details in that request. If you open the reviews on Google,{' '}
+          <a className="text-royal-600 underline" href="https://policies.google.com/privacy">Google’s Privacy Policy</a> applies.
+        </p>
+        <p className="mt-3">
           We do not sell your personal data to third parties.
         </p>
       </>
@@ -261,6 +268,12 @@ const sections: Section[] = [
           any time, using the <CookieSettingsLink /> link in the website footer. You can also manage or disable
           cookies through your browser settings. Disabling essential storage may prevent parts of the booking
           and payment process from working correctly.
+        </p>
+        <p className="mt-3">
+          Already sent an enquiry? To withdraw advertising measurement consent for that enquiry and any
+          booking we made from it, email <a href={'mailto:' + CONTACT_EMAIL} className="underline">{CONTACT_EMAIL}</a>
+          {' '}from the address you used and tell us roughly when you contacted us. You can do this
+          even if you have no booking reference.
         </p>
       </>
     ),
@@ -372,15 +385,15 @@ export default function PrivacyPolicyPage() {
         {/* Quick nav */}
         <div className="bg-white rounded-2xl border border-silver-200 shadow-sm p-6 mb-10">
           <h2 className="font-semibold text-navy-900 text-sm uppercase tracking-widest mb-4">Contents</h2>
-          <nav className="space-y-2">
+          <nav aria-label="Page contents" className="space-y-2">
             {sections.map((s) => (
-              <a
+              <Link
                 key={s.id}
-                href={`#${s.id}`}
+                to={`#${s.id}`}
                 className="block text-sm text-royal-600 hover:text-royal-800 hover:underline transition-colors"
               >
                 {s.title}
-              </a>
+              </Link>
             ))}
           </nav>
         </div>
@@ -391,7 +404,7 @@ export default function PrivacyPolicyPage() {
             <section
               key={s.id}
               id={s.id}
-              className="bg-white rounded-2xl border border-silver-200 shadow-sm p-6 md:p-8"
+              className="scroll-mt-28 bg-white rounded-2xl border border-silver-200 shadow-sm p-6 md:p-8"
             >
               <h2 className="font-display text-xl font-bold text-navy-900 mb-4">{s.title}</h2>
               <div className="text-silver-700 text-sm leading-relaxed">{s.content}</div>

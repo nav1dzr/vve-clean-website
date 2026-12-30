@@ -1,3 +1,4 @@
+import { saveConsent, ACCEPT_ALL_CATEGORIES, CONSENT_STORAGE_KEY } from './consent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -13,10 +14,12 @@ import {
 
 type GtagWindow = Window & { gtag?: (...args: unknown[]) => void };
 beforeEach(() => {
+  saveConsent(ACCEPT_ALL_CATEGORIES, 'accepted_all');
   vi.stubGlobal('window', { location: new URL('https://www.vveclean.co.uk/') });
 });
 
 afterEach(() => {
+  localStorage.removeItem(CONSENT_STORAGE_KEY);
   delete (window as GtagWindow).gtag;
   vi.unstubAllGlobals(); vi.unstubAllEnvs();
 });
@@ -125,6 +128,14 @@ describe('Google Ads analytics events', () => {
   );
   it('does not throw if an analytics provider fails after the enquiry was saved', () => {
     (window as GtagWindow).gtag = () => { throw new Error('provider unavailable'); };
+    expect(() => trackContactFormSubmitted()).not.toThrow();
+  });
+  it('withholds arbitrary service text and tolerates a throwing tag accessor', () => {
+    const tag = vi.fn();
+    (window as GtagWindow).gtag = tag;
+    trackBookingRequestSubmitted('example@example.test', 'd26ec694-eb74-4b69-a9dd-98055f00c116');
+    expect(tag).toHaveBeenCalledWith('event', 'booking_request_response_received', expect.objectContaining({ event_label: 'other' }));
+    Object.defineProperty(window, 'gtag', { configurable: true, get() { throw Error('blocked'); } });
     expect(() => trackContactFormSubmitted()).not.toThrow();
   });
   it('allowlists quote service/step values and sends no arbitrary fields or Ads labels', () => {
