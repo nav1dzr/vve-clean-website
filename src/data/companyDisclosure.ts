@@ -4,16 +4,16 @@ export const COMPANY_IDENTITY = 'VVE Limited trading as VVE Clean. Registered in
 export const PUBLIC_CONTACT_ADDRESS = "23-25 Queensway, London W2 4QP";
 export const MOBILE_SERVICE = 'We come to your property in East and North London by appointment. For other London postcodes, ask us to check availability.';
 
-// This is public website copy. Only set it to an address approved for publication
-// after checking Companies House. Never read a private CRM or billing address.
-export const PUBLIC_REGISTERED_OFFICE: string | null = null;
-
 type BuildTarget = { VERCEL?: string; VERCEL_ENV?: string; VERCEL_TARGET_ENV?: string };
 
-export function assertCompanyDisclosure(target: BuildTarget, office: string | null = PUBLIC_REGISTERED_OFFICE) {
+// Only the existing public contact address is approved for this release.
+// The registered office remains outstanding. Never substitute an address
+// from a customer record, business settings or a Companies House lookup.
+export function assertCompanyDisclosure(target: BuildTarget, contact: string | null = PUBLIC_CONTACT_ADDRESS) {
   const production = target.VERCEL_ENV === 'production' || target.VERCEL_TARGET_ENV === 'production';
   const unknownHostTarget = target.VERCEL === '1' && !target.VERCEL_ENV && !target.VERCEL_TARGET_ENV;
-  if ((production || unknownHostTarget) && !office?.trim()) {
-    throw new Error('Release blocked. Verify and approve the public registered office in the Company details section first.');
+  if ((production || unknownHostTarget) &&
+      (contact !== PUBLIC_CONTACT_ADDRESS || !/London,? W2\s*\d[A-Z]{2}$/.test(contact))) {
+    throw new Error('Release blocked. Use the approved public W2 contact address only.');
   }
 }

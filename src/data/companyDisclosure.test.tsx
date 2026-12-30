@@ -5,7 +5,7 @@ import { CookieConsentProvider } from '../context/CookieConsentContext';
 import { WbFooter } from '../components/workbehind/WbChrome';
 import Footer from '../components/Footer';
 import AboutPage from '../pages/AboutPage';
-import { assertCompanyDisclosure, PUBLIC_CONTACT_ADDRESS, PUBLIC_REGISTERED_OFFICE } from './companyDisclosure';
+import { assertCompanyDisclosure, PUBLIC_CONTACT_ADDRESS } from './companyDisclosure';
 
 describe('Company information', () => {
   it.each([Footer, WbFooter])('links directly to the disclosure from the %s footer', FooterView => {
@@ -19,36 +19,30 @@ describe('Company information', () => {
     expect(footer.queryByText(/registered office/i)).not.toBeInTheDocument();
   });
 
-  it('keeps the public W2 contact address separate from the production registration check', () => {
+  it('uses the approved public W2 contact address', () => {
     expect(PUBLIC_CONTACT_ADDRESS).toMatch(/London,? W2\s*\d[A-Z]{2}$/);
-    if (PUBLIC_REGISTERED_OFFICE === null) {
-      expect(() => assertCompanyDisclosure({ VERCEL_ENV: 'production' })).toThrow('Release blocked');
-    }
   });
 
-  it('provides a single registered office slot and clearly marks unapproved local previews', () => {
+  it('labels W2 as a contact address without publishing an unverified registration claim', () => {
     render(<MemoryRouter><CookieConsentProvider><AboutPage /></CookieConsentProvider></MemoryRouter>);
     const disclosure = screen.getByRole('region', { name: 'Company details' });
     expect(disclosure.id).toBe('company-details');
     expect(disclosure).toHaveTextContent(PUBLIC_CONTACT_ADDRESS);
     expect(disclosure).toHaveTextContent('VVE Limited trading as VVE Clean');
     expect(disclosure).toHaveTextContent('Registered in England and Wales, company number 17234391');
-    if (PUBLIC_REGISTERED_OFFICE) {
-      expect(disclosure).toHaveTextContent(PUBLIC_REGISTERED_OFFICE);
-      expect(disclosure).not.toHaveTextContent('Preview only');
-    } else {
-      expect(disclosure).toHaveTextContent('Preview only.');
-      expect(disclosure).toHaveTextContent('awaiting verification before publication');
-    }
+    expect(within(disclosure).getByRole('heading', { name: 'Contact address' })).toBeInTheDocument();
+    expect(disclosure).not.toHaveTextContent(/registered office|preview only|awaiting verification/i);
   });
 
   it.each([
     { VERCEL_ENV: 'production' },
     { VERCEL_TARGET_ENV: 'production' },
     { VERCEL: '1' },
-  ])('blocks a production or ambiguous hosted build with no authorised office', target => {
+  ])('requires the approved contact address on production and unknown hosted targets', target => {
+    expect(() => assertCompanyDisclosure(target)).not.toThrow();
     expect(() => assertCompanyDisclosure(target, null)).toThrow('Release blocked');
     expect(() => assertCompanyDisclosure(target, '  ')).toThrow('Release blocked');
+    expect(() => assertCompanyDisclosure(target, 'Other contact, London W2 1AA')).toThrow('Release blocked');
   });
 
   it('permits isolated preview builds when there is no address', () => {

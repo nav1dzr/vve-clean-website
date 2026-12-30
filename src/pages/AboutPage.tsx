@@ -1,4 +1,4 @@
-import { COMPANY_IDENTITY, PUBLIC_CONTACT_ADDRESS, PUBLIC_REGISTERED_OFFICE } from '../data/companyDisclosure';
+import { COMPANY_IDENTITY, PUBLIC_CONTACT_ADDRESS } from '../data/companyDisclosure';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { BOOKING_REQUEST_NOTE } from '../data/businessPolicy';
 import { Link } from 'react-router-dom';
@@ -124,24 +124,11 @@ export default function AboutPage() {
             <ShieldCheck className="text-royal-500" size={30} aria-hidden="true" />
             <h2 id="company-details-title" className="mt-4 font-display text-2xl font-bold text-navy-900">Company details</h2>
             <p className="mt-4 leading-7 text-muted">{COMPANY_IDENTITY}</p>
-            {PUBLIC_CONTACT_ADDRESS !== PUBLIC_REGISTERED_OFFICE && (
-              <div className="mt-5">
-                <h3 className="font-semibold text-navy-900">Contact address</h3>
-                <p className="mt-1 leading-7 text-muted">{PUBLIC_CONTACT_ADDRESS}</p>
-                <p className="mt-2 text-sm text-muted">No walk-ins. We visit your property by appointment.</p>
-              </div>
-            )}
-            {PUBLIC_REGISTERED_OFFICE ? (
-              <div className="mt-5">
-                <h3 className="font-semibold text-navy-900">Registered office</h3>
-                <p className="mt-1 leading-7 text-muted">{PUBLIC_REGISTERED_OFFICE}</p>
-                <p className="mt-2 text-sm text-muted">For correspondence only. Our team visits your property by appointment.</p>
-              </div>
-            ) : (
-              <p className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                <strong>Preview only.</strong> The registered office address is awaiting verification before publication.
-              </p>
-            )}
+            <div className="mt-5">
+              <h3 className="font-semibold text-navy-900">Contact address</h3>
+              <p className="mt-1 leading-7 text-muted">{PUBLIC_CONTACT_ADDRESS}</p>
+              <p className="mt-2 text-sm text-muted">No walk-ins. We visit your property by appointment.</p>
+            </div>
           </div>
         </section>
       </main>
